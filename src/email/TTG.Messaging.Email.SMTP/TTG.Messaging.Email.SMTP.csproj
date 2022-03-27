@@ -17,7 +17,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.StaticFiles" Version="2.2.0" />
-    <PackageReference Include="TTG.Core" Version="5.0.2101.201" />
+    <PackageReference Include="TTG.Core" Version="6.0.2203.271" />
   </ItemGroup>
 
   <ItemGroup>

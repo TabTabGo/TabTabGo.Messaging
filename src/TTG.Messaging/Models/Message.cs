@@ -5,7 +5,7 @@ public class Message : IEquatable<Message>
     public Guid Id { get; set; }
     public string Subject { get; set; }
     public string Source { get; set; }
-    public string? ReferenceNo { get; set; }
+    public string ReferenceNo { get; set; }
     public string ReferenceType { get; set; }
     public string Body { get; set; }
     public ContentType ContentType { get; set; }

@@ -6,9 +6,9 @@ public class Participant : IEquatable<Participant>
     public string DisplayName { get; set; }
     public string Email { get; set; }
     public string PhoneNumber { get; set; }
-    public IDictionary<string, string>? Accounts { get; set; }
+    public IDictionary<string, string> Accounts { get; set; }
 
-    [JsonExtensionData] public IDictionary<string, object>? Properties { get; set; } = new Dictionary<string, object>();
+    [JsonExtensionData] public IDictionary<string, object> Properties { get; set; } = new Dictionary<string, object>();
 
     public bool Equals(Participant other)
     {

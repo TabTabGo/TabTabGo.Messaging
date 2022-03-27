@@ -16,9 +16,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="12.0.3" />
-    <PackageReference Include="TTG.Core.Data" Version="5.0.2101.201" />
-    <PackageReference Include="Twilio" Version="5.53.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <PackageReference Include="TTG.Core.Data" Version="6.0.2203.271" />
+    <PackageReference Include="Twilio" Version="5.73.0" />
   </ItemGroup>
 
   <ItemGroup>

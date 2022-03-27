@@ -124,13 +124,11 @@ namespace TTG.Messaging.Email.IMAP
                                     attachment.FileName = msgAttachment.FileName;
 
                                 using var cancel = new System.Threading.CancellationTokenSource();
-                                await using (var stream = new MemoryStream())
-                                {
-                                    attachment.ContentType = msgAttachment.ContentType.MimeType;
-                                    await msgAttachment.ContentObject.DecodeToAsync(stream, cancel.Token);
-                                    attachment.ContentStream = stream;
-                                    msg.Attachments.Add(attachment);
-                                }
+                                using var stream = new MemoryStream();
+                                attachment.ContentType = msgAttachment.ContentType.MimeType;
+                                await msgAttachment.WriteToAsync(stream, cancel.Token);
+                                attachment.ContentStream = stream;
+                                msg.Attachments.Add(attachment);
                             }
                         }
                     }

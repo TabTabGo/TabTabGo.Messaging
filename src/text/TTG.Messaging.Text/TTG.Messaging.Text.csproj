@@ -16,8 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="TTG.Core" Version="5.0.2101.201" />
-    <PackageReference Include="TTG.Modules.Pedigrees" Version="3.0.2006.151" />
+    <PackageReference Include="TTG.Core" Version="6.0.2203.271" />
   </ItemGroup>
 
   <ItemGroup>

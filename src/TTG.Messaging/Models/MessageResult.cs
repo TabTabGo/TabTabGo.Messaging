@@ -4,7 +4,7 @@ public class MessageResult
 {
     public object IdentifierToken { get; set; }
     public bool Succeeded { get; set; }
-    public Exception? Exception { get; set; }
+    public Exception Exception { get; set; }
     
     [JsonExtensionData]
     IDictionary<string,object> Properties { get; set; } 

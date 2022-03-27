@@ -18,9 +18,9 @@ namespace TTG.Messaging.Email.SendGrid
 {
     public class EmailMessagingClient : BaseEmailMessagingClient
     {
-        private new readonly EmailConfiguration _configuration;
+        private new readonly SendGridConfiguration _configuration;
 
-        public EmailMessagingClient(ILogger<EmailMessagingClient> logger, IOptions<EmailConfiguration> options,
+        public EmailMessagingClient(ILogger<EmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
             IMessageService<EmailMessage> messageService = null) : base(logger, options, messageService)
         {
             _configuration = options.Value;

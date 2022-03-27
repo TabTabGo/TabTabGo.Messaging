@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 
 using TTG.Messaging.Enums;
 using TTG.Messaging.Exceptions;
+using TTG.Messaging.Models;
 using Twilio;
 using Twilio.Clients;
 using Twilio.Rest.Api.V2010.Account;
@@ -28,7 +29,7 @@ namespace TTG.Messaging.Text.Twilio
             _options = options.Value;
         }
 
-        public override async Task<IDictionary<string, object>> SendText(IEnumerable<string> recipients, string body,
+        public override async Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
             ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null,
             string from = null, CancellationToken cancellationToken = default)
         {
@@ -78,9 +79,10 @@ namespace TTG.Messaging.Text.Twilio
             }
 
             if (errorMessageBuilder.Length > 0) throw new MessageException(errorMessageBuilder.ToString());
-            return new Dictionary<string, object>()
+            return new MessageResult()
             {
-                {"IdentifierToken", messageIds.ToArray()},
+                IdentifierToken = messageIds.ToArray(),
+                Succeeded = true,
             };
         }
     }

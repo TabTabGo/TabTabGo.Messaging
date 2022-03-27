@@ -40,7 +40,7 @@ public class Participant : IEquatable<Participant>
     }
 }
 
-public class MobileParticipant : Participant
+public class MobileParticipant : Recipient
 {
     public string Token { get; set; }
     public string NotificationProvider { get; set; } = "Expo";

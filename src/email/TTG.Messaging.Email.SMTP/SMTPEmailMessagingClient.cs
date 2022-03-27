@@ -16,7 +16,7 @@ using TTG.Messaging.Models;
 
 namespace TTG.Messaging.Email.SMTP
 {
-    public class EmailMessagingClient : BaseEmailMessagingClient
+    public class SMTPEmailMessagingClient : BaseEmailMessagingClient
     {
         public Action<MessageResult> successCallback { get; set; }
         public Action<MessageResult> errorCallback { get; set; }
@@ -27,17 +27,11 @@ namespace TTG.Messaging.Email.SMTP
         public int Port { get; set; }
         public bool UseAuthentication { get; set; }
 
-        public EmailMessagingClient(ILogger<EmailMessagingClient> logger, IOptions<EmailConfiguration> configuration,
+        public SMTPEmailMessagingClient(ILogger<SMTPEmailMessagingClient> logger, IOptions<EmailConfiguration> configuration,
             IMessageService<EmailMessage> messageService = null)
             : base(logger, configuration, messageService)
         {
-            SetEmailConfiguration(_configuration);
-        }
-
-        public EmailMessagingClient() : base(null, null, null)
-        {
-            _configuration = EmailConfigurationProvider.GetEmailConfiguration();
-            SetEmailConfiguration(_configuration);
+            SetEmailConfiguration(configuration.Value);
         }
 
         private void SetEmailConfiguration(EmailConfiguration configuration)

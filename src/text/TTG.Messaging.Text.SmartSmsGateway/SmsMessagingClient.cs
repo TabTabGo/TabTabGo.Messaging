@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Threading;
 using TTG.Messaging.Enums;
 using TTG.Messaging.Exceptions;
+using TTG.Messaging.Models;
 
 namespace TTG.Messaging.Text.SmartSmsGateway
 {
@@ -24,7 +25,7 @@ namespace TTG.Messaging.Text.SmartSmsGateway
             _options = options.Value;
         }
 
-        public override async Task<IDictionary<string, object>> SendText(IEnumerable<string> recipients, string body,
+        public override async Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
             ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null,
             string from = null, CancellationToken cancellationToken = default)
         {
@@ -84,10 +85,15 @@ namespace TTG.Messaging.Text.SmartSmsGateway
 
             var responseStatus = responseMessage.SelectToken("$.data.status")?.Value<string>();
             if (responseStatus is "OK" or "SUCCESS")
-                return new Dictionary<string, object>()
+                return new MessageResult()
                 {
-                    {"IdentifierToken", messageIds.ToArray()},
-                    {"Status", responseStatus}
+                    IdentifierToken = messageIds.ToArray(),
+                    Succeeded = true,
+                    Properties = new Dictionary<string, object>()
+                    {
+                        {"status", responseStatus},
+                        {"error", errorMessageBuilder.ToString()}
+                    }
                 };
             if (errorMessageBuilder.Length > 0)
             {

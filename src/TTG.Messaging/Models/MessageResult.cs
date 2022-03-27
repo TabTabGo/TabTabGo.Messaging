@@ -7,5 +7,5 @@ public class MessageResult
     public Exception Exception { get; set; }
     
     [JsonExtensionData]
-    IDictionary<string,object> Properties { get; set; } 
+    public IDictionary<string,object> Properties { get; set; } 
 }

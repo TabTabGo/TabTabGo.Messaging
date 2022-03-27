@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TTG.Messaging.Enums;
+using TTG.Messaging.Models;
 
 namespace TTG.Messaging.Text;
 
@@ -22,7 +23,7 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
         _messageService = messageService;
     }
 
-    public abstract Task<IDictionary<string,object>> SendText(IEnumerable<string> recipients, string body,
+    public abstract Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
         ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null,
         string from = null, CancellationToken cancellationToken = default);
 

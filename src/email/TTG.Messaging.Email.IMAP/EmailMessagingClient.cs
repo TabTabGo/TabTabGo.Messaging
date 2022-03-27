@@ -29,27 +29,12 @@ namespace TTG.Messaging.Email.IMAP
             IMessageService<Models.EmailMessage> messageService = null)
             : base(logger, configuration, messageService)
         {
-        }
-
-        public EmailMessagingClient() : base(null, null, null)
-        {
-            config = (EmailConfiguration) EmailConfigurationProvider.GetEmailConfiguration("IMAPConfiguration");
+            config = configuration.Value;
             imapClient = new ImapClient
             {
                 ServerCertificateValidationCallback = this.CertificateValidator
             };
         }
-
-        public EmailMessagingClient(string imapHostName, int port, bool useSSL, string username, string password) :
-            this()
-        {
-            config.Server = imapHostName;
-            config.ServerPort = port;
-            config.EnableSSL = useSSL;
-            config.UserName = username;
-            config.Password = password;
-        }
-
         public async Task<List<EmailMessage>> GetMessages(string folderName, bool downloadAttachments = true,
             int limit = 0, bool reverseOrder = true)
         {

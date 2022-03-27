@@ -1,0 +1,70 @@
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using System;
+using System.Collections.Generic;
+using System.Configuration;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+using TTG.Messaging.Enums;
+using TTG.Messaging.Exceptions;
+using Twilio.Clients;
+using Twilio.Rest.Api.V2010.Account;
+using Twilio.Types;
+
+namespace TTG.Messaging.Text.Twilio;
+
+    public class WhatsAppMessagingClient : BaseTextMessagingClient
+    {
+        private readonly TwilioConfiguration _options;
+
+        public WhatsAppMessagingClient(IOptions<TwilioConfiguration> options,  ILogger<SmsMessagingClient> logger, IMessageService<TextMessage> messageService = null) : base( logger, messageService)
+        {
+            _options = options.Value;
+
+        }
+                       
+        public override async Task<IDictionary<string,object>> SendText(IEnumerable<string> recipients, string body, ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null, string from = null, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrEmpty(from)) from = _options.SenderId;
+            
+            var twilioClient = new TwilioRestClient(_options.AccountsId, _options.AuthToken);
+            var messageIds = new List<string>();
+            var messageTasks = new List<Task<MessageResource>>();
+            foreach (var recipient in recipients)
+            {
+                messageTasks.Add(MessageResource.CreateAsync(
+                    to: new PhoneNumber($"whatsapp:{recipient}")
+                    , from: new PhoneNumber($"whatsapp:{from}")
+                    , body: body
+                    , client: twilioClient
+                    ));
+            }
+            Task.WaitAll(messageTasks.ToArray());
+
+            var messageResources = messageTasks.Select(mt => mt.Result);
+            var errorMessageBuilder = new StringBuilder();
+            foreach (var messageResource in messageResources)
+            {
+                if (messageResource.Status == MessageResource.StatusEnum.Failed)
+                {
+                    var errorMessage = $"Unable to send whatsapp ({messageResource.Body}) to number {messageResource.To}. Code: {messageResource.ErrorCode},  Message: {messageResource.ErrorMessage}";
+                    errorMessageBuilder.Append(errorMessage + Environment.NewLine);
+                    _logger.Log(Microsoft.Extensions.Logging.LogLevel.Error, errorMessage);
+                }
+                else
+                {
+                    messageIds.Add(messageResource.Sid);
+                }
+            }
+            if (errorMessageBuilder.Length > 0) throw new MessageException(errorMessageBuilder.ToString());
+            return new Dictionary<string, object>()
+            {
+                {"IdentifierToken", messageIds.ToArray()},
+            };
+        }
+    }
+

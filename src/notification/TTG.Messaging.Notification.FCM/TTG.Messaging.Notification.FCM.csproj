@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Version>$(VersionSuffix)</Version>
+    <!--<VersionSuffix>$(VersionSuffix)</VersionSuffix>-->
+    <Product>TTG Notification</Product>
+    <Copyright>Copyright 2019</Copyright>
+    <PackageTags>Core</PackageTags>
+    <PackageReleaseNotes>First release of FCM</PackageReleaseNotes>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <Company>TabTabGo</Company>
+    <Authors>TabTabGo</Authors>
+    <Description>Notifications for TTG</Description>
+    <LangVersion>default</LangVersion>
+  </PropertyGroup>
+
+</Project>

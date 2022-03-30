@@ -167,7 +167,7 @@ namespace TTG.Messaging.Email.SMTP
             successCallback = OnSuccess;
             errorCallback = OnError;
 
-            var result = new MessageResult {IdentifierToken = identifierToken};
+            var result = new MessageResult {IdentifierToken = identifierToken, Succeeded = true};
 
             try
             {

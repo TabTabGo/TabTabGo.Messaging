@@ -47,7 +47,7 @@ namespace TTG.Messaging.Email
         public virtual Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to, string subject,
             string body, bool isBodyHtml, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return SendEmail(from, to, subject, body, isBodyHtml, cancellationToken);
+            return SendEmail(from, to, null, null, subject, body, isBodyHtml, null,MessagePriority.Normal, cancellationToken);
         }
 
         public virtual Task<MessageResult> SendEmail(IEnumerable<MailAddress> to, IEnumerable<MailAddress> cc,

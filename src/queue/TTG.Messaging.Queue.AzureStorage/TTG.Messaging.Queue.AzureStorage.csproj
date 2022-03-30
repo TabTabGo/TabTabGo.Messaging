@@ -5,10 +5,9 @@
     <Version>$(VersionSuffix)</Version>
     <!--<VersionSuffix>$(VersionSuffix)</VersionSuffix>-->
     <Product>TTG Azure Storage Queue</Product>
-    <Copyright>Copyright 2019</Copyright>
+    <Copyright>Copyright 2022</Copyright>
     <PackageTags>Queue,Azure</PackageTags>
-    <PackageReleaseNotes>First</PackageReleaseNotes>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageReleaseNotes>First</PackageReleaseNotes>    
     <Company>TabTabGo</Company>
     <Authors>TabTabGo</Authors>
     <Description>Azure Storage QueueMessaging for TTG</Description>

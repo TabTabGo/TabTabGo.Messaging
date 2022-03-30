@@ -5,10 +5,9 @@
     <Version>$(VersionSuffix)</Version>
     <!--<VersionSuffix>$(VersionSuffix)</VersionSuffix>-->
     <Product>TTG Notification</Product>
-    <Copyright>Copyright 2019</Copyright>
+    <Copyright>Copyright 2022</Copyright>
     <PackageTags>Core</PackageTags>
-    <PackageReleaseNotes>First release of FCM</PackageReleaseNotes>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageReleaseNotes>First release of FCM</PackageReleaseNotes>    
     <Company>TabTabGo</Company>
     <Authors>TabTabGo</Authors>
     <Description>Notifications for TTG</Description>

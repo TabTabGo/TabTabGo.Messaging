@@ -8,7 +8,6 @@
     <Copyright>Copyright 2018</Copyright>
     <PackageTags>Core</PackageTags>
     <PackageReleaseNotes>First</PackageReleaseNotes>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <Company>TabTabGo</Company>
     <Authors>TabTabGo</Authors>
     <Description>Messaging Email for TTG</Description>

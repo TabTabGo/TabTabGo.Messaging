@@ -3,6 +3,14 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>default</LangVersion>
+    <Version>$(VersionSuffix)</Version>    
+    <Product>TabTabGo Notification Base</Product>
+    <Copyright>Copyright 2022</Copyright>
+    <PackageTags>Core</PackageTags>
+    <Company>TabTabGo</Company>
+    <Authors>TabTabGo</Authors>
+    <Description>Notification Messaging for TTG</Description>
+    <LangVersion>default</LangVersion>
   </PropertyGroup>
 
   <ItemGroup>

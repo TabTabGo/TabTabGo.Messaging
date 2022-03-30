@@ -5,10 +5,9 @@
     <Version>$(VersionSuffix)</Version>
     <!--<VersionSuffix>$(VersionSuffix)</VersionSuffix>-->
     <Product>TTG Messaging</Product>
-    <Copyright>Copyright 2018</Copyright>
+    <Copyright>Copyright 2022</Copyright>
     <PackageTags>Core</PackageTags>
-    <PackageReleaseNotes>First</PackageReleaseNotes>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageReleaseNotes>First</PackageReleaseNotes>    
     <Company>TabTabGo</Company>
     <Authors>TabTabGo</Authors>
     <Description>Messaging for TTG</Description>

@@ -5,10 +5,9 @@
     <Version>$(VersionSuffix)</Version>
     <!--<VersionSuffix>$(VersionSuffix)</VersionSuffix>-->
     <Product>TTG Notification Expo</Product>
-    <Copyright>Copyright 2019</Copyright>
+    <Copyright>Copyright 2022</Copyright>
     <PackageTags>Core</PackageTags>
-    <PackageReleaseNotes>First Expo package</PackageReleaseNotes>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageReleaseNotes>First Expo package</PackageReleaseNotes>    
     <Company>TabTabGo</Company>
     <Authors>TabTabGo</Authors>
     <Description>Notification Messaging for TTG</Description>

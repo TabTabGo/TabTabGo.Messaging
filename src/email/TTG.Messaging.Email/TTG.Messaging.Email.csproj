@@ -7,8 +7,7 @@
     <Product>TTG Email Messaging</Product>
     <Copyright>Copyright 2022</Copyright>
     <PackageTags>Core</PackageTags>
-    <PackageReleaseNotes>First</PackageReleaseNotes>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageReleaseNotes>First</PackageReleaseNotes>    
     <Company>TabTabGo</Company>
     <Authors>TabTabGo</Authors>
     <Description>Messaging Email for TTG</Description>

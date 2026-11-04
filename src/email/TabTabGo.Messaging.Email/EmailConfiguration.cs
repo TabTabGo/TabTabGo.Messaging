@@ -19,5 +19,8 @@ namespace TabTabGo.Messaging.Email
         public bool EnableSSL { get; set; } = true;
         public bool Debug { get; set; } = false;
 
+        /// <summary>Accept invalid server certificates (IMAP). Default false; a warning is logged when it is used.</summary>
+        public bool AllowInvalidCertificates { get; set; } = false;
+
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
@@ -253,7 +253,7 @@ namespace TabTabGo.Messaging.Notification.Expo
         /// <param name="message"></param>
         /// <param name="config"></param>
         /// <returns></returns>
-        private JObject MapExpoMessage(NotificationMessage message, ExpoConfiguration config)
+        internal static JObject MapExpoMessage(NotificationMessage message, ExpoConfiguration config)
         {
             dynamic expoMsg = new JObject();
 
@@ -318,12 +318,12 @@ namespace TabTabGo.Messaging.Notification.Expo
 
             if (message.Properties != null && message.Properties.Any())
             {
-                expoMsg.data = message.Properties;
+                expoMsg.data = JObject.FromObject(message.Properties); // MSG-60: a dictionary is not a JToken
             }
 
             if (message.Files != null && message.Files.Any())
             {
-                expoMsg.data.files = message.Files.Select(f => f.FileName).ToArray();
+                expoMsg.data.files = JArray.FromObject(message.Files.Select(f => f.FileName).ToArray());
             }
 
             // Add title and message 

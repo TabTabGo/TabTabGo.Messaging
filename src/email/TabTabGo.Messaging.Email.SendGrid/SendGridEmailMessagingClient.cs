@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Net.Http;
 using System.Net.Mail;
 using System.IO;
 using System.Linq;
@@ -18,12 +19,21 @@ namespace TabTabGo.Messaging.Email.SendGrid
 {
     public class SendGridEmailMessagingClient : BaseEmailMessagingClient
     {
+        /// <summary>Name of the <see cref="HttpClient"/> requested from <see cref="IHttpClientFactory"/>.</summary>
+        public const string HttpClientName = "TabTabGo.Messaging.SendGrid";
+
+        // Used when no IHttpClientFactory is registered: one client for the process instead of one per email (MSG-27).
+        private static readonly HttpClient SharedHttpClient = new HttpClient();
+
         private new readonly SendGridConfiguration _configuration;
+        private readonly IHttpClientFactory _httpClientFactory;
 
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService = null) : base(logger, options, messageService)
+            IMessageService<EmailMessage> messageService = null,
+            IHttpClientFactory httpClientFactory = null) : base(logger, options, messageService)
         {
             _configuration = options.Value;
+            _httpClientFactory = httpClientFactory;
         }
 
         public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
@@ -48,8 +58,11 @@ namespace TabTabGo.Messaging.Email.SendGrid
             List<KeyValuePair<string, Stream>> files, MessagePriority messagePriority = MessagePriority.Normal, CancellationToken cancellationToken = default)
         {
             //var credentials = new NetworkCredential(username, pswd);
-            var sendGridClient = new SendGridClient(_configuration.ApiKey, _configuration.Server,
-                version: _configuration.Version, urlPath: _configuration.UrlPath);
+            var clientOptions = new SendGridClientOptions { ApiKey = _configuration.ApiKey, UrlPath = _configuration.UrlPath };
+            if (!string.IsNullOrEmpty(_configuration.Server)) clientOptions.Host = _configuration.Server;
+            if (!string.IsNullOrEmpty(_configuration.Version)) clientOptions.Version = _configuration.Version;
+            var sendGridClient = new SendGridClient(
+                _httpClientFactory?.CreateClient(HttpClientName) ?? SharedHttpClient, clientOptions);
 
             var msg = new SendGridMessage()
             {

@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="SendGrid" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Newtonsoft.Json" />
   </ItemGroup>
 

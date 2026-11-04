@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -33,9 +33,8 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
         var from = message.Senders.FirstOrDefault();
         if (_messageService != null)
         {
+            message = await _messageService.Create(message, cancellationToken);
         }
-
-        message = await _messageService.Create(message, cancellationToken);
 
         try
         {

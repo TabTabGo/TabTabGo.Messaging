@@ -89,10 +89,9 @@ namespace TabTabGo.Messaging.Notification
         private async Task<bool> SendMessage(NotificationMessage message, bool saveMessage, CancellationToken cancellationToken = default)
         {
             var userDevices = message.Participants.Where(p => p.Type == ParticipantType.Recipient)?.Cast<MobileParticipant>().ToList();
-            if (userDevices.Any())
+            if (userDevices == null || !userDevices.Any())
             {
-                _logger.LogDebug($"No mobile token found for {userDevices.Count} users");
-                return false;
+                throw new MessageException("No notification recipients", "MESSAGING_NO_RECIPIENTS");
             }
 
             if (_notificationProviders == null || !_notificationProviders.Any())

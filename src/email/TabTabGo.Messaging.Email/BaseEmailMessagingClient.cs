@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
@@ -39,8 +39,10 @@ namespace TabTabGo.Messaging.Email
             IEnumerable<string> bcc, string subject, string body, bool isBodyHtml,
             List<KeyValuePair<string, Stream>> files, CancellationToken cancellationToken = default(CancellationToken))
         {
+            // MSG-12: cc and bcc are optional; null means none.
             return SendEmail(new MailAddress(from), to.Select(t => new MailAddress(t)),
-                cc.Select(t => new MailAddress(t)), bcc.Select(t => new MailAddress(t)), subject, body, isBodyHtml,
+                (cc ?? Enumerable.Empty<string>()).Select(t => new MailAddress(t)),
+                (bcc ?? Enumerable.Empty<string>()).Select(t => new MailAddress(t)), subject, body, isBodyHtml,
                 files, MessagePriority.Normal, cancellationToken);
         }
 
@@ -105,13 +107,14 @@ namespace TabTabGo.Messaging.Email
                 }
                 else
                 {
+                    // MSG-11: a failed send is never reported as success, with or without a message service.
                     if (_messageService != null)
                     {
                         await _messageService.UpdateStatus(MessageEvent.Fail, message as EmailMessage, cancellationToken);
-                        throw new MessageException(result?.Exception.Message ?? "Failed to send message",
-                            "SEND_MESSAGE_EMAIL_FAILED");
                     }
-                    
+
+                    throw new MessageException(result?.Exception?.Message ?? "Failed to send message",
+                        "MESSAGING_EMAIL_SEND_FAILED");
                 }
 
                 return true;

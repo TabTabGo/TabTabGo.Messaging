@@ -6,6 +6,13 @@ using TabTabGo.Messaging.TestKit;
 
 namespace TabTabGo.Messaging.Tests;
 
+/// <summary>Opens a socket on purpose, so it runs alone: the guard is process-wide and would flag parallel tests.</summary>
+[CollectionDefinition("Sockets", DisableParallelization = true)]
+public class SocketsCollection
+{
+}
+
+[Collection("Sockets")]
 public class TestKitTests
 {
     [Fact]

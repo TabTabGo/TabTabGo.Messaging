@@ -1,0 +1,44 @@
+name: build-test
+description: Restore, build, run the unit and integration tiers and the package audit for TabTabGo.Messaging.
+inputs:
+  configuration:
+    description: Build configuration
+    required: false
+    default: Release
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET (SDK from global.json)
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: global.json
+
+    - name: Restore
+      shell: bash
+      run: |
+        # Lock files are committed once TabTabGo.Core is on nuget.org; restore is locked as soon as they exist.
+        if ls src/*/packages.lock.json src/*/*/packages.lock.json >/dev/null 2>&1; then
+          dotnet restore TabTabGo.Messaging.sln --locked-mode
+        else
+          dotnet restore TabTabGo.Messaging.sln
+        fi
+
+    - name: Build
+      shell: bash
+      run: dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore
+
+    - name: Unit tier (no network, no Docker)
+      shell: bash
+      run: >
+        dotnet test test/TabTabGo.Messaging.Tests -c ${{ inputs.configuration }} --no-build
+        --collect:"XPlat Code Coverage" --results-directory artifacts/test-results
+
+    - name: Integration tier (Azurite container)
+      shell: bash
+      run: >
+        dotnet test test/TabTabGo.Messaging.IntegrationTests -c ${{ inputs.configuration }} --no-build
+        --filter "Category=Integration" --results-directory artifacts/test-results
+
+    - name: Vulnerable and deprecated package audit
+      shell: bash
+      run: python3 .github/scripts/check_packages.py TabTabGo.Messaging.sln

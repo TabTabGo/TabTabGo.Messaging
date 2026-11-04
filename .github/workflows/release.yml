@@ -1,0 +1,156 @@
+name: release
+
+# The file name is pinned by the nuget.org trusted-publishing policy; do not rename it.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable tag whose already-built packages are published (fallback approval mode)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.guard.outputs.version }}
+      prerelease: ${{ steps.guard.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: guard
+        run: python3 .github/scripts/release_guard.py "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+
+  build-pack:
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/build-test
+      - name: Pack
+        run: >
+          dotnet pack TabTabGo.Messaging.sln -c Release --no-build
+          -p:Version=${{ needs.guard.outputs.version }} -p:BuildNumber=${{ github.run_number }}
+          -p:ContinuousIntegrationBuild=true -o artifacts
+      - name: Inspect packages
+        run: >
+          python3 .github/scripts/inspect_packages.py artifacts --expect 12 --tfm net8.0 --core-range "[8.0.1, 9.0.0)"
+          ${{ needs.guard.outputs.prerelease == 'false' && '--stable' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ needs.guard.outputs.version }}
+          path: artifacts/*.*nupkg
+          retention-days: 90
+
+  publish-prerelease:
+    needs: [guard, build-pack]
+    if: needs.guard.outputs.prerelease == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-${{ needs.guard.outputs.version }}
+          path: artifacts
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        if: vars.USE_TRUSTED_PUBLISHING == 'true'
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ vars.USE_TRUSTED_PUBLISHING == 'true' && steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY }}
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --prerelease artifacts/*
+
+  # Preferred mode (public repository): the environment's required reviewer is the approval gate.
+  # Fallback mode (private repository on the Free plan): this job is skipped; publish-stable-dispatch is used.
+  publish-stable:
+    needs: [guard, build-pack]
+    if: needs.guard.outputs.prerelease == 'false' && vars.STABLE_PUBLISH_MODE != 'dispatch'
+    runs-on: ubuntu-latest
+    environment: nuget-stable
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-${{ needs.guard.outputs.version }}
+          path: artifacts
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        if: vars.USE_TRUSTED_PUBLISHING == 'true'
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ vars.USE_TRUSTED_PUBLISHING == 'true' && steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY }}
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" artifacts/*
+
+  # Fallback approval: a dispatch run by an allow-listed actor publishes the exact bytes the tag run built.
+  publish-stable-dispatch:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+    steps:
+      - name: Actor must be a release approver
+        env:
+          ACTOR: ${{ github.actor }}
+          APPROVERS: ${{ vars.RELEASE_APPROVERS }}
+        run: |
+          case ",${APPROVERS// /}," in
+            *",${ACTOR},"*) ;;
+            *) echo "::error::${ACTOR} is not in RELEASE_APPROVERS"; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+      - name: Re-run the guard against the tag
+        id: guard
+        run: python3 .github/scripts/release_guard.py "${{ inputs.tag }}" "$(git rev-parse HEAD)" --stable-only
+      - name: Download the artifact built by the tag run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --workflow release.yml --branch "${{ inputs.tag }}" --event push --status success --json databaseId --jq '.[0].databaseId')
+          test -n "$run_id" || { echo "::error::no successful tag run for ${{ inputs.tag }}"; exit 1; }
+          gh run download "$run_id" --name "packages-${{ steps.guard.outputs.version }}" --dir artifacts
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Inspect the downloaded packages
+        run: python3 .github/scripts/inspect_packages.py artifacts --expect 12 --tfm net8.0 --core-range "[8.0.1, 9.0.0)" --stable
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        if: vars.USE_TRUSTED_PUBLISHING == 'true'
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ vars.USE_TRUSTED_PUBLISHING == 'true' && steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY }}
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ inputs.tag }}" --repo "${GITHUB_REPOSITORY}" artifacts/*

@@ -13,14 +13,18 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        if (!DockerFactAttribute.IsDockerAvailable)
+        if (!DockerFactAttribute.IsDockerAvailable && !DockerFactAttribute.IsCi)
         {
             return;
         }
 
         // --skipApiVersionCheck: the SDK may use a newer Storage API version than this Azurite build lists.
-        _azurite = new AzuriteBuilder()
-            .WithImage("mcr.microsoft.com/azure-storage/azurite:3.34.0")
+        if (!DockerFactAttribute.IsDockerAvailable)
+        {
+            throw new InvalidOperationException("Docker is required in CI: the integration tier must not be skipped.");
+        }
+
+        _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite@sha256:0a47e12e3693483cef5c71f35468b91d751611f172d2f97414e9c69113b106d9") // 3.34.0
             .WithCommand("--skipApiVersionCheck")
             .Build();
         await _azurite.StartAsync();

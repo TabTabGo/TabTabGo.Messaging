@@ -113,8 +113,10 @@ namespace TabTabGo.Messaging.Email
                         await _messageService.UpdateStatus(MessageEvent.Fail, message as EmailMessage, cancellationToken);
                     }
 
-                    throw new MessageException(result?.Exception?.Message ?? "Failed to send message",
-                        "MESSAGING_EMAIL_SEND_FAILED");
+                    // The code stays SEND_MESSAGE_EMAIL_FAILED as in 8.0.0 (the rename to MESSAGING_EMAIL_SEND_FAILED is v10).
+                    var providerError = result?.Exception;
+                    throw new MessageException((providerError as MessageException)?.Detail ?? providerError?.Message ?? "Failed to send message",
+                        MessageException.Sanitize(providerError), "SEND_MESSAGE_EMAIL_FAILED");
                 }
 
                 return true;

@@ -47,8 +47,10 @@
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
-  <!-- Lock files are generated and committed once TabTabGo.Core 8.0.1 is on nuget.org; a locally packed
-       (-local) Core must never end up in a lock file. -->
+  <!-- PRE-TAG CONDITION: packages.lock.json for every project must be generated and committed after TabTabGo.Core
+       8.0.1 is on nuget.org and before v8.0.0 is tagged. release.yml requires them and restores in locked mode with
+       no unlocked fallback. A locally packed (-local) Core must never end up in a lock file, so the lock file is
+       only used while it exists and the Core version is not -local. -->
   <PropertyGroup Condition="'$(TabTabGoCoreVersion)' == '' or !$(TabTabGoCoreVersion.Contains('-local'))">
     <RestorePackagesWithLockFile Condition="Exists('$(MSBuildProjectDirectory)/packages.lock.json')">true</RestorePackagesWithLockFile>
   </PropertyGroup>

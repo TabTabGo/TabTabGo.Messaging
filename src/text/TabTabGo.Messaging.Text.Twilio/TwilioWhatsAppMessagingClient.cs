@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
@@ -20,11 +20,19 @@ namespace TabTabGo.Messaging.Text.Twilio;
 public class TwilioWhatsAppMessagingClient : BaseTextMessagingClient
 {
     private readonly TwilioConfiguration _options;
+    private readonly ITwilioRestClient _restClient;
 
     public TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
         IMessageService<TextMessage> messageService = null) : base(logger, messageService)
     {
         _options = options.Value;
+    }
+
+    /// <summary>Test seam (InternalsVisibleTo): a fake REST client replaces the real one.</summary>
+    internal TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
+        IMessageService<TextMessage> messageService, ITwilioRestClient restClient) : this(options, logger, messageService)
+    {
+        _restClient = restClient;
     }
 
     public override async Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
@@ -33,7 +41,7 @@ public class TwilioWhatsAppMessagingClient : BaseTextMessagingClient
     {
         if (string.IsNullOrEmpty(from)) from = _options.SenderId;
 
-        var twilioClient = new TwilioRestClient(_options.AccountsId, _options.AuthToken);
+        var twilioClient = _restClient ?? new TwilioRestClient(_options.AccountsId, _options.AuthToken);
         var messageIds = new List<string>();
         var messageTasks = new List<Task<MessageResource>>();
         foreach (var recipient in recipients)

@@ -48,9 +48,40 @@ public class MessageException : ApiException
     [System.Text.Json.Serialization.JsonIgnore]
     public string Detail { get; }
 
-    /// <inheritdoc />
-    public override string ToString() =>
-        string.IsNullOrEmpty(Detail) ? base.ToString() : base.ToString() + Environment.NewLine + "Detail: " + Detail;
+    /// <summary>
+    /// Returns an exception that is safe to attach as an inner exception or to log: a <see cref="MessageException"/>
+    /// is already redacted and is returned as is; any other exception becomes a plain exception with the redacted
+    /// message and no inner chain; null stays null.
+    /// </summary>
+    /// <param name="error">The provider or transport exception.</param>
+    public static Exception Sanitize(Exception error) => error switch
+    {
+        null => null,
+        MessageException => error,
+        _ => new Exception(error.GetType().Name + ": " + MessageRedaction.Redact(error.Message)),
+    };
+
+    /// <summary>
+    /// Never walks into a non-<see cref="MessageException"/> inner exception: its message is redacted, so logs and
+    /// error rendering cannot carry recipient data, one-time codes or provider text.
+    /// </summary>
+    public override string ToString()
+    {
+        var text = GetType().FullName + ": " + Message;
+        if (InnerException != null)
+        {
+            text += " ---> " + (InnerException is MessageException inner
+                ? inner.ToString()
+                : InnerException.GetType().FullName + ": " + MessageRedaction.Redact(InnerException.Message));
+        }
+
+        if (StackTrace != null)
+        {
+            text += Environment.NewLine + StackTrace;
+        }
+
+        return string.IsNullOrEmpty(Detail) ? text : text + Environment.NewLine + "Detail: " + Detail;
+    }
 
     private static string SafeText(string code) => code switch
     {

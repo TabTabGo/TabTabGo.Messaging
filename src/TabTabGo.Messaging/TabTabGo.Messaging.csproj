@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="TabTabGo.Core" />
     <PackageReference Include="Newtonsoft.Json" />
   </ItemGroup>

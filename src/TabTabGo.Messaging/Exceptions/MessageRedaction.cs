@@ -7,7 +7,7 @@ namespace TabTabGo.Messaging.Exceptions;
 /// exception or written to a log (ADR 0005 section 6). Message bodies cannot be recognised in free text, so the
 /// result is also cut to <see cref="MaxLength"/> characters.
 /// </summary>
-public static class MessageRedaction
+internal static class MessageRedaction
 {
     /// <summary>The longest text kept after redaction.</summary>
     public const int MaxLength = 200;

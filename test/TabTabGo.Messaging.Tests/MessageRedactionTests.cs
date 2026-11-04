@@ -9,7 +9,9 @@ public class MessageRedactionTests : OfflineTest
     [InlineData("send to bob@example.org now", "send to [email] now")]
     [InlineData("number +971 50 123 4567 invalid", "number [number] invalid")]
     [InlineData("phone 0501234567.", "phone [number].")]
-    [InlineData("code 21211 only", "code 21211 only")]
+    [InlineData("otp 482913 now", "otp [number] now")]
+    [InlineData("code 123 only", "code 123 only")]
+    [InlineData("ref 1234 ok", "ref [number] ok")]
     public void Redact_ReplacesEmailsAndNumbers(string input, string expected) =>
         Assert.Equal(expected, MessageRedaction.Redact(input));
 

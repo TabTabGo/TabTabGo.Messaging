@@ -149,10 +149,18 @@ public class Backport801NotificationTests : OfflineTest
         provider.SetupGet(p => p.Provider).Returns("Expo");
         provider.Setup(p => p.PushNotification(It.IsAny<IEnumerable<MobileParticipant>>(), It.IsAny<NotificationMessage>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IEnumerable<MobileParticipant> users, NotificationMessage _, CancellationToken _) =>
-                (IDictionary<MobileParticipant, MessageResult>)users.ToDictionary(u => u, u => succeeds(u)
-                    ? new MessageResult { Succeeded = true }
-                    : new MessageResult { Succeeded = false, Exception = new InvalidOperationException("push failed for alice@example.com OTP 482913") },
-                    ReferenceEqualityComparer.Instance));
+            {
+                // Reference equality: Participant.Equals ignores Token, so two devices of one user are "equal".
+                var results = new Dictionary<MobileParticipant, MessageResult>(ReferenceEqualityComparer.Instance);
+                foreach (var u in users)
+                {
+                    results.Add(u, succeeds(u)
+                        ? new MessageResult { Succeeded = true }
+                        : new MessageResult { Succeeded = false, Exception = new InvalidOperationException("push failed for alice@example.com OTP 482913") });
+                }
+
+                return (IDictionary<MobileParticipant, MessageResult>)results;
+            });
         return provider;
     }
 

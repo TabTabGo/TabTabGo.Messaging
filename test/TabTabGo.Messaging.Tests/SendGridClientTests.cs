@@ -88,6 +88,21 @@ public class SendGridClientTests : OfflineTest
         Assert.NotNull(provider.CreateScope().ServiceProvider.GetRequiredService<SendGridEmailMessagingClient>());
     }
 
+    [Fact]
+    public async Task Send_WithoutFactory_UsesTheFallbackClient_ForEverySend()
+    {
+        var handler = new RecordedHttpMessageHandler().RespondFromFixture("sendgrid", "accepted-202").RespondFromFixture("sendgrid", "accepted-202");
+        var fallback = new HttpClient(handler, disposeHandler: false);
+        var client = new SendGridEmailMessagingClient(NullLogger<SendGridEmailMessagingClient>.Instance, Config(), null!, fallback);
+
+        var first = await client.SendEmail(new MailAddress("from@example.test"), new[] { new MailAddress("to@example.test") }, null!, null!, "s", "b", false, null!);
+        await client.SendEmail(new MailAddress("from@example.test"), new[] { new MailAddress("to@example.test") }, null!, null!, "s", "b", false, null!);
+
+        Assert.True(first.Succeeded);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal("Bearer test-key", handler.Requests[0].Headers["Authorization"]);
+    }
+
     // ---- SendEmail payload ---------------------------------------------------------------------------------------
 
     [Fact]

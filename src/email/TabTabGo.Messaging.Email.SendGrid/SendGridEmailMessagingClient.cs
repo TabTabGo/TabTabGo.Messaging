@@ -23,17 +23,45 @@ namespace TabTabGo.Messaging.Email.SendGrid
         public const string HttpClientName = "TabTabGo.Messaging.SendGrid";
 
         // Used when no IHttpClientFactory is registered: one client for the process instead of one per email (MSG-27).
-        private static readonly HttpClient SharedHttpClient = new HttpClient();
+        // PooledConnectionLifetime lets the shared client follow DNS changes.
+        private static readonly HttpClient SharedHttpClient =
+            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) });
 
         private new readonly SendGridConfiguration _configuration;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly HttpClient _fallbackClient;
 
+        /// <summary>The 8.0.0 constructor, unchanged: callers compiled against 8.0.0 keep binding.</summary>
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService = null,
-            IHttpClientFactory httpClientFactory = null) : base(logger, options, messageService)
+            IMessageService<EmailMessage> messageService = null)
+            : this(logger, options, messageService, null, SharedHttpClient)
+        {
+        }
+
+        /// <summary>
+        /// Preferred by Microsoft DI when an <see cref="IHttpClientFactory"/> and an <c>IMessageService</c> are both
+        /// registered (the parameters are required, so DI falls back to the three-argument constructor otherwise).
+        /// </summary>
+        public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
+            IMessageService<EmailMessage> messageService, IHttpClientFactory httpClientFactory)
+            : this(logger, options, messageService, httpClientFactory, SharedHttpClient)
+        {
+        }
+
+        /// <summary>Test seam (InternalsVisibleTo): the client used when no factory is registered.</summary>
+        internal SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
+            IMessageService<EmailMessage> messageService, HttpClient fallbackClient)
+            : this(logger, options, messageService, null, fallbackClient)
+        {
+        }
+
+        private SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
+            IMessageService<EmailMessage> messageService, IHttpClientFactory httpClientFactory, HttpClient fallbackClient)
+            : base(logger, options, messageService)
         {
             _configuration = options.Value;
             _httpClientFactory = httpClientFactory;
+            _fallbackClient = fallbackClient;
         }
 
         public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
@@ -62,7 +90,7 @@ namespace TabTabGo.Messaging.Email.SendGrid
             if (!string.IsNullOrEmpty(_configuration.Server)) clientOptions.Host = _configuration.Server;
             if (!string.IsNullOrEmpty(_configuration.Version)) clientOptions.Version = _configuration.Version;
             var sendGridClient = new SendGridClient(
-                _httpClientFactory?.CreateClient(HttpClientName) ?? SharedHttpClient, clientOptions);
+                _httpClientFactory?.CreateClient(HttpClientName) ?? _fallbackClient, clientOptions);
 
             var msg = new SendGridMessage()
             {

@@ -339,16 +339,4 @@ public class Backport801Tests : OfflineTest
         Assert.False(result.Succeeded);
         Assert.DoesNotContain("test-key", result.Exception?.ToString() ?? string.Empty);
     }
-
-    [Fact]
-    public async Task Send_WithoutFactory_StillSends_UsingSharedClient()
-    {
-        // Without a factory the client falls back to one shared HttpClient; the request goes to a closed port, so
-        // only the construction path is asserted here (no socket is opened: the guard is not involved).
-        var client = new SendGridEmailMessagingClient(NullLogger<SendGridEmailMessagingClient>.Instance,
-            Options.Create(new SendGridConfiguration { ApiKey = "k", FromEmail = "f@example.test" }));
-
-        Assert.NotNull(client);
-        await Task.CompletedTask;
-    }
 }

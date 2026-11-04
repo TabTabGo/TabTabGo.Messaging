@@ -70,7 +70,9 @@ class InspectTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
-    def repo(self, d, tfm="net8.0", prefix="8.0.0", sdk="8.0.100"):
+    def repo(self, d, tfm="net8.0", prefix="8.0.0", sdk="8.0.100", rng="[8.0.1, 9.0.0)"):
+        (Path(d) / "Directory.Packages.props").write_text(
+            f'<Project><PropertyGroup><TabTabGoCoreVersion Condition="\'$(TabTabGoCoreVersion)\' == \'\'">{rng}</TabTabGoCoreVersion></PropertyGroup></Project>')
         (Path(d) / "Directory.Build.props").write_text(
             f"<Project><PropertyGroup><TargetFramework>{tfm}</TargetFramework><VersionPrefix>{prefix}</VersionPrefix>"
             "</PropertyGroup></Project>")
@@ -82,8 +84,13 @@ class GuardTests(unittest.TestCase):
             return rg.guard(tag, "deadbeef", Path(d), False, check_branch=False)
 
     def test_stable_and_prerelease(self):
-        self.assertEqual({"version": "8.0.0", "prerelease": "false"}, self.guard("v8.0.0"))
+        self.assertEqual({"version": "8.0.0", "prerelease": "false", "tfm": "net8.0", "core_range": "[8.0.1, 9.0.0)"}, self.guard("v8.0.0"))
         self.assertEqual("true", self.guard("v8.0.0-rc.1")["prerelease"])
+
+    def test_core_range_must_be_a_bounded_range(self):
+        for rng in ("8.0.1", "8.*", "[8.0.1,)"):
+            with self.subTest(rng=rng), self.assertRaises(SystemExit):
+                self.guard("v8.0.0", rng=rng)
 
     def test_bad_inputs_exit(self):
         for tag, kw in (("8.0.0", {}), ("v8.0", {}), ("v10.0.0", {}), ("v8.0.1", {}), ("v8.0.0", {"sdk": "10.0.401"})):
@@ -155,8 +162,15 @@ class WorkflowHygieneTests(unittest.TestCase):
         self.assertIn("vars.STABLE_PUBLISH_MODE == 'environment'", self.text)
         self.assertNotIn("STABLE_PUBLISH_MODE != 'dispatch'", self.text)
 
-    def test_dispatch_requires_master_ref(self):
-        self.assertIn("refs/heads/master", self.text)
+    def test_dispatch_allowed_from_master_or_release_branches_only(self):
+        self.assertIn("refs/heads/master | refs/heads/releases/v*", self.text)
+        self.assertIn("exit 1", self.text)
+
+    def test_tfm_and_core_range_come_from_the_guard_not_the_workflow(self):
+        self.assertNotIn("net8.0", self.text)
+        self.assertNotIn("[8.0.1, 9.0.0)", self.text)
+        self.assertIn("steps.guard.outputs.tfm", self.text)
+        self.assertIn("needs.guard.outputs.core_range", self.text)
 
     def test_release_build_requires_locked_restore(self):
         self.assertIn("locked: 'true'", self.text)

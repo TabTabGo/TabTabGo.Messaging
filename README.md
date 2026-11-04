@@ -126,12 +126,12 @@ Notes for 8.0.1 callers:
 
 - `INotificationMessaging.Broadcast(string body, string title, ...)` is now `[Obsolete]`: it builds a message with no
   recipients, so it always throws `MESSAGING_NO_RECIPIENTS`. Use `Notify(...)` with recipients or
-  `Broadcast(NotificationMessage, ...)`.
+  `Broadcast(NotificationMessage, ...)`. The compiler warning (CS0618) is a deliberate patch-level warning, not a break.
 - `SendGridEmailMessagingClient` keeps its 8.0.0 three-argument constructor and gains a four-argument one
-  (`ILogger`, `IOptions`, `IMessageService`, `IHttpClientFactory`, all required) that Microsoft DI picks when a factory and a
-  message service are both registered. Register `services.AddHttpClient("TabTabGo.Messaging.SendGrid")` to control the
-  `HttpClient`; without a factory a shared client with a 2-minute connection lifetime is used. The package now references
-  `Microsoft.Extensions.Http`.
+  (`ILogger`, `IOptions`, `IMessageService = null`, `IHttpClientFactory = null`). Microsoft DI picks the four-argument one,
+  so a registered factory is used with or without a message service. Register
+  `services.AddHttpClient("TabTabGo.Messaging.SendGrid")` to control the `HttpClient`; without a factory a shared client
+  with a 2-minute connection lifetime is used. The package now references `Microsoft.Extensions.Http`.
 - The email failure code stays `SEND_MESSAGE_EMAIL_FAILED` (renamed on v10).
 
 ## 4. Upgrading 8.x to 10.x

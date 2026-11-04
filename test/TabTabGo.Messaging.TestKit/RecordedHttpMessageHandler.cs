@@ -14,7 +14,7 @@ public sealed record RecordedRequest(HttpMethod Method, Uri? Uri, IReadOnlyDicti
 /// </summary>
 public sealed class RecordedHttpMessageHandler : HttpMessageHandler
 {
-    private readonly Queue<HttpResponseMessage> _responses = new();
+    private readonly Queue<object> _responses = new();
     private readonly List<RecordedRequest> _requests = new();
 
     /// <summary>The requests seen so far, in order.</summary>
@@ -30,6 +30,13 @@ public sealed class RecordedHttpMessageHandler : HttpMessageHandler
         }
 
         _responses.Enqueue(response);
+        return this;
+    }
+
+    /// <summary>Queues a transport failure: the request throws instead of returning a response.</summary>
+    public RecordedHttpMessageHandler Throw(Exception error)
+    {
+        _responses.Enqueue(error);
         return this;
     }
 
@@ -56,6 +63,12 @@ public sealed class RecordedHttpMessageHandler : HttpMessageHandler
             throw new InvalidOperationException("RecordedHttpMessageHandler has no queued response for " + request.RequestUri);
         }
 
-        return _responses.Dequeue();
+        var next = _responses.Dequeue();
+        if (next is Exception error)
+        {
+            throw error;
+        }
+
+        return (HttpResponseMessage)next;
     }
 }

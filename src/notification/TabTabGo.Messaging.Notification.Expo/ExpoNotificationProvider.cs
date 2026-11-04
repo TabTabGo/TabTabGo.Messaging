@@ -15,14 +15,21 @@ namespace TabTabGo.Messaging.Notification.Expo
     public class ExpoNotificationProvider : INotificationProvider
     {
         private readonly ExpoConfiguration _configuration;
+        private readonly Func<HttpClient> _httpClientFactory;
 
         public string Provider => "Expo";
 
         public ExpoNotificationProvider(
             IOptions<ExpoConfiguration> configuration
-        )
+        ) : this(configuration, () => new HttpClient())
+        {
+        }
+
+        /// <summary>Test seam (InternalsVisibleTo): supplies the HTTP transport.</summary>
+        internal ExpoNotificationProvider(IOptions<ExpoConfiguration> configuration, Func<HttpClient> httpClientFactory)
         {
             _configuration = configuration.Value;
+            _httpClientFactory = httpClientFactory;
         }
 
         public async Task<IDictionary<MobileParticipant, MessageResult>> PushNotification(
@@ -63,7 +70,7 @@ namespace TabTabGo.Messaging.Notification.Expo
         {
             HttpResponseMessage response = null;
             var results = new List<MessageResult>();
-            using (var client = new HttpClient())
+            using (var client = _httpClientFactory())
             {
                 //client.Headers.Add("accept", "application/json");
                 //client.Headers.Add("accept-encoding", "gzip, deflate");

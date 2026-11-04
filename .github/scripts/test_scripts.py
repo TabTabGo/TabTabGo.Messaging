@@ -94,5 +94,32 @@ class CheckPackagesTests(unittest.TestCase):
         self.assertIn("Foo", found[0])
 
 
+class WorkflowHygieneTests(unittest.TestCase):
+    """No actionlint/zizmor in this environment: pin the injection and ref-ambiguity rules textually."""
+
+    text = (Path(__file__).parent.parent / "workflows" / "release.yml").read_text()
+
+    def test_dispatch_input_only_reaches_a_job_env(self):
+        hits = [l.strip() for l in self.text.splitlines() if "inputs.tag" in l]
+        self.assertEqual(["TAG: ${{ inputs.tag }}"], hits)
+
+    def test_dispatch_resolves_tags_only_and_checks_sha_and_branch(self):
+        self.assertIn('refs/tags/${TAG}^{commit}', self.text)
+        self.assertIn('.headSha == ', self.text)
+        self.assertIn('.headBranch == ', self.text)
+
+    def test_approver_check_blocks_reruns_and_actor_mismatch(self):
+        self.assertIn('RUN_ATTEMPT}" = "1"', self.text)
+        self.assertIn("github.triggering_actor", self.text)
+        self.assertIn('"${ACTOR}" = "${TRIGGERING_ACTOR}"', self.text)
+
+    def test_every_action_is_pinned_by_sha(self):
+        import re
+        for line in self.text.splitlines():
+            m = re.search(r"uses:\s+(\S+)@(\S+)", line)
+            if m and not m.group(1).startswith("./"):
+                self.assertRegex(m.group(2), r"^[0-9a-f]{40}$", line)
+
+
 if __name__ == "__main__":
     unittest.main()

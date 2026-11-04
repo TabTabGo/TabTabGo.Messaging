@@ -144,7 +144,7 @@ namespace TabTabGo.Messaging.Notification
             {
                 var providerError = notificationResults.First().Value?.Exception;
                 throw new MessageException((providerError as MessageException)?.Detail ?? providerError?.Message ?? $"Notification failed for {countFailed} devices",
-                    providerError, "NOTIFICATION_FAILED");
+                    MessageException.Sanitize(providerError), "NOTIFICATION_FAILED");
             }
             // Error handler
             return true;

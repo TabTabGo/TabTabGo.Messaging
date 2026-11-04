@@ -12,8 +12,11 @@ internal static class MessageRedaction
     /// <summary>The longest text kept after redaction.</summary>
     public const int MaxLength = 200;
 
-    private static readonly Regex Email = new(@"[^\s@<>""',;]+@[^\s@<>""',;]+", RegexOptions.Compiled);
-    private static readonly Regex Number = new(@"\+?\d(?:[\s\-().]?\d){3,}", RegexOptions.Compiled);
+    private const int MaxInput = 4000;
+    private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(200);
+    private static readonly Regex Email = new(@"[^\s@<>""',;]+@[^\s@<>""',;]+", RegexOptions.Compiled, Timeout);
+    // Each repetition consumes a digit, so the match is linear; any run of separators between digits is allowed.
+    private static readonly Regex Number = new(@"\+?\d(?:[\s\-().]*\d){3,}", RegexOptions.Compiled, Timeout);
 
     /// <summary>Replaces e-mail addresses and digit runs of four or more digits (phone numbers, OTPs, ids) and truncates the text.</summary>
     /// <param name="text">The text to clean; may be null.</param>
@@ -25,7 +28,16 @@ internal static class MessageRedaction
             return string.Empty;
         }
 
-        var clean = Number.Replace(Email.Replace(text, "[email]"), "[number]");
-        return clean.Length <= MaxLength ? clean : clean.Substring(0, MaxLength) + "...";
+        try
+        {
+            // The input is capped before matching so a hostile or huge text cannot cost more than a bounded scan.
+            var capped = text.Length > MaxInput ? text.Substring(0, MaxInput) : text;
+            var clean = Number.Replace(Email.Replace(capped, "[email]"), "[number]");
+            return clean.Length <= MaxLength ? clean : clean.Substring(0, MaxLength) + "...";
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return "[redacted]";
+        }
     }
 }

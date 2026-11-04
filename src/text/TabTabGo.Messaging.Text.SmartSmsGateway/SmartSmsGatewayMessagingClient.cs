@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+using System;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
@@ -17,12 +18,22 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
     public class SmartSmsGatewayMessagingClient : BaseTextMessagingClient
     {
         private readonly SmartSmsGatewayConfiguration _options;
+        private readonly Func<HttpClient> _httpClientFactory;
 
         public SmartSmsGatewayMessagingClient(IOptions<SmartSmsGatewayConfiguration> options,
             ILogger<SmartSmsGatewayMessagingClient> logger,
-            IMessageService<TextMessage> messageService = null) : base(logger, messageService)
+            IMessageService<TextMessage> messageService = null)
+            : this(options, logger, messageService, () => new HttpClient())
+        {
+        }
+
+        /// <summary>Test seam (InternalsVisibleTo): supplies the HTTP transport.</summary>
+        internal SmartSmsGatewayMessagingClient(IOptions<SmartSmsGatewayConfiguration> options,
+            ILogger<SmartSmsGatewayMessagingClient> logger, IMessageService<TextMessage> messageService,
+            Func<HttpClient> httpClientFactory) : base(logger, messageService)
         {
             _options = options.Value;
+            _httpClientFactory = httpClientFactory;
         }
 
         public override async Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
@@ -31,7 +42,7 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
         {
             if (string.IsNullOrEmpty(from)) from = _options.SenderId;
 
-            var client = new HttpClient();
+            var client = _httpClientFactory();
 
             dynamic message = new JObject();
 

@@ -1,27 +1,19 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
-    <Version>$(VersionSuffix)</Version>
-    <!--<VersionSuffix>$(VersionSuffix)</VersionSuffix>-->
-    <Product>TTG Messaging Texting</Product>
-    <Copyright>Copyright 2022</Copyright>
-    <PackageTags>Core</PackageTags>
-    <PackageReleaseNotes>First</PackageReleaseNotes>    
-    <Company>TabTabGo</Company>
-    <Authors>TabTabGo</Authors>
-    <Description>Messaging Texting for TTG</Description>
-    <LangVersion>default</LangVersion>
+    <PackageId>TabTabGo.Messaging.Text.Twilio</PackageId>
+    <Title>TabTabGo.Messaging.Text.Twilio</Title>
+    <Description>Twilio SMS and WhatsApp clients for TabTabGo messaging.</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
-    <PackageReference Include="TTG.Core.Data" Version="6.0.2203.271" />
-    <PackageReference Include="Twilio" Version="5.73.0" />
+    <PackageReference Include="Twilio" />
+    <PackageReference Include="Microsoft.Bcl.Memory" />
+    <PackageReference Include="Newtonsoft.Json" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\TabTabGo.Messaging\TabTabGo.Messaging.csproj" />
     <ProjectReference Include="..\TabTabGo.Messaging.Text\TabTabGo.Messaging.Text.csproj" />
   </ItemGroup>
 

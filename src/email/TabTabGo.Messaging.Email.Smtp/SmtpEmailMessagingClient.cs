@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -9,7 +9,6 @@ using System.Net.Mail;
 using System.Threading;
 
 using Microsoft.Extensions.Logging;
-using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Options;
 using TabTabGo.Messaging.Enums;
 using TabTabGo.Messaging.Models;
@@ -270,11 +269,7 @@ namespace TabTabGo.Messaging.Email.Smtp
             inputStream.CopyTo(ms);
             ms.Seek(0, SeekOrigin.Begin);
 
-            var provider = new FileExtensionContentTypeProvider();
-            if (!provider.TryGetContentType(filename, out var mediaType))
-            {
-                mediaType = "application/octet-stream";
-            }
+            var mediaType = MimeKit.MimeTypes.GetMimeType(filename); // falls back to application/octet-stream
 
             Attachment att = new Attachment(ms, filename, mediaType);
             return att;

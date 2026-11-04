@@ -1,12 +1,10 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
-using System.Configuration;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using TTG.Core;
 using TabTabGo.Messaging.Queue;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -20,10 +18,20 @@ namespace TabTabGo.Messaging.Queue.AzureStorage
     {
         private AzureStorageConfiguration Configuration { get; set; }
         private ILogger<AzureStorageQueueManager> _logger;
+        private readonly Func<string, string, QueueClient> _queueClientFactory;
+
         public AzureStorageQueueManager(IOptions<AzureStorageConfiguration> configuration,  ILogger<AzureStorageQueueManager> logger)
+            : this(configuration, logger, (connectionString, queueName) => new QueueClient(connectionString, queueName))
+        {
+        }
+
+        /// <summary>Test seam: lets unit tests supply a fake <see cref="QueueClient"/> (InternalsVisibleTo).</summary>
+        internal AzureStorageQueueManager(IOptions<AzureStorageConfiguration> configuration, ILogger<AzureStorageQueueManager> logger,
+            Func<string, string, QueueClient> queueClientFactory)
         {
             Configuration = configuration.Value;
             _logger = logger;
+            _queueClientFactory = queueClientFactory;
         }
         public override async Task AddToQueue<T>(T message, string queueName, CancellationToken cancellationToken = default)
         {
@@ -39,7 +47,7 @@ namespace TabTabGo.Messaging.Queue.AzureStorage
                 //TODO Put back TTGLog once the issue is sorted
                 //TTGLog.Log(TTG.Core.LogLevel.Info, "AzureQueueManager", "Adding message " + message.ToString() + " to queue " + queueName);
                 _logger.Log(LogLevel.Information, "Adding message " + message.ToString() + " to queue " + queueName);
-                var queueClient = new QueueClient(Configuration.ConnectionString, queueName);
+                var queueClient = _queueClientFactory(Configuration.ConnectionString, queueName);
                 await queueClient.CreateIfNotExistsAsync(new Dictionary<string, string>(), cancellationToken);
                 if (queueClient.Exists(cancellationToken))
                 {
@@ -50,7 +58,7 @@ namespace TabTabGo.Messaging.Queue.AzureStorage
             }
             catch (Exception ex)
             {
-                throw new TTGException("Failed to add message to " + queueName + " queue", ex);
+                throw new QueueException("Failed to add message to " + queueName + " queue", ex);
             }
         }
     }

@@ -1,0 +1,40 @@
+# TabTabGo.Messaging.Email.SendGrid
+
+`SendGridEmailMessagingClient` sends email through the SendGrid v3 API (SendGrid 9.29).
+
+## Install
+
+```
+dotnet add package TabTabGo.Messaging.Email.SendGrid
+```
+
+## Register
+
+```csharp
+services.Configure<SendGridConfiguration>(configuration.GetSection("SendGrid"));
+services.AddScoped<IEmailMessagingClient, SendGridEmailMessagingClient>();
+```
+
+## Configure
+
+`SendGridConfiguration`: `ApiKey` (from your secret store), `Server`, `Version`, `UrlPath`, `EnableClickTracking`,
+`EnableTextClickTracking`, plus `FromEmail` / `FromEmailDisplay` from `EmailConfiguration`.
+
+## Use
+
+```csharp
+await client.SendEmail(new[] { new MailAddress("to@example.com") }, "Subject", "<b>Body</b>", isBodyHtml: true);
+```
+
+## Errors
+
+A non-success SendGrid response is returned as a failed `MessageResult`.
+
+## Limitations
+
+v8 keeps the 6.x client-per-send behaviour (the shared `HttpClient` fix is in 8.0.1).
+
+## Changelog
+
+- **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from `TTG.Messaging.*` 6.0.2203.306).
+  net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.

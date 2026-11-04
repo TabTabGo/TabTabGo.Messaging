@@ -1,25 +1,21 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
- 
+<Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
-    <Version>$(VersionSuffix)</Version>
-    <!--<VersionSuffix>$(VersionSuffix)</VersionSuffix>-->
-    <Product>TTG Azure Storage Queue</Product>
-    <Copyright>Copyright 2022</Copyright>
-    <PackageTags>Queue,Azure</PackageTags>
-    <PackageReleaseNotes>First</PackageReleaseNotes>    
-    <Company>TabTabGo</Company>
-    <Authors>TabTabGo</Authors>
-    <Description>Azure Storage QueueMessaging for TTG</Description>
-    <LangVersion>default</LangVersion>
+    <PackageId>TabTabGo.Messaging.Queue.AzureStorage</PackageId>
+    <Title>TabTabGo.Messaging.Queue.AzureStorage</Title>
+    <Description>Azure Storage Queue manager for TabTabGo messaging.</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Azure.Storage.Common" Version="12.10.0" />
-    <PackageReference Include="Azure.Storage.Queues" Version="12.9.0" />
-    <PackageReference Include="Microsoft.Extensions.Configuration" Version="6.0.1" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
-    <PackageReference Include="TTG.Core" Version="6.0.2203.271" />
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Storage.Queues" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
   <ItemGroup>

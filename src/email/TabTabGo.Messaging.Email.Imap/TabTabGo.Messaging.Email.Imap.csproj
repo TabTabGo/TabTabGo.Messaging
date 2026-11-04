@@ -1,22 +1,15 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
-    <Version>$(VersionSuffix)</Version>
-    <!--<VersionSuffix>$(VersionSuffix)</VersionSuffix>-->
-    <Product>TTG Email Messaging using IMAP protocol</Product>
-    <Copyright>Copyright 2022</Copyright>
-    <PackageTags>Core</PackageTags>
-    <PackageReleaseNotes>First</PackageReleaseNotes>
-    <Company>TabTabGo</Company>
-    <Authors>TabTabGo</Authors>
-    <Description>IMAP Email Messaging</Description>
-    <LangVersion>default</LangVersion>
+    <PackageId>TabTabGo.Messaging.Email.Imap</PackageId>
+    <Title>TabTabGo.Messaging.Email.Imap</Title>
+    <Description>Read-only IMAP mailbox client for TabTabGo messaging (MailKit).</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="MailKit" Version="3.2.0" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Newtonsoft.Json" />
   </ItemGroup>
 
   <ItemGroup>

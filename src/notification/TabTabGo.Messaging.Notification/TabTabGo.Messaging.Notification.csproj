@@ -1,20 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>default</LangVersion>
-    <Version>$(VersionSuffix)</Version>    
-    <Product>TabTabGo Notification Base</Product>
-    <Copyright>Copyright 2022</Copyright>
-    <PackageTags>Core</PackageTags>
-    <Company>TabTabGo</Company>
-    <Authors>TabTabGo</Authors>
-    <Description>Notification Messaging for TTG</Description>
-    <LangVersion>default</LangVersion>
+    <PackageId>TabTabGo.Messaging.Notification</PackageId>
+    <Title>TabTabGo.Messaging.Notification</Title>
+    <Description>Push notification port and NotificationManager for TabTabGo messaging.</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="6.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
   <ItemGroup>

@@ -3,6 +3,9 @@
 Port-and-adapter packages for outbound and inbound messaging: email (SMTP, IMAP, SendGrid), text (Twilio SMS and
 WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa 2, VPortal and Techio EPMi.
 
+> **Do not use 8.0.0.** `NotificationManager` never sends a notification and text `SendMessage` without a message
+> service throws in 8.0.0 (both fixed in 8.0.1). **8.0.1 is the first usable line**; migrate straight to 8.0.1.
+>
 > Renamed from `TTG.Messaging.*` at 8.0.0 (ADR 0008). The old ids stay at 6.0.2203.306 and receive no new versions.
 
 ## 1. Overview and package map
@@ -36,6 +39,25 @@ Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabG
 ## 3. Upgrading from `TTG.Messaging` 6.x to `TabTabGo.Messaging` 8.0.0
 
 Prerequisites: net8.0 or later, and `TabTabGo.Core` 8.0.1 (the 8.0.1-alpha-01 and 6.x versions conflict: NU1605).
+
+**Pre-migration checklist** (the script lists and, under `--apply`, fixes the package ones; every item otherwise
+fails restore with NU1605 or compile with CS0234):
+
+1. Every `TabTabGo.Core` reference in the repo moves from `8.0.1-alpha-01` to `8.0.1`. The companions
+   `TabTabGo.Core.Services`, `TabTabGo.Data.EF`, `TabTabGo.Core.Api` and `TabTabGo.Core.Country` are also
+   `8.0.1-alpha-01`, and **no stable 8.0.1 exists for them on nuget.org yet** (checked 2026-11-04): they move together
+   with Core once published (`--companions-to <version>`).
+2. Direct pins at or above the floor Messaging 8 and Core 8.0.1 need: `Newtonsoft.Json` 13.0.4,
+   `Azure.Storage.Queues` 12.25.0 (the pin of `Azure.Storage.Queues` below that fails against
+   `TabTabGo.Messaging.Queue.AzureStorage`), `Microsoft.AspNetCore.JsonPatch` 8.0.33,
+   `Microsoft.Extensions.Logging.Abstractions` 8.0.3 and `Microsoft.Extensions.Options` 8.0.2.
+3. B8-2: code that used `TTG.Core` / `TTG.Core.Data` namespaces only because Messaging brought the package in needs a
+   direct `TTG.Core` / `TTG.Core.Data` 6.0.2204.122 reference in its own project (the script lists the projects and
+   files).
+4. A project whose graph references `TabTabGo.Core` 6.x cannot take Messaging 8 (Techio, Q11): the script reports it
+   as BLOCKED and `--apply` refuses without `--force`.
+5. Logger categories and configuration keys that mention `TTG.Messaging` (`appsettings*.json`, nlog) are reported for
+   manual edit; string literals in code are never edited.
 
 Run the migration script on a branch of the consumer (dry run is the default):
 
@@ -85,7 +107,7 @@ section shapes in `appsettings` do not change.
 | B8-1 | net8.0 only |
 | B8-2 | legacy `TTG.Core` / `TTG.Core.Data` 6, Identity.Stores, NLog and StaticFiles 2.2 no longer arrive transitively; `TabTabGo.Core` >= 8.0.1 < 9 does. Add direct references if your code used the old namespaces (VPortal has 8 such files) |
 | B8-3 | `AzureStorageQueueManager.AddToQueue` throws `QueueException` (was `TTG.Core.TTGException`) |
-| B8-4 | `MessageException` derives from Core's `ApiException` (status 500, `Code` = `ErrorCode`). Core renders `Message` to API clients whatever the status, so `Message` is now a **generic, client-safe text chosen from the error code**; the text you pass (provider error text, status lines) is kept redacted (emails and phone-number-like digit runs replaced, 200 characters) in the new `Detail` property and in `ToString()` for server-side logs, and is never serialised. Code that read provider text from `ex.Message` must read `ex.Detail` or the inner exception |
+| B8-4 | `MessageException` derives from Core's `ApiException` (status 500, `Code` = `ErrorCode`). Core renders `Message` to API clients whatever the status, so `Message` is now a **generic, client-safe text chosen from the error code**; the text you pass (provider error text, status lines) is kept redacted (email addresses and digit runs of four or more digits (phone numbers, OTPs) replaced, 200 characters) in the new `Detail` property and in `ToString()` for server-side logs, and is never serialised. Code that read provider text from `ex.Message` must read `ex.Detail` or the inner exception |
 | B8-5 | the FCM package and `Notification.Configuration` are gone |
 | B8-6 | SMTP attachment content types come from MimeKit's table |
 
@@ -129,6 +151,15 @@ Three tiers (ADR 0004):
   ```
 
   A package that depends on a `-local` Core is refused by `release.yml`.
+- **Pre-tag condition for v8.0.0:** after `TabTabGo.Core` 8.0.1 is on nuget.org, generate and commit
+  `packages.lock.json` for every project (`dotnet restore` with the real Core version). `release.yml` requires them and
+  restores in locked mode with no unlocked fallback; `ci.yml` locks as soon as they exist.
+- **Stable publishing fails closed.** The `publish-stable` job runs only when the repository variable
+  `STABLE_PUBLISH_MODE` is exactly `environment` (public repository, `nuget-stable` environment with a required
+  reviewer). Otherwise the only stable path is the `workflow_dispatch` run of `release.yml` (input `tag`), which must run
+  from `refs/heads/master`, as a first attempt by an actor in `RELEASE_APPROVERS`. Recommended owner settings: a tag
+  protection ruleset for `v*` and a ruleset that blocks branches named `v*`. Other variables: `NUGET_USER`,
+  `USE_TRUSTED_PUBLISHING`. **Owner action:** delete the `NUGET_KEY` secret after the first successful trusted publish.
 - `ci.yml` validates pull requests (never publishes, no secrets). `release.yml` runs on a `v*` tag, checks the tag
   against the release branch, the TFM, `VersionPrefix` and `global.json`, builds, tests, packs and inspects the 12
   packages, then publishes (pre-releases automatically, stable releases after approval).

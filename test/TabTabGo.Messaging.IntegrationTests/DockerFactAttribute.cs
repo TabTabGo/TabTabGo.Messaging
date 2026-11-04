@@ -10,14 +10,19 @@ public sealed class DockerFactAttribute : FactAttribute
 {
     private static readonly Lazy<bool> DockerAvailable = new(Probe);
 
-    /// <summary>Marks the test as skipped when Docker is not available.</summary>
+    /// <summary>Marks the test as skipped when Docker is not available (never on CI).</summary>
     public DockerFactAttribute()
     {
-        if (!IsDockerAvailable)
+        if (!IsDockerAvailable && !IsCi)
         {
             Skip = "Docker is not available: integration tier skipped (it always runs in CI).";
         }
     }
+
+    /// <summary>True on CI, where a missing Docker daemon must fail the run instead of skipping the tier.</summary>
+    public static bool IsCi =>
+        string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True when a Docker daemon answered a version probe.</summary>
     public static bool IsDockerAvailable => DockerAvailable.Value;

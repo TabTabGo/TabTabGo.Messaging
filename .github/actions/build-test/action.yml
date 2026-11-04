@@ -5,6 +5,10 @@ inputs:
     description: Build configuration
     required: false
     default: Release
+  locked:
+    description: Require committed lock files and restore in locked mode with no unlocked fallback (release.yml)
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -15,9 +19,14 @@ runs:
 
     - name: Restore
       shell: bash
+      env:
+        LOCKED: ${{ inputs.locked }}
       run: |
-        # Lock files are committed once TabTabGo.Core is on nuget.org; restore is locked as soon as they exist.
-        if ls src/*/packages.lock.json src/*/*/packages.lock.json >/dev/null 2>&1; then
+        if [ "$LOCKED" = "true" ]; then
+          # Release: lock files are mandatory, there is no unlocked fallback.
+          python3 .github/scripts/require_lock_files.py .
+          dotnet restore TabTabGo.Messaging.sln --locked-mode
+        elif ls src/*/packages.lock.json src/*/*/packages.lock.json >/dev/null 2>&1; then
           dotnet restore TabTabGo.Messaging.sln --locked-mode
         else
           dotnet restore TabTabGo.Messaging.sln

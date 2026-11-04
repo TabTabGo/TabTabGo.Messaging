@@ -6,6 +6,12 @@ using TabTabGo.Messaging.TestKit;
 
 namespace TabTabGo.Messaging.Tests;
 
+[CollectionDefinition("Sockets", DisableParallelization = true)]
+public class SocketsCollection
+{
+}
+
+[Collection("Sockets")]
 public class TestKitTests
 {
     [Fact]

@@ -21,6 +21,13 @@ jobs:
         with:
           fetch-depth: 1
 
+      # Secret scan first, so a leaked key fails fast. The gitleaks GitHub Action needs a paid licence for
+      # organisation repositories, so the CLI image runs (pinned by digest).
+      - name: Secret scan (working tree)
+        run: >
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46
+          detect --source /repo --no-git --redact --no-banner --exit-code 1
+
       - uses: ./.github/actions/build-test
 
       - name: Pack dry run (no push)
@@ -28,9 +35,3 @@ jobs:
 
       - name: Package inspection
         run: python3 .github/scripts/inspect_packages.py artifacts/packages --expect 12 --tfm net8.0 --core-range "[8.0.1, 9.0.0)"
-
-      # The gitleaks GitHub Action needs a paid licence for organisation repositories, so the CLI runs in its image.
-      - name: Secret scan (working tree)
-        run: >
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2
-          detect --source /repo --no-git --redact --no-banner --exit-code 1

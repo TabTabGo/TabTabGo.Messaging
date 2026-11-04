@@ -58,6 +58,11 @@ class InspectTests(unittest.TestCase):
             make(Path(d), {"TabTabGo.Messaging.Email": '<dependency id="TTG.Core" version="6.0.2203.271" />'})
             self.assertTrue(any("TTG.Core" in e for e in ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", False)))
 
+    def test_messaging_without_core_dependency_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            make(Path(d), {"TabTabGo.Messaging": ""})
+            self.assertTrue(any("does not declare" in e for e in ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", False)))
+
     def test_missing_package_fails(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), skip=("TabTabGo.Messaging.Queue",))
@@ -87,11 +92,44 @@ class GuardTests(unittest.TestCase):
 
 
 class CheckPackagesTests(unittest.TestCase):
-    def test_xunit_deprecation_is_allowed_but_others_are_not(self):
-        out = "Project 'T' has the following deprecated packages\n   > xunit   2.9.3   Legacy\n   > Foo   1.0.0   Legacy\n"
-        found = cp.findings(out, "following deprecated", cp.ALLOWED_DEPRECATED)
-        self.assertEqual(1, len(found))
-        self.assertIn("Foo", found[0])
+    def report(self, path, pkgs, kind):
+        return {"version": 1, "projects": [{"path": path, "frameworks": [{"framework": "net8.0", "topLevelPackages": pkgs}]}]}
+
+    def test_xunit_deprecation_allowed_only_under_test(self):
+        pkg = [{"id": "xunit", "resolvedVersion": "2.9.3", "deprecationReasons": ["Legacy"]}]
+        self.assertEqual([], cp.findings(self.report("/r/test/T/T.csproj", pkg, "d"), "deprecationReasons"))
+        self.assertEqual(1, len(cp.findings(self.report("/r/src/A/A.csproj", pkg, "d"), "deprecationReasons")))
+
+    def test_other_deprecated_and_vulnerable_fail(self):
+        dep = [{"id": "Foo", "resolvedVersion": "1.0.0", "deprecationReasons": ["Legacy"]}]
+        vul = [{"id": "Bar", "resolvedVersion": "1.0.0", "vulnerabilities": [{"severity": "High"}]}]
+        self.assertEqual(1, len(cp.findings(self.report("/r/test/T/T.csproj", dep, "d"), "deprecationReasons")))
+        self.assertEqual(1, len(cp.findings(self.report("/r/src/A/A.csproj", vul, "v"), "vulnerabilities")))
+
+    def test_vulnerable_xunit_is_never_allowed(self):
+        vul = [{"id": "xunit", "resolvedVersion": "1.0.0", "vulnerabilities": [{"severity": "High"}]}]
+        self.assertEqual(1, len(cp.findings(self.report("/r/test/T/T.csproj", vul, "v"), "vulnerabilities")))
+
+    def test_reported_problems_fail(self):
+        self.assertEqual(1, len(cp.findings({"problems": [{"text": "restore failed"}], "projects": []}, "vulnerabilities")))
+
+    def test_non_zero_exit_fails_closed(self):
+        import unittest.mock as m
+        proc = m.Mock(returncode=1, stdout="", stderr="boom")
+        with m.patch.object(cp.subprocess, "run", return_value=proc), self.assertRaises(SystemExit):
+            cp.run("x.sln", "--vulnerable")
+
+
+class LockFileTests(unittest.TestCase):
+    def test_missing_lock_file_is_reported(self):
+        import require_lock_files as rl
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a").mkdir()
+            (Path(d) / "a" / "a.csproj").write_text("<Project/>")
+            (Path(d) / "b").mkdir()
+            (Path(d) / "b" / "b.csproj").write_text("<Project/>")
+            (Path(d) / "b" / "packages.lock.json").write_text("{}")
+            self.assertEqual(["a/a.csproj"], rl.missing(Path(d)))
 
 
 class WorkflowHygieneTests(unittest.TestCase):
@@ -112,6 +150,18 @@ class WorkflowHygieneTests(unittest.TestCase):
         self.assertIn('RUN_ATTEMPT}" = "1"', self.text)
         self.assertIn("github.triggering_actor", self.text)
         self.assertIn('"${ACTOR}" = "${TRIGGERING_ACTOR}"', self.text)
+
+    def test_stable_environment_publish_fails_closed(self):
+        self.assertIn("vars.STABLE_PUBLISH_MODE == 'environment'", self.text)
+        self.assertNotIn("STABLE_PUBLISH_MODE != 'dispatch'", self.text)
+
+    def test_dispatch_requires_master_ref(self):
+        self.assertIn("refs/heads/master", self.text)
+
+    def test_release_build_requires_locked_restore(self):
+        self.assertIn("locked: 'true'", self.text)
+        action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
+        self.assertIn("require_lock_files.py", action)
 
     def test_every_action_is_pinned_by_sha(self):
         import re

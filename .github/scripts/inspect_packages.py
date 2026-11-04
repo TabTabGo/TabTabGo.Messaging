@@ -34,6 +34,7 @@ def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool) 
     if len(packages) != expect:
         errors.append(f"expected {expect} .nupkg files, found {len(packages)}")
     ids = set()
+    core_declared = set()
     for pkg in packages:
         with zipfile.ZipFile(pkg) as z:
             nuspec_name = next((n for n in z.namelist() if n.endswith(".nuspec")), None)
@@ -62,10 +63,14 @@ def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool) 
                 dep_id, dep_range = dep.attrib["id"], dep.attrib.get("version", "")
                 if dep_id.startswith("TTG."):
                     errors.append(f"{pid}: depends on legacy {dep_id}")
+                if dep_id == "TabTabGo.Core":
+                    core_declared.add(pid)
                 if dep_id == "TabTabGo.Core" and dep_range.replace(" ", "") != core_range.replace(" ", ""):
                     errors.append(f"{pid}: TabTabGo.Core range '{dep_range}' != '{core_range}'")
                 if stable and "-" in lower_bound(dep_range):
                     errors.append(f"{pid}: stable package has pre-release/-local dependency {dep_id} {dep_range}")
+    if core_declared is not None and "TabTabGo.Messaging" in ids and "TabTabGo.Messaging" not in core_declared:
+        errors.append("TabTabGo.Messaging does not declare a TabTabGo.Core dependency")
     if ids and ids != EXPECTED_IDS:
         errors.append(f"package ids differ: missing {sorted(EXPECTED_IDS - ids)}, unexpected {sorted(ids - EXPECTED_IDS)}")
     return errors

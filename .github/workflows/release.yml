@@ -34,6 +34,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/build-test
+        with:
+          locked: 'true'
       - name: Pack
         run: >
           dotnet pack TabTabGo.Messaging.sln -c Release --no-build
@@ -75,11 +77,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --prerelease artifacts/*
 
-  # Preferred mode (public repository): the environment's required reviewer is the approval gate.
-  # Fallback mode (private repository on the Free plan): this job is skipped; publish-stable-dispatch is used.
+  # Fails CLOSED: this job runs only when the repository variable STABLE_PUBLISH_MODE is exactly 'environment'
+  # (public repository, `nuget-stable` environment with a required reviewer). Unset or any other value means the
+  # dispatch path below is the only way to publish a stable version.
   publish-stable:
     needs: [guard, build-pack]
-    if: needs.guard.outputs.prerelease == 'false' && vars.STABLE_PUBLISH_MODE != 'dispatch'
+    if: needs.guard.outputs.prerelease == 'false' && vars.STABLE_PUBLISH_MODE == 'environment'
     runs-on: ubuntu-latest
     environment: nuget-stable
     permissions:
@@ -117,6 +120,10 @@ jobs:
     env:
       TAG: ${{ inputs.tag }}
     steps:
+      - name: Dispatch must run from master
+        env:
+          REF: ${{ github.ref }}
+        run: '[ "$REF" = "refs/heads/master" ] || { echo "::error::stable publish dispatch must run from refs/heads/master (got ${REF})"; exit 1; }'
       # A re-run keeps the original actor, so approval is only valid for a first attempt started by the approver.
       - name: Approver check (first attempt, triggering actor)
         env:

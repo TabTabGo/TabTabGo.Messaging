@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Version>$(VersionSuffix)</Version>
+    <!--<VersionSuffix>$(VersionSuffix)</VersionSuffix>-->
+    <Product>TTG Messaging Email</Product>
+    <Copyright>Copyright 2018</Copyright>
+    <PackageTags>Core</PackageTags>
+    <PackageReleaseNotes>First</PackageReleaseNotes>
+    
+    <Company>TabTabGo</Company>
+    <Authors>TabTabGo</Authors>
+    <Description>Messaging Email for TTG</Description>
+    <LangVersion>default</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.StaticFiles" Version="2.2.0" />
+    <PackageReference Include="TTG.Core" Version="6.0.2203.271" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\TabTabGo.Messaging\TabTabGo.Messaging.csproj" />
+    <ProjectReference Include="..\TabTabGo.Messaging.Email\TabTabGo.Messaging.Email.csproj" />
+  </ItemGroup>
+
+</Project>

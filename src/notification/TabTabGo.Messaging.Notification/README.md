@@ -38,3 +38,4 @@ v8 keeps the 6.x behaviour of the manager; the known defect (MSG-53) is fixed in
 
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from `TTG.Messaging.*` 6.0.2203.306).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
+- **8.0.1** - MSG-53 `NotificationManager` sends again (it returned `false` whenever there were recipients); no recipients throws `MESSAGING_NO_RECIPIENTS`.

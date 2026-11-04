@@ -53,3 +53,4 @@ the solution README.
 
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from `TTG.Messaging.*` 6.0.2203.306).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
+- **8.0.1** - MSG-11 a failed send now throws `MessageException` (`MESSAGING_EMAIL_SEND_FAILED`) with or without an `IMessageService`; MSG-12 `null` cc/bcc no longer throws in the `string` overload; `EmailConfiguration.AllowInvalidCertificates` added (default false).

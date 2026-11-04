@@ -91,6 +91,12 @@ section shapes in `appsettings` do not change.
 
 A compatibility shim is deliberately not shipped (ADR 0008): the namespaces changed, so type forwarding cannot work.
 
+### 8.0.1 fixes (new ids only)
+
+MSG-11 (failed email send reported as success), MSG-12 (null cc/bcc), MSG-27 (SendGrid client per email), MSG-32 (IMAP
+accepted every certificate), MSG-43 (text `SendMessage` without a message service), MSG-53 (notification manager never
+sent), MSG-60 (Expo custom data crash). Each has a named test in `TabTabGo.Messaging.Tests`.
+
 ## 4. Upgrading 8.x to 10.x
 
 See the B10 rows of the specification (`tabtabgo/docs/messaging-modernization/spec.md` section 6.4). The v10 line is

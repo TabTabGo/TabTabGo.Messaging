@@ -44,6 +44,42 @@ public class ErrorPropagationTests : OfflineTest
     }
 
     [Fact]
+    public async Task SendMessage_RawProviderException_IsNotAttachedUnredacted()
+    {
+        var raw = new InvalidOperationException("rejected alice@example.com, OTP 482913");
+        var client = new FailingEmailClient(new MessageResult { Succeeded = false, Exception = raw }, new RecordingMessageService<EmailMessage>());
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendMessage(Email()));
+
+        Assert.NotSame(raw, ex.InnerException);
+        Assert.DoesNotContain("alice", ex.ToString());
+        Assert.DoesNotContain("482913", ex.ToString());
+        Assert.DoesNotContain("alice", JsonConvert.SerializeObject(ex));
+    }
+
+    [Fact]
+    public void ToString_NeverWalksIntoARawInnerException()
+    {
+        var ex = new MessageException("send failed", new InvalidOperationException("secret alice@example.com 482913"), "X");
+
+        Assert.DoesNotContain("alice", ex.ToString());
+        Assert.DoesNotContain("482913", ex.ToString());
+        Assert.Contains("InvalidOperationException", ex.ToString());
+    }
+
+    [Fact]
+    public void Sanitize_KeepsMessageExceptions_RedactsOthers_AndNullStaysNull()
+    {
+        var already = new MessageException("x", "C");
+
+        Assert.Same(already, MessageException.Sanitize(already));
+        Assert.Null(MessageException.Sanitize(null));
+        var clean = MessageException.Sanitize(new Exception("to bob@example.org", new Exception("inner 482913")));
+        Assert.DoesNotContain("bob", clean!.Message);
+        Assert.Null(clean.InnerException);
+    }
+
+    [Fact]
     public async Task SendMessage_ProviderFailsWithoutException_StillThrowsMessageException()
     {
         var client = new FailingEmailClient(new MessageResult { Succeeded = false }, new RecordingMessageService<EmailMessage>());

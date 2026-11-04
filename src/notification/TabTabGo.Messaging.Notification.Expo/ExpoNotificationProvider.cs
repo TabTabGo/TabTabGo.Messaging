@@ -39,33 +39,37 @@ namespace TabTabGo.Messaging.Notification.Expo
             var config = _configuration;
 
             var expoMessage = MapExpoMessage(message, config);
-            var expoMessages = users.OrderBy(ud => ud.DisplayName).Select(ud => GetExpoMessage(ud.Token, expoMessage));
-            int total = expoMessages.Count();
+            // MSG-61: one ordered list drives both the messages sent and the pairing of results with users.
+            var orderedUsers = users.OrderBy(ud => ud.DisplayName).ToList();
+            var expoMessages = orderedUsers.Select(ud => GetExpoMessage(ud.Token, expoMessage)).ToList();
+            int total = expoMessages.Count;
             int numberBatches = (int) Math.Ceiling((decimal) total / config.MaxMessageSendPerRequest);
             var results = new List<MessageResult>();
             for (int i = 0; i < numberBatches; i++)
             {
                 var messages = expoMessages.Skip(i * config.MaxMessageSendPerRequest)
-                    .Take(config.MaxMessageSendPerRequest);
+                    .Take(config.MaxMessageSendPerRequest).ToList();
                 results.AddRange(await PushNotification(messages, config, cancellationToken));
             }
             //TODO handle the message error 
             // Should add to queue to get message status 
 
             //TODO find better way to join message sent and user
-            var userMessageResult = new Dictionary<MobileParticipant, MessageResult>();
-            for (int i = 0; i < users.Count(); i++)
+            // MSG-31: Participant.Equals ignores the device token, so two devices of one user are "equal";
+            // the dictionary compares by reference (the signature is unchanged).
+            var userMessageResult = new Dictionary<MobileParticipant, MessageResult>(ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < orderedUsers.Count; i++)
             {
-                if (i < results.Count())
+                if (i < results.Count)
                 {
-                    userMessageResult.Add(users.ElementAt(i), results[i]);
+                    userMessageResult.Add(orderedUsers[i], results[i]);
                 }
             }
 
             return userMessageResult;
         }
 
-        private async Task<IEnumerable<MessageResult>> PushNotification(IEnumerable<JObject> messages,
+        private async Task<IEnumerable<MessageResult>> PushNotification(IList<JObject> messages,
             ExpoConfiguration config, CancellationToken cancellationToken)
         {
             HttpResponseMessage response = null;
@@ -83,7 +87,8 @@ namespace TabTabGo.Messaging.Notification.Expo
                 }
                 catch (Exception ex)
                 {
-                    results.Add(new MessageResult {Exception = ex, Succeeded = false});
+                    // MSG-61: a transport failure fails every message of the batch, so later results stay aligned.
+                    results.AddRange(messages.Select(_ => new MessageResult {Exception = ex, Succeeded = false}));
                 }
             }
 

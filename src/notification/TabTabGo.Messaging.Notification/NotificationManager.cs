@@ -26,6 +26,7 @@ namespace TabTabGo.Messaging.Notification
             _messageService = messageService;
         }
    
+        [Obsolete("Broadcast(string, string, ...) has no recipients, so it always throws MESSAGING_NO_RECIPIENTS. Use Notify(...) with recipients or Broadcast(NotificationMessage, ...).")]
         public Task<bool> Broadcast(string body, string title, MessagePriority messagePriority = MessagePriority.Normal,
             IDictionary<string, object> data = null, CancellationToken cancellationToken = default)
         {
@@ -111,7 +112,8 @@ namespace TabTabGo.Messaging.Notification
                 }
             }
 
-            int countFailed = 0;
+            // MSG-55: failures are counted whether or not the message is saved.
+            int countFailed = notificationResults.Count(r => !r.Value.Succeeded);
             if (saveMessage)
             {
                 if (_messageService != null)
@@ -123,7 +125,6 @@ namespace TabTabGo.Messaging.Notification
                 {
                     var user = userDevices.FirstOrDefault(u => u.Token == messageResult.Key.Token);
                     user.Properties["NotificationResult"] = messageResult.Value;
-                    if(!messageResult.Value.Succeeded)  countFailed++;
                 }
                 
                 if (countFailed == notificationResults.Count && _messageService != null)

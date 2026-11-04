@@ -7,26 +7,33 @@ namespace TabTabGo.Messaging.Exceptions;
 
 /// <summary>
 /// Error raised by a messaging client. It is a Core <see cref="ApiException"/>, so hosts that use Core's error
-/// middleware render it with its <see cref="ApiException.ErrorCode"/>. On the v8 line the HTTP status stays at
-/// Core's default (500), which keeps the 6.x behaviour for hosts.
+/// handling render it with its <see cref="ApiException.ErrorCode"/>. Core renders <c>Message</c> to API clients
+/// whatever the status, so <see cref="Exception.Message"/> is always a generic, client-safe text chosen from the
+/// error code. The caller's text (provider error text, status lines) is kept redacted in <see cref="Detail"/> and in
+/// <see cref="ToString"/> for server-side logs, and is never rendered. On the v8 line the HTTP status stays at
+/// Core's default (500).
 /// </summary>
 public class MessageException : ApiException
 {
-    /// <summary>Initialises a new instance with a message and an optional error code.</summary>
-    /// <param name="message">The error message.</param>
+    private const string GenericText = "The messaging operation failed.";
+
+    /// <summary>Initialises a new instance with detail text and an optional error code.</summary>
+    /// <param name="message">Detail for server-side logs. It is redacted and not exposed as <c>Message</c>.</param>
     /// <param name="code">The error code, stored in <see cref="ApiException.ErrorCode"/>.</param>
     public MessageException(string message, string code = null)
-        : base(message, null, LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
+        : base(SafeText(code), null, LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
     {
+        Detail = MessageRedaction.Redact(message);
     }
 
     /// <summary>Initialises a new instance that wraps the exception that caused it.</summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">Detail for server-side logs. It is redacted and not exposed as <c>Message</c>.</param>
     /// <param name="inner">The cause.</param>
     /// <param name="code">The error code, stored in <see cref="ApiException.ErrorCode"/>.</param>
     public MessageException(string message, Exception inner, string code = null)
-        : base(message, inner, LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
+        : base(SafeText(code), inner, LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
     {
+        Detail = MessageRedaction.Redact(message);
     }
 
     /// <summary>The error code. An alias of <see cref="ApiException.ErrorCode"/> kept for 6.x callers.</summary>
@@ -35,4 +42,22 @@ public class MessageException : ApiException
         get => ErrorCode;
         set => ErrorCode = value;
     }
+
+    /// <summary>Redacted detail for server-side use. Never serialised.</summary>
+    [Newtonsoft.Json.JsonIgnore]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Detail { get; }
+
+    /// <inheritdoc />
+    public override string ToString() =>
+        string.IsNullOrEmpty(Detail) ? base.ToString() : base.ToString() + Environment.NewLine + "Detail: " + Detail;
+
+    private static string SafeText(string code) => code switch
+    {
+        "NOTIFICATION_PROVIDERS_NOT_FOUND" => "No notification provider is available.",
+        "NOTIFICATION_FAILED" => "The notification could not be delivered.",
+        "SEND_MESSAGE_EMAIL_FAILED" or "MESSAGING_EMAIL_SEND_FAILED" => "The email could not be sent.",
+        "MESSAGING_QUEUE_SEND_FAILED" => "The message could not be queued.",
+        _ => GenericText,
+    };
 }

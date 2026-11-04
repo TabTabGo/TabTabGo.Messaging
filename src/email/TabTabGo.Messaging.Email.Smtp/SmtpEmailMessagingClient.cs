@@ -258,7 +258,7 @@ namespace TabTabGo.Messaging.Email.Smtp
         }
 
 
-        private Attachment CreateAttachment(Stream inputStream, string filename)
+        internal static Attachment CreateAttachment(Stream inputStream, string filename)
         {
             if (!inputStream.CanSeek)
                 throw new Exception($@"Attachment stream {filename} is not ""Seekable"".");

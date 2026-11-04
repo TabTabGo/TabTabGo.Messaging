@@ -32,5 +32,5 @@ Fire-and-forget enqueue; no retry.
 
 ## Changelog
 
-- **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from `TTG.Messaging.*` 6.0.2203.306).
+- **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.

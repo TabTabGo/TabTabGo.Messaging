@@ -44,8 +44,6 @@ namespace TabTabGo.Messaging.Queue.AzureStorage
                 }
                 
                 // Get queue... create if does not exist.
-                //TODO Put back TTGLog once the issue is sorted
-                //TTGLog.Log(TTG.Core.LogLevel.Info, "AzureQueueManager", "Adding message " + message.ToString() + " to queue " + queueName);
                 _logger.Log(LogLevel.Information, "Adding message " + message.ToString() + " to queue " + queueName);
                 var queueClient = _queueClientFactory(Configuration.ConnectionString, queueName);
                 await queueClient.CreateIfNotExistsAsync(new Dictionary<string, string>(), cancellationToken);
@@ -54,7 +52,6 @@ namespace TabTabGo.Messaging.Queue.AzureStorage
                     await queueClient.SendMessageAsync(JsonConvert.SerializeObject(message), cancellationToken);
                 }
                 _logger.Log(LogLevel.Information, "Message " + message.ToString() + "added to queue " + queueName);
-                //TTGLog.Log(TTG.Core.LogLevel.Info, "AzureQueueManager", "Message " + message.ToString() + " added to queue " + queueName);
             }
             catch (Exception ex)
             {

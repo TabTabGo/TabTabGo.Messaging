@@ -31,7 +31,7 @@ public class MessageException : ApiException
     /// <param name="inner">The cause.</param>
     /// <param name="code">The error code, stored in <see cref="ApiException.ErrorCode"/>.</param>
     public MessageException(string message, Exception inner, string code = null)
-        : base(SafeText(code), inner, LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
+        : base(SafeText(code), Sanitize(inner), LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
     {
         Detail = MessageRedaction.Redact(message);
     }
@@ -49,16 +49,19 @@ public class MessageException : ApiException
     public string Detail { get; }
 
     /// <summary>
-    /// Returns an exception that is safe to attach as an inner exception or to log: a <see cref="MessageException"/>
-    /// is already redacted and is returned as is; any other exception becomes a plain exception with the redacted
-    /// message and no inner chain; null stays null.
+    /// Returns an exception that is safe to attach as an inner exception or to log. The constructors call this
+    /// themselves, so a raw provider exception can never end up inside a <see cref="MessageException"/>: a
+    /// <see cref="MessageException"/> (already redacted) is returned as is; any other exception becomes a copy that
+    /// carries its type name, the redacted message and its stack frames (which hold no recipient data), with no
+    /// inner chain; null stays null.
     /// </summary>
     /// <param name="error">The provider or transport exception.</param>
     public static Exception Sanitize(Exception error) => error switch
     {
         null => null,
         MessageException => error,
-        _ => new Exception(error.GetType().Name + ": " + MessageRedaction.Redact(error.Message)),
+        SanitizedInnerException => error,
+        _ => new SanitizedInnerException(error.GetType().Name, MessageRedaction.Redact(error.Message), error.StackTrace),
     };
 
     /// <summary>
@@ -70,8 +73,8 @@ public class MessageException : ApiException
         var text = GetType().FullName + ": " + Message;
         if (InnerException != null)
         {
-            text += " ---> " + (InnerException is MessageException inner
-                ? inner.ToString()
+            text += " ---> " + (InnerException is MessageException or SanitizedInnerException
+                ? InnerException.ToString()
                 : InnerException.GetType().FullName + ": " + MessageRedaction.Redact(InnerException.Message));
         }
 

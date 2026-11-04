@@ -3,8 +3,9 @@
 Port-and-adapter packages for outbound and inbound messaging: email (SMTP, IMAP, SendGrid), text (Twilio SMS and
 WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa 2, VPortal and Techio EPMi.
 
-> **Do not use 8.0.0.** `NotificationManager` never sends a notification and text `SendMessage` without a message
-> service throws in 8.0.0 (both fixed in 8.0.1). **8.0.1 is the first usable line**; migrate straight to 8.0.1.
+> **Do not use 8.0.0.** `NotificationManager` never sends a notification, text `SendMessage` without a message
+> service throws, and the IMAP client still accepts any server certificate in 8.0.0 (all fixed in 8.0.1).
+> **8.0.1 is the first usable line**; migrate straight to 8.0.1 (`--new-version 8.0.1` for the migration script).
 >
 > Renamed from `TTG.Messaging.*` at 8.0.0 (ADR 0008). The old ids stay at 6.0.2203.306 and receive no new versions.
 
@@ -63,7 +64,7 @@ Run the migration script on a branch of the consumer (dry run is the default):
 
 ```
 python3 tabtabgo/scripts/migrate-messaging-namespaces.py <consumer-repo-path>          # shows the diff
-python3 tabtabgo/scripts/migrate-messaging-namespaces.py <consumer-repo-path> --apply  # writes it
+python3 tabtabgo/scripts/migrate-messaging-namespaces.py <consumer-repo-path> --apply --new-version 8.0.1  # writes it
 ```
 
 **Package ids and namespaces**
@@ -172,7 +173,8 @@ Three tiers (ADR 0004):
 
   A package that depends on a `-local` Core is refused by `release.yml`.
 - **Pre-tag condition for v8.0.0:** after `TabTabGo.Core` 8.0.1 is on nuget.org, generate and commit
-  `packages.lock.json` for every project (`dotnet restore` with the real Core version). `release.yml` requires them and
+  `packages.lock.json` for every project with `dotnet restore -p:RestorePackagesWithLockFile=true` (a plain restore never
+  creates the first lock file, because the lock file is only used once it exists). `release.yml` requires them and
   restores in locked mode with no unlocked fallback; `ci.yml` locks as soon as they exist.
 - **Stable publishing fails closed.** The `publish-stable` job runs only when the repository variable
   `STABLE_PUBLISH_MODE` is exactly `environment` (public repository, `nuget-stable` environment with a required

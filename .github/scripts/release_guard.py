@@ -31,6 +31,15 @@ def prop(root: Path, name: str) -> str:
     return ""
 
 
+def core_range(root: Path) -> str:
+    """The bounded TabTabGo.Core range of the line, read from Directory.Packages.props (TabTabGoCoreVersion default)."""
+    text = (root / "Directory.Packages.props").read_text(encoding="utf-8-sig")
+    m = re.search(r"<TabTabGoCoreVersion[^>]*>\s*([^<]+?)\s*</TabTabGoCoreVersion>", text)
+    if not m or not re.fullmatch(r"[\[(][0-9A-Za-z.\-]+, ?[0-9A-Za-z.\-]+[\])]", m.group(1)):
+        fail("TabTabGoCoreVersion in Directory.Packages.props is missing or is not a bounded range")
+    return m.group(1)
+
+
 def guard(tag: str, sha: str, root: Path, stable_only: bool, check_branch: bool = True) -> dict:
     m = TAG_RE.match(tag)
     if not m:
@@ -58,7 +67,7 @@ def guard(tag: str, sha: str, root: Path, stable_only: bool, check_branch: bool 
     if int(sdk.split(".")[0]) != major:
         fail(f"global.json SDK {sdk} does not match tag major {major}")
 
-    return {"version": tag[1:], "prerelease": "true" if prerelease else "false"}
+    return {"version": tag[1:], "prerelease": "true" if prerelease else "false", "tfm": tfm, "core_range": core_range(root)}
 
 
 def main() -> int:

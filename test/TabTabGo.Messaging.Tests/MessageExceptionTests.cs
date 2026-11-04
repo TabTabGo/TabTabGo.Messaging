@@ -40,8 +40,12 @@ public class MessageExceptionTests : OfflineTest
 
         var ex = new MessageException("failed", inner, "NOTIFICATION_FAILED");
 
-        Assert.Same(inner, ex.InnerException);
-        Assert.Same(inner, ex.RootException);
+        // The constructor replaces a raw inner exception with a redacted copy (type name, message, stack frames).
+        Assert.IsType<TabTabGo.Messaging.Exceptions.SanitizedInnerException>(ex.InnerException);
+        Assert.Contains("boom", ex.InnerException!.Message);
+        Assert.Same(ex.InnerException, ex.RootException);
+        var already = new MessageException("outer", new MessageException("inner", "C"), "D");
+        Assert.IsType<MessageException>(already.InnerException);
     }
 
     [Theory]

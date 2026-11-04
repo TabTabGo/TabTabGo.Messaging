@@ -13,7 +13,8 @@ public class QueueExceptionTests : OfflineTest
 
         Assert.IsAssignableFrom<MessageException>(ex);
         Assert.Equal(QueueException.SendFailedCode, ex.ErrorCode);
-        Assert.Equal("inner", ex.InnerException!.Message);
+        Assert.Contains("inner", ex.InnerException!.Message);
+        Assert.IsNotType<InvalidOperationException>(ex.InnerException);
     }
 
     [Fact]

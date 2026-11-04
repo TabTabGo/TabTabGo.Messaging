@@ -28,7 +28,21 @@ public class MessageRedactionTests : OfflineTest
     }
 
     [Fact]
-    public void Redact_DigitsInsideWords_AreKept() => Assert.Equal("id abc12def x9", MessageRedaction.Redact("id abc12def x9"));
+    public void Redact_ShortDigitRuns_AreKept() => Assert.Equal("id abc12def x9 ab123", MessageRedaction.Redact("id abc12def x9 ab123"));
+
+    [Fact]
+    public void Redact_DigitsInsideAnIdentifier_AreRedactedWhenFourOrMore() =>
+        Assert.Equal("request req-[number]-x and ABC[number]DEF", MessageRedaction.Redact("request req-482913-x and ABC123456DEF"));
+
+    [Theory]
+    [InlineData("Twilio error Code: 30003 for message", "Twilio error Code: 30003 for message")]
+    [InlineData("Code 21211 invalid", "Code 21211 invalid")]
+    [InlineData("server answered HTTP/1.1 503 here", "server answered HTTP/1.1 503 here")]
+    [InlineData("needs SDK 8.0.400 or later", "needs SDK 8.0.400 or later")]
+    [InlineData("Code: 30003 to +971501234567", "Code: 30003 to [number]")]
+    [InlineData("call 555.123.4567 now", "call [number] now")]
+    public void Redact_DiagnosticCodesSurvive_RecipientDataDoesNot(string input, string expected) =>
+        Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
     public void Redact_LongDigitRun_IsFastAndRedacted()

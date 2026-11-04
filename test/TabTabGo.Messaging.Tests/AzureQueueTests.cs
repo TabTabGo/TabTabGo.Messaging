@@ -47,14 +47,17 @@ public class AzureQueueTests : OfflineTest
     public async Task AddToQueue_ServiceFails_ThrowsQueueException()
     {
         var client = new Mock<QueueClient>();
-        var boom = new RequestFailedException("service down");
+        var boom = new RequestFailedException("service down for alice@example.com 482913");
         client.Setup(c => c.CreateIfNotExistsAsync(It.IsAny<IDictionary<string, string>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(boom);
         var manager = Create(client);
 
         var ex = await Assert.ThrowsAsync<QueueException>(() => manager.AddToQueue(1, "orders"));
 
-        Assert.Same(boom, ex.InnerException);
+        Assert.NotSame(boom, ex.InnerException);
+        Assert.Contains("service down", ex.InnerException!.Message);
+        Assert.DoesNotContain("alice", ex.ToString());
+        Assert.DoesNotContain("482913", Newtonsoft.Json.JsonConvert.SerializeObject(ex));
         Assert.Equal("Failed to add message to orders queue", ex.Detail);
         Assert.DoesNotContain("orders", ex.Message);
     }

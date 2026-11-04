@@ -85,7 +85,7 @@ section shapes in `appsettings` do not change.
 | B8-1 | net8.0 only |
 | B8-2 | legacy `TTG.Core` / `TTG.Core.Data` 6, Identity.Stores, NLog and StaticFiles 2.2 no longer arrive transitively; `TabTabGo.Core` >= 8.0.1 < 9 does. Add direct references if your code used the old namespaces (VPortal has 8 such files) |
 | B8-3 | `AzureStorageQueueManager.AddToQueue` throws `QueueException` (was `TTG.Core.TTGException`) |
-| B8-4 | `MessageException` derives from Core's `ApiException` (status 500, `Code` = `ErrorCode`) |
+| B8-4 | `MessageException` derives from Core's `ApiException` (status 500, `Code` = `ErrorCode`). Core renders `Message` to API clients whatever the status, so `Message` is now a **generic, client-safe text chosen from the error code**; the text you pass (provider error text, status lines) is kept redacted (emails and phone-number-like digit runs replaced, 200 characters) in the new `Detail` property and in `ToString()` for server-side logs, and is never serialised. Code that read provider text from `ex.Message` must read `ex.Detail` or the inner exception |
 | B8-5 | the FCM package and `Notification.Configuration` are gone |
 | B8-6 | SMTP attachment content types come from MimeKit's table |
 

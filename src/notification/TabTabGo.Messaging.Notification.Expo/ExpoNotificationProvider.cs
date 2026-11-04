@@ -62,7 +62,7 @@ namespace TabTabGo.Messaging.Notification.Expo
             {
                 if (i < results.Count)
                 {
-                    userMessageResult.Add(orderedUsers[i], results[i]);
+                    userMessageResult[orderedUsers[i]] = results[i];
                 }
             }
 
@@ -93,6 +93,7 @@ namespace TabTabGo.Messaging.Notification.Expo
             }
 
             if (response != null)
+            try
             {
                 //if(response.StatusCode == HttpStatusCode.OK || response.StatusCode == HttpStatusCode.Created || response.StatusCode == HttpStatusCode.Accepted)
                 {
@@ -132,6 +133,21 @@ namespace TabTabGo.Messaging.Notification.Expo
                         }
                     }
                 }
+            }
+            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or NullReferenceException or InvalidCastException)
+            {
+                // A gateway page (HTML) or an unexpected shape: no partial result is trustworthy.
+                results.Clear();
+                results.Add(new MessageResult { Succeeded = false, Exception = new MessageException("Expo response could not be read", ex, "EXPO_BAD_RESPONSE") });
+            }
+
+            // MSG-61: exactly one result per message, whatever Expo answered (a request-level {"errors":[...]} body
+            // carries fewer entries than messages and would shift every later batch).
+            if (results.Count != messages.Count)
+            {
+                var firstError = results.FirstOrDefault(r => r.Exception != null)?.Exception;
+                var detail = results.Count == 0 ? "Expo returned no result" : $"Expo returned {results.Count} result(s) for {messages.Count} message(s)";
+                return messages.Select(_ => new MessageResult { Succeeded = false, Exception = new MessageException(detail, firstError, "EXPO_BAD_RESPONSE") }).ToList();
             }
 
             return results;

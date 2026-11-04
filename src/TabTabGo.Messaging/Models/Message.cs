@@ -1,4 +1,4 @@
-﻿namespace TabTabGo.Messaging.Models;
+namespace TabTabGo.Messaging.Models;
 
 public class Message : IEquatable<Message>
 {
@@ -47,7 +47,7 @@ public class Message : IEquatable<Message>
             Participants ??= new List<Participant>();
             foreach (var p in participants)
             {
-                var part = Participants.FirstOrDefault(sp => p.Equals(sp));
+                var part = Participants.FirstOrDefault(sp => SameParticipant(p, sp));
                 if (part != null)
                 {
                     part.Properties = p.Properties;
@@ -63,6 +63,19 @@ public class Message : IEquatable<Message>
             var partsToRemove = Participants.Where(p => p.Type == type).ToList();
             foreach (var p in partsToRemove) Participants.Remove(p);
         }
+    }
+
+    // Participant.Equals ignores a device token, so two devices of one user compare equal; a mobile device is the same
+    // participant only when its token and provider match as well.
+    private static bool SameParticipant(Participant incoming, Participant existing)
+    {
+        if (!incoming.Equals(existing))
+        {
+            return false;
+        }
+
+        return incoming is not MobileParticipant device
+               || (existing is MobileParticipant other && device.Token == other.Token && device.NotificationProvider == other.NotificationProvider);
     }
 
     public bool Equals(Message other)

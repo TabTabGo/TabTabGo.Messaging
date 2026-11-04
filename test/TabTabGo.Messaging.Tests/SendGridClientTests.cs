@@ -45,7 +45,7 @@ public class SendGridClientTests : OfflineTest
     }
 
     [Fact]
-    public void FourArgumentConstructor_RequiresBothTheMessageServiceAndTheFactory()
+    public void FourArgumentConstructor_TakesAnOptionalMessageServiceAndAnOptionalFactory()
     {
         var ctor = typeof(SendGridEmailMessagingClient).GetConstructor(new[]
         {
@@ -54,7 +54,8 @@ public class SendGridClientTests : OfflineTest
         });
 
         Assert.NotNull(ctor);
-        Assert.All(ctor!.GetParameters(), p => Assert.False(p.IsOptional));
+        Assert.True(ctor!.GetParameters()[2].IsOptional);
+        Assert.True(ctor.GetParameters()[3].IsOptional);
     }
 
     [Fact]

@@ -39,11 +39,12 @@ namespace TabTabGo.Messaging.Email.SendGrid
         }
 
         /// <summary>
-        /// Preferred by Microsoft DI when an <see cref="IHttpClientFactory"/> and an <c>IMessageService</c> are both
-        /// registered (the parameters are required, so DI falls back to the three-argument constructor otherwise).
+        /// Chosen by Microsoft DI whenever it can resolve it (it has the most parameters): the factory and the message
+        /// service are each optional, so a factory alone, a message service alone, both or neither all work. Callers
+        /// that pass two arguments still bind to the three-argument constructor above.
         /// </summary>
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService, IHttpClientFactory httpClientFactory)
+            IMessageService<EmailMessage> messageService = null, IHttpClientFactory httpClientFactory = null)
             : this(logger, options, messageService, httpClientFactory, SharedHttpClient)
         {
         }

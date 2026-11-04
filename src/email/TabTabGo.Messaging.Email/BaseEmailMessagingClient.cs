@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
@@ -108,8 +108,9 @@ namespace TabTabGo.Messaging.Email
                     if (_messageService != null)
                     {
                         await _messageService.UpdateStatus(MessageEvent.Fail, message as EmailMessage, cancellationToken);
-                        throw new MessageException(result?.Exception.Message ?? "Failed to send message",
-                            "SEND_MESSAGE_EMAIL_FAILED");
+                        var providerError = result?.Exception;
+                        throw new MessageException((providerError as MessageException)?.Detail ?? providerError?.Message ?? "Failed to send message",
+                            providerError, "SEND_MESSAGE_EMAIL_FAILED");
                     }
                     
                 }

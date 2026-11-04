@@ -142,7 +142,9 @@ namespace TabTabGo.Messaging.Notification
             }
             if (countFailed == notificationResults.Count)
             {
-                throw new MessageException( notificationResults.First().Value?.Exception?.Message ?? "Notification failed for {countFailed}  devices", "NOTIFICATION_FAILED");
+                var providerError = notificationResults.First().Value?.Exception;
+                throw new MessageException((providerError as MessageException)?.Detail ?? providerError?.Message ?? $"Notification failed for {countFailed} devices",
+                    providerError, "NOTIFICATION_FAILED");
             }
             // Error handler
             return true;

@@ -69,7 +69,7 @@ public class AzureQueueTests : OfflineTest
 
         var ex = await Assert.ThrowsAsync<QueueException>(() => manager.AddToQueue(1, "orders"));
 
-        Assert.IsType<Exception>(ex.InnerException);
+        Assert.Contains("AzureStorageConnection", ex.InnerException!.Message);
     }
 
     [Fact]

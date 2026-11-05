@@ -32,7 +32,7 @@ public class SendGridClientTests : OfflineTest
     // ---- constructor shapes (architect item 7) -----------------------------------------------------------------
 
     [Fact]
-    public void ThreeArgumentConstructor_ExistsUnchanged_WithAnOptionalMessageService()
+    public void ThreeArgumentConstructor_ExistsUnchanged_WithARequiredMessageService()
     {
         var ctor = typeof(SendGridEmailMessagingClient).GetConstructor(new[]
         {
@@ -40,8 +40,23 @@ public class SendGridClientTests : OfflineTest
         });
 
         Assert.NotNull(ctor);
-        Assert.True(ctor!.GetParameters()[2].IsOptional);
+        // The 8.0.0 metadata signature is unchanged; the parameter is required in source so two arguments bind to the four-argument constructor.
+        Assert.False(ctor!.GetParameters()[2].IsOptional);
         Assert.Contains(typeof(SendGridEmailMessagingClient).GetConstructors(), c => c.GetParameters().Length == 3);
+    }
+
+    [Fact]
+    public void SourceCompatibility_TwoAndThreeArgumentCalls_Compile()
+    {
+        // Compile-time test: with 8.0.1 the two-argument call used to be ambiguous (CS0121); it compiled against 8.0.0.
+        var logger = NullLogger<SendGridEmailMessagingClient>.Instance;
+        var twoArguments = new SendGridEmailMessagingClient(logger, Config());
+        var threeArguments = new SendGridEmailMessagingClient(logger, Config(), new RecordingMessageService<EmailMessage>());
+        var threeWithNull = new SendGridEmailMessagingClient(logger, Config(), null!);
+
+        Assert.NotNull(twoArguments);
+        Assert.NotNull(threeArguments);
+        Assert.NotNull(threeWithNull);
     }
 
     [Fact]

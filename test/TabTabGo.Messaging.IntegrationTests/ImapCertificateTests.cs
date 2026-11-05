@@ -45,11 +45,24 @@ public sealed class ImapCertificateTests : IDisposable
     {
         while (!_stop.IsCancellationRequested)
         {
+            TcpClient? client = null;
             try
             {
-                using var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                // Closing the socket on stop unblocks a read that is still waiting (the connection is left open by the client).
+                using var closeOnStop = _stop.Token.Register(client.Dispose);
                 using var tls = new SslStream(client.GetStream(), false);
-                await tls.AuthenticateAsServerAsync(_certificate, false, SslProtocols.Tls12 | SslProtocols.Tls13, false);
+                using (var handshake = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
+                {
+                    handshake.CancelAfter(TimeSpan.FromSeconds(5));
+                    await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificate = _certificate,
+                        ClientCertificateRequired = false,
+                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                    }, handshake.Token);
+                }
+
                 using var reader = new StreamReader(tls);
                 using var writer = new StreamWriter(tls) { AutoFlush = true, NewLine = "\r\n" };
                 await writer.WriteLineAsync("* OK IMAP4rev1 test server ready");
@@ -81,7 +94,11 @@ public sealed class ImapCertificateTests : IDisposable
             }
             catch (Exception)
             {
-                // A rejected handshake ends this connection; wait for the next one.
+                // A rejected or timed-out handshake ends this connection; wait for the next one.
+            }
+            finally
+            {
+                client?.Dispose();
             }
         }
     }
@@ -90,22 +107,41 @@ public sealed class ImapCertificateTests : IDisposable
         Options.Create(new EmailConfiguration { Server = "127.0.0.1", ServerPort = Port, EnableSSL = true, AllowInvalidCertificates = allowInvalid }),
         NullLogger<ImapEmailMessagingClient>.Instance);
 
+    private ImapEmailMessagingClient ShortClient(bool allowInvalid)
+    {
+        var client = Client(allowInvalid);
+        client.SetTimeout(10_000);
+        return client;
+    }
+
     [Fact]
     public void Connect_SelfSignedCertificate_IsRejected()
     {
-        var client = Client(allowInvalid: false);
+        var client = ShortClient(allowInvalid: false);
+        try
+        {
+            var ex = Assert.Throws<Exception>(() => client.Connect("127.0.0.1", Port, true));
 
-        var ex = Assert.Throws<Exception>(() => client.Connect("127.0.0.1", Port, true));
-
-        Assert.Contains("Failed to connect to IMAP server", ex.Message);
+            Assert.Contains("Failed to connect to IMAP server", ex.Message);
+        }
+        finally
+        {
+            client.Close();
+        }
     }
 
     [Fact]
     public void Connect_SelfSignedCertificate_IsAccepted_WithAllowInvalidCertificates()
     {
-        var client = Client(allowInvalid: true);
-
-        client.Connect("127.0.0.1", Port, true);
+        var client = ShortClient(allowInvalid: true);
+        try
+        {
+            client.Connect("127.0.0.1", Port, true);
+        }
+        finally
+        {
+            client.Close();
+        }
     }
 
     public void Dispose()
@@ -113,6 +149,11 @@ public sealed class ImapCertificateTests : IDisposable
         _stop.Cancel();
         _listener.Stop();
         try { _server.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
+        if (!_server.IsCompleted)
+        {
+            throw new TimeoutException("The IMAP test server did not stop within 5 s.");
+        }
+
         _certificate.Dispose();
         _stop.Dispose();
     }

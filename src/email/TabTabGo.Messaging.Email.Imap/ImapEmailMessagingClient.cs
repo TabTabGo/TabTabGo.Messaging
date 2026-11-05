@@ -242,6 +242,22 @@ namespace TabTabGo.Messaging.Email.Imap
             }
         }
 
+        /// <summary>Test seam (InternalsVisibleTo): a short MailKit timeout, in milliseconds.</summary>
+        internal void SetTimeout(int milliseconds) => imapClient.Timeout = milliseconds;
+
+        /// <summary>Test seam (InternalsVisibleTo): disconnects and disposes the underlying MailKit client.</summary>
+        internal void Close()
+        {
+            try
+            {
+                if (imapClient.IsConnected) imapClient.Disconnect(true);
+            }
+            finally
+            {
+                imapClient.Dispose();
+            }
+        }
+
         internal bool CertificateValidator(object sender, X509Certificate certificate, X509Chain chain,
             SslPolicyErrors sslPolicyErrors)
         {

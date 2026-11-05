@@ -16,10 +16,10 @@ internal static class MessageRedaction
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(200);
     private static readonly Regex Email = new(@"[^\s@<>""',;]+@[^\s@<>""',;]+", RegexOptions.Compiled, Timeout);
     // Privacy first: any run of four or more digits (with any separators between them) is replaced. A small allowlist
-    // keeps diagnostic codes: "Code: 30003", "HTTP/1.1 503" and short dotted versions such as 8.0.400. Each repetition
+    // keeps only "HTTP/1.1 503" and short dotted versions such as 8.0.400. A "code" rule is deliberately absent: "Your verification code: 482913" must not survive; provider error codes travel in ErrorCode. Each repetition
     // consumes a digit, so the match is linear.
     private static readonly Regex Number = new(
-        @"(?<keep>\b(?i:code):?\s*\d+|HTTP/\d\.\d\s\d{3}|\b\d{1,2}\.\d{1,2}\.\d{1,4}(?:\.\d{1,4})?\b)|(?<num>\+?\d(?:[\s\-().]*\d){3,})",
+        @"(?<keep>HTTP/\d\.\d\s\d{3}|\b\d{1,2}\.\d{1,2}\.\d{1,4}(?:\.\d{1,4})?\b)|(?<num>\+?\d(?:[\s\-().]*\d){3,})",
         RegexOptions.Compiled, Timeout);
 
     /// <summary>Replaces e-mail addresses and digit runs of four or more digits (phone numbers, OTPs, ids) and truncates the text.</summary>

@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 
+TIMEOUT_SECONDS = 600
 XUNIT = re.compile(r"^xunit(\.|$)", re.I)
 
 
@@ -38,7 +39,10 @@ def run(sln: str, flag: str) -> dict:
     args = ["dotnet", "list", sln, "package", flag, "--format", "json", "--output-version", "1"]
     if flag == "--vulnerable":
         args.append("--include-transitive")
-    proc = subprocess.run(args, capture_output=True, text=True)
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"::error::dotnet list package {flag} timed out after {TIMEOUT_SECONDS} s (nuget.org unreachable?)")
     if proc.returncode != 0:
         raise SystemExit(f"::error::dotnet list package {flag} exited {proc.returncode}: {proc.stderr[-500:] or proc.stdout[-500:]}")
     return json.loads(proc.stdout)

@@ -47,6 +47,7 @@ runs:
       run: >
         dotnet test test/TabTabGo.Messaging.IntegrationTests -c ${{ inputs.configuration }} --no-build
         --filter "Category=Integration" --results-directory artifacts/test-results
+        --blame-hang-timeout 5m
 
     - name: Vulnerable and deprecated package audit
       shell: bash

@@ -39,6 +39,8 @@ public class MessageRedactionTests : OfflineTest
     [InlineData("Code 21211 invalid", "Code [number] invalid")]
     [InlineData("Your verification code: 482913", "Your verification code: [number]")]
     [InlineData("Your code 7731 expires soon", "Your code [number] expires soon")]
+    [InlineData("Code 839201 expires", "Code [number] expires")]
+    [InlineData("your verification code 839201", "your verification code [number]")]
     [InlineData("server answered HTTP/1.1 503 here", "server answered HTTP/1.1 503 here")]
     [InlineData("needs SDK 8.0.400 or later", "needs SDK 8.0.400 or later")]
     [InlineData("Code: 30003 to +971501234567", "Code: [number] to [number]")]

@@ -31,17 +31,21 @@ namespace TabTabGo.Messaging.Email.SendGrid
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly HttpClient _fallbackClient;
 
-        /// <summary>The 8.0.0 constructor, unchanged: callers compiled against 8.0.0 keep binding.</summary>
+        /// <summary>
+        /// The 8.0.0 constructor: callers compiled against 8.0.0 keep binding (the metadata signature is unchanged). The
+        /// message service is required in source so that a two-argument call binds to the four-argument constructor
+        /// instead of being ambiguous (CS0121).
+        /// </summary>
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService = null)
+            IMessageService<EmailMessage> messageService)
             : this(logger, options, messageService, null, SharedHttpClient)
         {
         }
 
         /// <summary>
         /// Chosen by Microsoft DI whenever it can resolve it (it has the most parameters): the factory and the message
-        /// service are each optional, so a factory alone, a message service alone, both or neither all work. Callers
-        /// that pass two arguments still bind to the three-argument constructor above.
+        /// service are each optional, so a factory alone, a message service alone, both or neither all work. A
+        /// two-argument call binds here; a three-argument call binds to the constructor above.
         /// </summary>
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
             IMessageService<EmailMessage> messageService = null, IHttpClientFactory httpClientFactory = null)

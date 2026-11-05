@@ -35,13 +35,15 @@ public class MessageRedactionTests : OfflineTest
         Assert.Equal("request req-[number]-x and ABC[number]DEF", MessageRedaction.Redact("request req-482913-x and ABC123456DEF"));
 
     [Theory]
-    [InlineData("Twilio error Code: 30003 for message", "Twilio error Code: 30003 for message")]
-    [InlineData("Code 21211 invalid", "Code 21211 invalid")]
+    [InlineData("Twilio error Code: 30003 for message", "Twilio error Code: [number] for message")]
+    [InlineData("Code 21211 invalid", "Code [number] invalid")]
+    [InlineData("Your verification code: 482913", "Your verification code: [number]")]
+    [InlineData("Your code 7731 expires soon", "Your code [number] expires soon")]
     [InlineData("server answered HTTP/1.1 503 here", "server answered HTTP/1.1 503 here")]
     [InlineData("needs SDK 8.0.400 or later", "needs SDK 8.0.400 or later")]
-    [InlineData("Code: 30003 to +971501234567", "Code: 30003 to [number]")]
+    [InlineData("Code: 30003 to +971501234567", "Code: [number] to [number]")]
     [InlineData("call 555.123.4567 now", "call [number] now")]
-    public void Redact_DiagnosticCodesSurvive_RecipientDataDoesNot(string input, string expected) =>
+    public void Redact_OnlyHttpStatusAndVersionsSurvive_EverythingElseWithFourDigitsDoesNot(string input, string expected) =>
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]

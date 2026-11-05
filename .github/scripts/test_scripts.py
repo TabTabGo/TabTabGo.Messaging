@@ -120,6 +120,13 @@ class CheckPackagesTests(unittest.TestCase):
     def test_reported_problems_fail(self):
         self.assertEqual(1, len(cp.findings({"problems": [{"text": "restore failed"}], "projects": []}, "vulnerabilities")))
 
+    def test_timeout_fails_with_a_clear_error(self):
+        import unittest.mock as m
+        boom = cp.subprocess.TimeoutExpired(cmd="dotnet", timeout=1)
+        with m.patch.object(cp.subprocess, "run", side_effect=boom), self.assertRaises(SystemExit) as ctx:
+            cp.run("x.sln", "--vulnerable")
+        self.assertIn("timed out", str(ctx.exception))
+
     def test_non_zero_exit_fails_closed(self):
         import unittest.mock as m
         proc = m.Mock(returncode=1, stdout="", stderr="boom")

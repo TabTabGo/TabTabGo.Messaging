@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+    <InternalsVisibleTo Include="TabTabGo.Messaging.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>

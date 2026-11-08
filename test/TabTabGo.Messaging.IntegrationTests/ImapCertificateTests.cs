@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TabTabGo.Messaging.Email;
 using TabTabGo.Messaging.Email.Imap;
+using Xunit.Abstractions;
 
 namespace TabTabGo.Messaging.IntegrationTests;
 
@@ -22,9 +23,11 @@ public sealed class ImapCertificateTests : IDisposable
     private readonly X509Certificate2 _certificate;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _server;
+    private readonly ITestOutputHelper _output;
 
-    public ImapCertificateTests()
+    public ImapCertificateTests(ITestOutputHelper output)
     {
+        _output = output;
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var names = new SubjectAlternativeNameBuilder();
@@ -115,12 +118,13 @@ public sealed class ImapCertificateTests : IDisposable
     }
 
     [Fact]
-    public void Connect_SelfSignedCertificate_IsRejected()
+    public async Task Connect_SelfSignedCertificate_IsRejected()
     {
         var client = ShortClient(allowInvalid: false);
         try
         {
-            var ex = Assert.Throws<Exception>(() => client.Connect("127.0.0.1", Port, true));
+            var ex = await Assert.ThrowsAsync<Exception>(() => new Diag(_output).RunBlockingAsync(
+                "IMAP Connect to the loopback TLS listener (must be rejected)", TimeSpan.FromSeconds(20), () => client.Connect("127.0.0.1", Port, true)));
 
             Assert.Contains("Failed to connect to IMAP server", ex.Message);
         }
@@ -131,12 +135,13 @@ public sealed class ImapCertificateTests : IDisposable
     }
 
     [Fact]
-    public void Connect_SelfSignedCertificate_IsAccepted_WithAllowInvalidCertificates()
+    public async Task Connect_SelfSignedCertificate_IsAccepted_WithAllowInvalidCertificates()
     {
         var client = ShortClient(allowInvalid: true);
         try
         {
-            client.Connect("127.0.0.1", Port, true);
+            await new Diag(_output).RunBlockingAsync("IMAP Connect to the loopback TLS listener (must be accepted)", TimeSpan.FromSeconds(20),
+                () => client.Connect("127.0.0.1", Port, true));
         }
         finally
         {

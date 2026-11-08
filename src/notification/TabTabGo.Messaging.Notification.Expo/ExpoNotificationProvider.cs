@@ -88,7 +88,7 @@ namespace TabTabGo.Messaging.Notification.Expo
                 catch (Exception ex)
                 {
                     // MSG-61: a transport failure fails every message of the batch, so later results stay aligned.
-                    results.AddRange(messages.Select(_ => new MessageResult {Exception = ex, Succeeded = false}));
+                    results.AddRange(messages.Select(_ => new MessageResult {Exception = MessageException.Sanitize(ex), Succeeded = false}));
                 }
             }
 

@@ -56,7 +56,7 @@ namespace TabTabGo.Messaging.Notification
                 ReferenceNo = referenceNo,
                 ReferenceType = referenceType,
                 Participants = new List<Participant>() { toUser }
-            }, true,
+            }, save,
                 cancellationToken);
         }
 
@@ -73,7 +73,7 @@ namespace TabTabGo.Messaging.Notification
                 ReferenceType = referenceType,
                 Participants = toUsers.Cast<Participant>().ToList()
             },
-            true,
+            save,
             cancellationToken);
         }
         public virtual Task<bool> SendMessage(NotificationMessage message, CancellationToken cancellationToken = default)

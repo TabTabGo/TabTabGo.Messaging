@@ -143,8 +143,8 @@ Notes for 8.0.1 callers:
 - **Expo result keys and errors.** `ExpoNotificationProvider.PushNotification` still returns
   `IDictionary<MobileParticipant, MessageResult>`, but the dictionary now compares keys by reference (two devices of one user
   are two entries), returns exactly one result per message, never throws for a request-level error body, an unreadable
-  gateway page or a transport failure (those become failed results carrying a redacted `MessageException`), and no longer
-  mutates ordering assumptions (results follow the order of the messages sent).
+  gateway page or a transport failure (those become failed results carrying a redacted `MessageException`);
+  results follow the order of the messages sent.
 - **`NotificationManager.Notify(..., save: false)`** now honours the flag (it was always saved); `Broadcast(NotificationMessage,
   saveMessage: false)` counts failures and throws when every push failed.
 - **Logs and exception text carry no message body, number, address or subject.** Twilio failures log Sid, error code and

@@ -184,6 +184,12 @@ class WorkflowHygieneTests(unittest.TestCase):
         action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
         self.assertIn("require_lock_files.py", action)
 
+    def test_publish_fails_closed_when_the_trusted_login_returns_no_key(self):
+        # No silent fallback to the long-lived NUGET_KEY: the key is chosen in the shell and an empty choice stops the job.
+        self.assertNotIn("steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY", self.text)
+        self.assertEqual(3, self.text.count("no NuGet API key"))
+        self.assertEqual(3, self.text.count("TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}"))
+
     def test_every_action_is_pinned_by_sha(self):
         import re
         for line in self.text.splitlines():

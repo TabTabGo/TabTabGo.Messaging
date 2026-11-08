@@ -74,8 +74,14 @@ jobs:
           user: ${{ vars.NUGET_USER }}
       - name: Push
         env:
-          NUGET_API_KEY: ${{ vars.USE_TRUSTED_PUBLISHING == 'true' && steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY }}
-        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          TRUSTED: ${{ vars.USE_TRUSTED_PUBLISHING }}
+          TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          FALLBACK_KEY: ${{ secrets.NUGET_KEY }}
+        run: |
+          # Fail closed: trusted publishing on means the login output is the only key; an empty one stops the job.
+          if [ "$TRUSTED" = "true" ]; then KEY="$TRUSTED_KEY"; else KEY="$FALLBACK_KEY"; fi
+          [ -n "$KEY" ] || { echo "::error::no NuGet API key (trusted publishing login returned nothing, or NUGET_KEY is not set)"; exit 1; }
+          dotnet nuget push "artifacts/*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,8 +110,14 @@ jobs:
           user: ${{ vars.NUGET_USER }}
       - name: Push
         env:
-          NUGET_API_KEY: ${{ vars.USE_TRUSTED_PUBLISHING == 'true' && steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY }}
-        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          TRUSTED: ${{ vars.USE_TRUSTED_PUBLISHING }}
+          TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          FALLBACK_KEY: ${{ secrets.NUGET_KEY }}
+        run: |
+          # Fail closed: trusted publishing on means the login output is the only key; an empty one stops the job.
+          if [ "$TRUSTED" = "true" ]; then KEY="$TRUSTED_KEY"; else KEY="$FALLBACK_KEY"; fi
+          [ -n "$KEY" ] || { echo "::error::no NuGet API key (trusted publishing login returned nothing, or NUGET_KEY is not set)"; exit 1; }
+          dotnet nuget push "artifacts/*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -189,8 +201,14 @@ jobs:
           user: ${{ vars.NUGET_USER }}
       - name: Push
         env:
-          NUGET_API_KEY: ${{ vars.USE_TRUSTED_PUBLISHING == 'true' && steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY }}
-        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          TRUSTED: ${{ vars.USE_TRUSTED_PUBLISHING }}
+          TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          FALLBACK_KEY: ${{ secrets.NUGET_KEY }}
+        run: |
+          # Fail closed: trusted publishing on means the login output is the only key; an empty one stops the job.
+          if [ "$TRUSTED" = "true" ]; then KEY="$TRUSTED_KEY"; else KEY="$FALLBACK_KEY"; fi
+          [ -n "$KEY" ] || { echo "::error::no NuGet API key (trusted publishing login returned nothing, or NUGET_KEY is not set)"; exit 1; }
+          dotnet nuget push "artifacts/*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

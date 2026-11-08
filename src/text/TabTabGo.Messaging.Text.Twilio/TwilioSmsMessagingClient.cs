@@ -78,7 +78,9 @@ namespace TabTabGo.Messaging.Text.Twilio
                     var errorMessage =
                         $"Unable to send SMS ({messageResource.Body}) to number {messageResource.To}. Code: {messageResource.ErrorCode},  Message: {messageResource.ErrorMessage}";
                     errorMessageBuilder.Append(errorMessage + Environment.NewLine);
-                    _logger.Log(Microsoft.Extensions.Logging.LogLevel.Error, errorMessage);
+                    // No body and no number in logs (they are often OTPs / personal data): sid, error code and count only.
+                    _logger.LogError("Twilio SMS send failed: Sid={Sid}, ErrorCode={ErrorCode}, Recipients={RecipientCount}",
+                        messageResource.Sid, messageResource.ErrorCode, messageTasks.Count);
                 }
                 else
                 {

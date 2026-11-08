@@ -107,13 +107,9 @@ namespace TabTabGo.Messaging.Email
                 }
                 else
                 {
-                    // MSG-11: a failed send is never reported as success, with or without a message service.
-                    if (_messageService != null)
-                    {
-                        await _messageService.UpdateStatus(MessageEvent.Fail, message as EmailMessage, cancellationToken);
-                    }
-
-                    // The code stays SEND_MESSAGE_EMAIL_FAILED as in 8.0.0 (the rename to MESSAGING_EMAIL_SEND_FAILED is v10).
+                    // MSG-11: a failed send is never reported as success, with or without a message service. The Fail
+                    // status is recorded once, by the catch below. The code stays SEND_MESSAGE_EMAIL_FAILED as in 8.0.0
+                    // (the rename to MESSAGING_EMAIL_SEND_FAILED is v10).
                     var providerError = result?.Exception;
                     throw new MessageException((providerError as MessageException)?.Detail ?? providerError?.Message ?? "Failed to send message",
                         MessageException.Sanitize(providerError), "SEND_MESSAGE_EMAIL_FAILED");
@@ -128,7 +124,7 @@ namespace TabTabGo.Messaging.Email
                     await _messageService.UpdateStatus(MessageEvent.Fail, message as EmailMessage, cancellationToken);
                 }
 
-                throw ex;
+                throw;
             }
         }
 

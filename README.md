@@ -137,6 +137,22 @@ Notes for 8.0.1 callers:
   `services.AddHttpClient("TabTabGo.Messaging.SendGrid")` to control the `HttpClient`; without a factory a shared client
   with a 2-minute connection lifetime is used. The package now references `Microsoft.Extensions.Http`.
 - The email failure code stays `SEND_MESSAGE_EMAIL_FAILED` (renamed on v10).
+- **IMAP fails closed.** `ImapEmailMessagingClient` now validates the server certificate with the system trust store and
+  rejects an invalid one. Dev servers with a self-signed certificate set `EmailConfiguration.AllowInvalidCertificates = true`
+  (a warning is logged each time it is used).
+- **Expo result keys and errors.** `ExpoNotificationProvider.PushNotification` still returns
+  `IDictionary<MobileParticipant, MessageResult>`, but the dictionary now compares keys by reference (two devices of one user
+  are two entries), returns exactly one result per message, never throws for a request-level error body, an unreadable
+  gateway page or a transport failure (those become failed results carrying a redacted `MessageException`), and no longer
+  mutates ordering assumptions (results follow the order of the messages sent).
+- **`NotificationManager.Notify(..., save: false)`** now honours the flag (it was always saved); `Broadcast(NotificationMessage,
+  saveMessage: false)` counts failures and throws when every push failed.
+- **Logs and exception text carry no message body, number, address or subject.** Twilio failures log Sid, error code and
+  recipient count; `MessageException.Detail` is built from Sid, error code and Twilio's message, and the provider code is in
+  `MessageException.Code` (`TWILIO_<code>`). The base text client logs only the exception type and code. IMAP debug logs
+  carry ids and counts. Secrets in exception text (Bearer and Basic credentials, `key=value` and JSON key/value pairs for
+  api key, token, password and secret, Expo push tokens, SendGrid keys) are masked.
+- `BaseEmailMessagingClient.SendMessage` records the `Fail` status once and rethrows with the original stack.
 
 ## 4. Upgrading 8.x to 10.x
 

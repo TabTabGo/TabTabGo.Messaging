@@ -103,6 +103,65 @@ public class ReviewRoundTests : OfflineTest
         Assert.Contains(expectedFragment, result);
     }
 
+    [Theory]
+    [InlineData("{\"password\":\"hunter2secret\",\"user\":\"x\"}", "hunter2secret")]
+    [InlineData("{\"api_key\": \"SECRETVALUE3\"}", "SECRETVALUE3")]
+    [InlineData("'token'='abc123xyz'", "abc123xyz")]
+    [InlineData("\"token\" : \"abcdefgh\"", "abcdefgh")]
+    [InlineData("password=\"two secret words\" end", "secret words")]
+    [InlineData("Authorization: Basic dXNlcjpwYXNzd29yZA== rejected", "dXNlcjpwYXNzd29yZA")]
+    [InlineData("{\"access_token\":\"eyJhbGciOi.payload.sig\"}", "eyJhbGciOi")]
+    public void Redact_MasksQuotedJsonAndBasicSecrets(string input, string secret) =>
+        Assert.DoesNotContain(secret, MessageRedaction.Redact(input));
+
+    [Fact]
+    public void Redact_BasicHeader_IsMarked() => Assert.Contains("Basic [secret]", MessageRedaction.Redact("Authorization: Basic dXNlcjpwYXNzd29yZA=="));
+
+    [Fact]
+    public async Task TwilioSms_ExceptionDetail_HasSidCodeAndTwilioMessage_ButNeitherBodyNorNumber()
+    {
+        var client = new TwilioSmsMessagingClient(TwilioOptions, new CapturingLogger<TwilioSmsMessagingClient>(), null!, FailedTwilio().Object);
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendText(new[] { Number }, Body));
+
+        foreach (var text in new[] { ex.Detail, ex.Message, ex.ToString() })
+        {
+            Assert.DoesNotContain("OTP", text);
+            Assert.DoesNotContain("482913", text);
+            Assert.DoesNotContain("971501234567", text);
+        }
+
+        Assert.Contains("SM1", ex.Detail);
+        Assert.Equal("TWILIO_30003", ex.Code);   // the provider code is structured data, not redacted text
+        Assert.Contains("Unreachable destination handset", ex.Detail);
+    }
+
+    [Fact]
+    public async Task TwilioWhatsApp_ExceptionDetail_HasSidCodeAndTwilioMessage_ButNeitherBodyNorNumber()
+    {
+        var client = new TwilioWhatsAppMessagingClient(TwilioOptions, new CapturingLogger<TwilioSmsMessagingClient>(), null!, FailedTwilio().Object);
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendText(new[] { Number }, Body));
+
+        Assert.DoesNotContain("OTP", ex.Detail);
+        Assert.DoesNotContain("971501234567", ex.Detail);
+        Assert.Contains("SM1", ex.Detail);
+        Assert.Equal("TWILIO_30003", ex.Code);
+    }
+
+    [Fact]
+    public async Task BaseText_SendMessage_LogsOnlyTheExceptionTypeAndCode_NotTheExceptionObject()
+    {
+        var log = new CapturingLogger<BaseTextMessagingClient>();
+        var message = new TextMessage { Body = Body };
+        message.Participants.Add(new Recipient { PhoneNumber = Number });
+
+        await new ThrowingTextClient(log).SendMessage(message);
+
+        Assert.Contains("InvalidOperationException", log.Text);
+        Assert.DoesNotContain("   at ", log.Text);
+    }
+
     [Fact]
     public void Redact_LeavesOrdinaryTextAlone() => Assert.Equal("The tokenizer failed at step two", MessageRedaction.Redact("The tokenizer failed at step two"));
 

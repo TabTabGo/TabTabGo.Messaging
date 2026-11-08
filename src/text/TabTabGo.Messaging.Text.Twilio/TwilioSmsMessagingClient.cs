@@ -71,13 +71,15 @@ namespace TabTabGo.Messaging.Text.Twilio
 
             var messageResources = messageTasks.Select(mt => mt.Result);
             var errorMessageBuilder = new StringBuilder();
+            string firstErrorCode = null; // the provider's code travels in MessageException.Code (the detail text is redacted)
             foreach (var messageResource in messageResources)
             {
                 if (messageResource.Status == MessageResource.StatusEnum.Failed)
                 {
                     var errorMessage =
-                        $"Unable to send SMS ({messageResource.Body}) to number {messageResource.To}. Code: {messageResource.ErrorCode},  Message: {messageResource.ErrorMessage}";
+                        $"Twilio SMS failed: Sid={messageResource.Sid}, ErrorCode={messageResource.ErrorCode}, Message={messageResource.ErrorMessage}"; // no body, no number
                     errorMessageBuilder.Append(errorMessage + Environment.NewLine);
+                firstErrorCode ??= "TWILIO_" + messageResource.ErrorCode;
                     // No body and no number in logs (they are often OTPs / personal data): sid, error code and count only.
                     _logger.LogError("Twilio SMS send failed: Sid={Sid}, ErrorCode={ErrorCode}, Recipients={RecipientCount}",
                         messageResource.Sid, messageResource.ErrorCode, messageTasks.Count);
@@ -88,7 +90,7 @@ namespace TabTabGo.Messaging.Text.Twilio
                 }
             }
 
-            if (errorMessageBuilder.Length > 0) throw new MessageException(errorMessageBuilder.ToString());
+            if (errorMessageBuilder.Length > 0) throw new MessageException(errorMessageBuilder.ToString(), firstErrorCode);
             return new MessageResult()
             {
                 IdentifierToken = messageIds.ToArray(),

@@ -60,8 +60,9 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
         }
         catch (Exception ex)
         {
-            // A provider exception can carry the number or the body: log the sanitised copy (type, redacted message, frames).
-            _logger.LogError(MessageException.Sanitize(ex), "Error sending message {MessageId} to {RecipientCount} recipients", message.Id, message.Recipients.Count);
+            // A provider exception can carry the number or the body: log only its type and error code, never the exception object.
+            _logger.LogError("Error sending message {MessageId} to {RecipientCount} recipients: {ExceptionType} {ErrorCode}",
+                message.Id, message.Recipients.Count, ex.GetType().Name, (ex as TabTabGo.Core.Exceptions.ApiException)?.ErrorCode);
             if (_messageService != null)
             {
                 await _messageService.UpdateStatus(MessageEvent.Fail, message, cancellationToken);

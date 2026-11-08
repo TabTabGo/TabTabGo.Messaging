@@ -22,8 +22,11 @@ internal static class MessageRedaction
         new(@"\bSG\.[\w\-]{8,}\.[\w\-]{8,}", RegexOptions.Compiled, Timeout),
     };
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
+    // key=value, key: value, "key":"value" and 'key'='value', with a quoted value that may hold spaces.
     private static readonly Regex KeyValueSecret = new(
-        @"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|secret)\s*[=:]\s*[^\s&;,""'\]]+", RegexOptions.Compiled, Timeout);
+        @"(?i)([""']?)\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|secret)\b\1\s*[=:]\s*(?:""[^""]*""|'[^']*'|[^\s&;,""'\]]+)", RegexOptions.Compiled, Timeout);
+    // Basic credentials (base64 containing a digit, '=', '+' or '/', so the word "Basic" in ordinary text is left alone).
+    private static readonly Regex BasicAuth = new(@"(?i)\bBasic\s+(?=[A-Za-z0-9+/]*[0-9=+/])[A-Za-z0-9+/]{8,}=*", RegexOptions.Compiled, Timeout);
     private static readonly Regex Email = new(@"[^\s@<>""',;]+@[^\s@<>""',;]+", RegexOptions.Compiled, Timeout);
     // Privacy first: any run of four or more digits (with any separators between them) is replaced. A small allowlist
     // keeps only "HTTP/1.1 503" and short dotted versions such as 8.0.400. A "code" rule is deliberately absent: "Your verification code: 482913" must not survive; provider error codes travel in ErrorCode. Each repetition
@@ -49,7 +52,8 @@ internal static class MessageRedaction
             var masked = ExpoToken.Replace(capped, "ExponentPushToken[redacted]");
             masked = SecretPatterns[0].Replace(masked, "Bearer [secret]");
             masked = SecretPatterns[1].Replace(masked, "[secret]");
-            masked = KeyValueSecret.Replace(masked, m => m.Groups[1].Value + "=[secret]");
+            masked = BasicAuth.Replace(masked, "Basic [secret]");
+            masked = KeyValueSecret.Replace(masked, m => m.Groups[2].Value + "=[secret]");
             var clean = Number.Replace(Email.Replace(masked, "[email]"), m => m.Groups["keep"].Success ? m.Value : "[number]");
             return clean.Length <= MaxLength ? clean : clean.Substring(0, MaxLength) + "...";
         }

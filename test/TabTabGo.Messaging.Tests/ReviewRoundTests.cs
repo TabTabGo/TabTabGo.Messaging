@@ -132,7 +132,7 @@ public class ReviewRoundTests : OfflineTest
         }
 
         Assert.Contains("SM1", ex.Detail);
-        Assert.Contains("30003", ex.Detail);
+        Assert.Equal("TWILIO_30003", ex.Code);   // the provider code is structured data, not redacted text
         Assert.Contains("Unreachable destination handset", ex.Detail);
     }
 
@@ -146,7 +146,7 @@ public class ReviewRoundTests : OfflineTest
         Assert.DoesNotContain("OTP", ex.Detail);
         Assert.DoesNotContain("971501234567", ex.Detail);
         Assert.Contains("SM1", ex.Detail);
-        Assert.Contains("30003", ex.Detail);
+        Assert.Equal("TWILIO_30003", ex.Code);
     }
 
     [Fact]

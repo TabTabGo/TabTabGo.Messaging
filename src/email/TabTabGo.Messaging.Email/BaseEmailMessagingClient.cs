@@ -107,7 +107,7 @@ namespace TabTabGo.Messaging.Email
                 {
                     if (_messageService != null)
                     {
-                        await _messageService.UpdateStatus(MessageEvent.Fail, message as EmailMessage, cancellationToken);
+                        // The Fail status is recorded once, by the catch below.
                         var providerError = result?.Exception;
                         throw new MessageException((providerError as MessageException)?.Detail ?? providerError?.Message ?? "Failed to send message",
                             MessageException.Sanitize(providerError), "SEND_MESSAGE_EMAIL_FAILED");
@@ -124,7 +124,7 @@ namespace TabTabGo.Messaging.Email
                     await _messageService.UpdateStatus(MessageEvent.Fail, message as EmailMessage, cancellationToken);
                 }
 
-                throw ex;
+                throw;
             }
         }
 

@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TabTabGo.Messaging.Enums;
+using TabTabGo.Messaging.Exceptions;
 using TabTabGo.Messaging.Models;
 
 namespace TabTabGo.Messaging.Text;
@@ -59,7 +60,8 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, $"Error sending message {message.Id}  to {message.Recipients.Count} recipients");
+            // A provider exception can carry the number or the body: log the sanitised copy (type, redacted message, frames).
+            _logger.LogError(MessageException.Sanitize(ex), "Error sending message {MessageId} to {RecipientCount} recipients", message.Id, message.Recipients.Count);
             if (_messageService != null)
             {
                 await _messageService.UpdateStatus(MessageEvent.Fail, message, cancellationToken);

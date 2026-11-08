@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -125,14 +125,14 @@ namespace TabTabGo.Messaging.Email.Imap
             int msgCount = 0;
 
             _logger.LogDebug($"Got {messages.Count} messages...");
-            _logger.LogDebug(@"#,  ID/Validity,  Attachments,  From,  To,  Subject");
+            _logger.LogDebug("#, ID/Validity, Attachments");
 
             foreach (var msg in messages)
             {
                 msgCount++;
 
-                _logger.LogDebug(
-                    $@"{msgCount},  {msg.UniqueId.Id}/{msg.UniqueId.Validity},  {msg.AttachmentsCount},  ""{string.Join(",", msg.From.Select(a => a.Email))}"",  ""{string.Join(",", msg.To.Select(a => a.Email))}"",  {msg.Subject}");
+                // No addresses and no subject in logs: ids and counts only.
+                _logger.LogDebug("{Count}, {Id}/{Validity}, {Attachments}", msgCount, msg.UniqueId.Id, msg.UniqueId.Validity, msg.AttachmentsCount);
             }
 
             return messages;

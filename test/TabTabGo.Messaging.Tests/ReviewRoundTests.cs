@@ -63,7 +63,7 @@ public class ReviewRoundTests : OfflineTest
         Assert.Contains("SM1", log.Text);
     }
 
-    private sealed class ThrowingTextClient(CapturingLogger<BaseTextMessagingClient> log) : BaseTextMessagingClient(log, null)
+    private sealed class ThrowingTextClient(CapturingLogger<BaseTextMessagingClient> log) : BaseTextMessagingClient(log, new RecordingMessageService<TextMessage>())
     {
         public override Task<MessageResult> SendText(IEnumerable<string> recipients, string body, ContentType contentType = ContentType.Text,
             List<KeyValuePair<string, Stream>>? files = null, string? from = null, CancellationToken cancellationToken = default) =>

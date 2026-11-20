@@ -184,6 +184,43 @@ class LockFileTests(unittest.TestCase):
             self.assertEqual(["a/a.csproj"], rl.missing(Path(d)))
 
 
+class CoverageGateTests(unittest.TestCase):
+    GATE = Path(__file__).parent.parent.parent / "scripts" / "coverage-gate.py"
+
+    def run_gate(self, packages_in_reports, test_projects=1, src_projects=("TabTabGo.Messaging.A", "TabTabGo.Messaging.B")):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for name in src_projects:
+                (root / "src" / name).mkdir(parents=True)
+                (root / "src" / name / f"{name}.csproj").write_text("<Project/>")
+            for i in range(test_projects):
+                (root / "test" / f"T{i}").mkdir(parents=True)
+                (root / "test" / f"T{i}" / f"T{i}.csproj").write_text("<Project/>")
+            (root / "coverage").mkdir()
+            xml = "<coverage><packages><package><classes>" + "".join(
+                f'<class filename="/r/src/{n}/X.cs"><lines><line number="1" hits="1"/><line number="2" hits="1"/></lines></class>' for n in packages_in_reports
+            ) + "</classes></package></packages></coverage>"
+            (root / "coverage" / "coverage.cobertura.1.xml").write_text(xml)
+            return subprocess.run([sys.executable, str(self.GATE), str(root / "coverage"), "--repo", str(root)], capture_output=True, text=True)
+
+    def test_all_packages_covered_passes_and_prints_files_and_assemblies(self):
+        result = self.run_gate(["TabTabGo.Messaging.A", "TabTabGo.Messaging.B"])
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("coverage.cobertura.1.xml", result.stdout)
+        self.assertIn("TabTabGo.Messaging.A", result.stdout)
+
+    def test_a_package_without_data_fails_closed(self):
+        result = self.run_gate(["TabTabGo.Messaging.A"])
+        self.assertEqual(1, result.returncode)
+        self.assertIn("no coverage data for TabTabGo.Messaging.B", result.stdout)
+
+    def test_fewer_reports_than_test_projects_fails_closed(self):
+        result = self.run_gate(["TabTabGo.Messaging.A", "TabTabGo.Messaging.B"], test_projects=3)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("1 report(s) for 3 test projects", result.stdout)
+
+
 class PrintFailuresTests(unittest.TestCase):
     def test_failed_tests_are_listed_with_their_first_detail_line(self):
         import print_failures as pf

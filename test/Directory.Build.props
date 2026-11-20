@@ -10,7 +10,7 @@
     <NoWarn>$(NoWarn);CS1591;CS0618;xUnit1051;xUnit1031;CS8600;CS8602;CS8604;CS8620;CS8619;CS8765;CS8767</NoWarn>
   </PropertyGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'TabTabGo.Messaging.TestKit'">
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

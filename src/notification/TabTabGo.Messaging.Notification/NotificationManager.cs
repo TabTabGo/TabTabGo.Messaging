@@ -34,7 +34,7 @@ namespace TabTabGo.Messaging.Notification
             {
                 Body = body,
                 Priority = messagePriority,
-                Properties = data
+                ExtraProperties = ToExtra(data)
             }, false, cancellationToken);
         }
         
@@ -52,7 +52,7 @@ namespace TabTabGo.Messaging.Notification
                 Subject = title,
                 Body = body,
                 Priority = messagePriority,
-                Properties = data,
+                ExtraProperties = ToExtra(data),
                 ReferenceNo = referenceNo,
                 ReferenceType = referenceType,
                 Participants = new List<Participant>() { toUser }
@@ -68,7 +68,7 @@ namespace TabTabGo.Messaging.Notification
             {
                 Body = body,
                 Priority = messagePriority,
-                Properties = data,
+                ExtraProperties = ToExtra(data),
                 ReferenceNo = referenceNo,
                 ReferenceType = referenceType,
                 Participants = toUsers.Cast<Participant>().ToList()
@@ -76,6 +76,9 @@ namespace TabTabGo.Messaging.Notification
             save,
             cancellationToken);
         }
+        private static IDictionary<string, object?> ToExtra(IDictionary<string, object>? data) =>
+            data == null ? new Dictionary<string, object?>() : data.ToDictionary(i => i.Key, i => (object?)i.Value);
+
         public virtual Task<bool> SendMessage(NotificationMessage message, CancellationToken cancellationToken = default)
         {
             return SendMessage(message, true, cancellationToken);
@@ -124,7 +127,7 @@ namespace TabTabGo.Messaging.Notification
                 foreach (var messageResult in notificationResults)
                 {
                     var user = userDevices.FirstOrDefault(u => u.Token == messageResult.Key.Token);
-                    user!.Properties!["NotificationResult"] = messageResult.Value;
+                    user!.ExtraProperties["NotificationResult"] = messageResult.Value;
                 }
                 
                 if (countFailed == notificationResults.Count && _messageService != null)

@@ -10,8 +10,7 @@ namespace TabTabGo.Messaging.Exceptions;
 /// handling render it with its <see cref="ApiException.ErrorCode"/>. Core renders <c>Message</c> to API clients
 /// whatever the status, so <see cref="Exception.Message"/> is always a generic, client-safe text chosen from the
 /// error code. The caller's text (provider error text, status lines) is kept redacted in <see cref="Detail"/> and in
-/// <see cref="ToString"/> for server-side logs, and is never rendered. On the v8 line the HTTP status stays at
-/// Core's default (500).
+/// <see cref="ToString"/> for server-side logs, and is never rendered. The HTTP status follows the error code (400, 404, 502, 503; 500 otherwise).
 /// </summary>
 public class MessageException : ApiException
 {
@@ -21,7 +20,7 @@ public class MessageException : ApiException
     /// <param name="message">Detail for server-side logs. It is redacted and not exposed as <c>Message</c>.</param>
     /// <param name="code">The error code, stored in <see cref="ApiException.ErrorCode"/>.</param>
     public MessageException(string message, string? code = null)
-        : base(SafeText(code), null, LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
+        : base(SafeText(code), null, LogLevel.Error, null, StatusFor(code), code)
     {
         Detail = MessageRedaction.Redact(message);
     }
@@ -31,7 +30,7 @@ public class MessageException : ApiException
     /// <param name="inner">The cause.</param>
     /// <param name="code">The error code, stored in <see cref="ApiException.ErrorCode"/>.</param>
     public MessageException(string message, Exception? inner, string? code = null)
-        : base(SafeText(code), Sanitize(inner), LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
+        : base(SafeText(code), Sanitize(inner), LogLevel.Error, null, StatusFor(code), code)
     {
         Detail = MessageRedaction.Redact(message);
     }
@@ -86,13 +85,27 @@ public class MessageException : ApiException
         return string.IsNullOrEmpty(Detail) ? text : text + Environment.NewLine + "Detail: " + Detail;
     }
 
+    /// <summary>The HTTP status Core's error handling renders for an error code (ADR 0007).</summary>
+    private static HttpStatusCode StatusFor(string? code) => code switch
+    {
+        MessagingErrorCodes.NoRecipients => HttpStatusCode.BadRequest,
+        MessagingErrorCodes.ImapFolderNotFound => HttpStatusCode.NotFound,
+        MessagingErrorCodes.EmailSendFailed or MessagingErrorCodes.TextSendFailed or MessagingErrorCodes.NotificationFailed
+            or MessagingErrorCodes.QueueSendFailed => HttpStatusCode.BadGateway,
+        MessagingErrorCodes.NotificationProvidersNotFound or "MESSAGING_TIMEOUT" => HttpStatusCode.ServiceUnavailable,
+        _ => HttpStatusCode.InternalServerError,
+    };
+
     private static string SafeText(string? code) => code switch
     {
-        "NOTIFICATION_PROVIDERS_NOT_FOUND" => "No notification provider is available.",
-        "NOTIFICATION_FAILED" => "The notification could not be delivered.",
-        "SEND_MESSAGE_EMAIL_FAILED" or "MESSAGING_EMAIL_SEND_FAILED" => "The email could not be sent.",
-        "MESSAGING_NO_RECIPIENTS" => "The message has no recipients.",
-        "MESSAGING_QUEUE_SEND_FAILED" => "The message could not be queued.",
+        MessagingErrorCodes.NotificationProvidersNotFound => "No notification provider is available.",
+        MessagingErrorCodes.NotificationFailed => "The notification could not be delivered.",
+        MessagingErrorCodes.EmailSendFailed => "The email could not be sent.",
+        MessagingErrorCodes.TextSendFailed => "The text message could not be sent.",
+        MessagingErrorCodes.NoRecipients => "The message has no recipients.",
+        MessagingErrorCodes.ImapFolderNotFound => "The mail folder was not found.",
+        MessagingErrorCodes.QueueSendFailed => "The message could not be queued.",
+        "MESSAGING_TIMEOUT" => "The messaging provider did not answer in time.",
         _ => GenericText,
     };
 }

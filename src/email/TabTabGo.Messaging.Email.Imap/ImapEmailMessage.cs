@@ -39,12 +39,12 @@ namespace TabTabGo.Messaging.Email.Imap
         public List<Participant>? Cc
         {
             get => Participants?.Where(p => p.Type == ParticipantType.CarbonCopy).ToList();
-            set => SetParticipants(value, ParticipantType.ReplyTo);
+            set => SetParticipants(value, ParticipantType.CarbonCopy);
         }
         public List<Participant>? Bcc
         {
             get => Participants?.Where(p => p.Type == ParticipantType.BlindCarbonCopy).ToList();
-            set => SetParticipants(value, ParticipantType.ReplyTo);
+            set => SetParticipants(value, ParticipantType.BlindCarbonCopy);
         }
 
         public long Size;

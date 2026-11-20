@@ -289,50 +289,50 @@ namespace TabTabGo.Messaging.Notification.Expo
             expoMsg.priority = message.Priority.ToString().ToLower();
             expoMsg.body = message.Body;
 
-            if (message.Properties != null && message.Properties.ContainsKey("category"))
+            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("category"))
             {
-                expoMsg._category = message.Properties["category"].ToString();
-                message.Properties.Remove("category");
+                expoMsg._category = message.ExtraProperties["category"]?.ToString();
+                message.ExtraProperties.Remove("category");
             }
 
-            if (message.Properties != null && message.Properties.ContainsKey("subtitle"))
+            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("subtitle"))
             {
-                expoMsg.subtitle = message.Properties["subtitle"].ToString();
-                message.Properties.Remove("subtitle");
+                expoMsg.subtitle = message.ExtraProperties["subtitle"]?.ToString();
+                message.ExtraProperties.Remove("subtitle");
             }
 
-            if (message.Properties != null && message.Properties.ContainsKey("sound"))
+            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("sound"))
             {
-                expoMsg.sound = message.Properties["sound"].ToString();
-                message.Properties.Remove("sound");
+                expoMsg.sound = message.ExtraProperties["sound"]?.ToString();
+                message.ExtraProperties.Remove("sound");
             }
 
-            if (message.Properties != null && message.Properties.ContainsKey("badge"))
+            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("badge"))
             {
-                expoMsg.badge = message.Properties["badge"].ToString();
-                message.Properties.Remove("badge");
+                expoMsg.badge = message.ExtraProperties["badge"]?.ToString();
+                message.ExtraProperties.Remove("badge");
             }
 
-            if (message.Properties != null && message.Properties.ContainsKey("channelId"))
+            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("channelId"))
             {
-                expoMsg.channelId = message.Properties["channelId"].ToString();
-                message.Properties.Remove("channelId");
+                expoMsg.channelId = message.ExtraProperties["channelId"]?.ToString();
+                message.ExtraProperties.Remove("channelId");
             }
 
-            if (message.Properties != null && message.Properties.ContainsKey("expiration"))
+            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("expiration"))
             {
-                expoMsg.ttl = int.Parse(message.Properties["expiration"].ToString()!);
-                message.Properties.Remove("expiration");
+                expoMsg.ttl = int.Parse(message.ExtraProperties["expiration"]!.ToString()!);
+                message.ExtraProperties.Remove("expiration");
             }
             else
             {
                 expoMsg.ttl = config.DefaultExpiration;
             }
 
-            if (message.Properties != null && message.Properties.ContainsKey("ttl"))
+            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("ttl"))
             {
-                expoMsg.ttl = int.Parse(message.Properties["ttl"].ToString()!);
-                message.Properties.Remove("ttl");
+                expoMsg.ttl = int.Parse(message.ExtraProperties["ttl"]!.ToString()!);
+                message.ExtraProperties.Remove("ttl");
             }
             else
             {
@@ -344,9 +344,9 @@ namespace TabTabGo.Messaging.Notification.Expo
                 expoMsg.data = new JObject();
             }
 
-            if (message.Properties != null && message.Properties.Any())
+            if (message.ExtraProperties != null && message.ExtraProperties.Any())
             {
-                expoMsg.data = JObject.FromObject(message.Properties); // MSG-60: a dictionary is not a JToken
+                expoMsg.data = JObject.FromObject(message.ExtraProperties); // MSG-60: a dictionary is not a JToken
             }
 
             if (message.Files != null && message.Files.Any())

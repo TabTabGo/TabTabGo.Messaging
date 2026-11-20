@@ -101,7 +101,7 @@ namespace TabTabGo.Messaging.Email
                 if (result.Succeeded)
                 {
                     if (result.IdentifierToken != null)
-                        message.Properties!["IdentifierToken"] = result.IdentifierToken;
+                        message.ExtraProperties["IdentifierToken"] = result.IdentifierToken;
                     if(_messageService != null)
                         await _messageService.UpdateStatus(MessageEvent.Sent, message, cancellationToken);
                 }

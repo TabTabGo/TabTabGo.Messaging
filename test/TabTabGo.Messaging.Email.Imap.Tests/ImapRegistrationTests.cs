@@ -1,0 +1,42 @@
+using Microsoft.Extensions.DependencyInjection;
+using TabTabGo.Messaging.Email;
+using TabTabGo.Messaging.Email.Imap;
+using TabTabGo.Messaging.TestKit;
+
+namespace TabTabGo.Messaging.Email.Imap.Tests;
+
+/// <summary>FR-17: <c>AddTabTabGoImapEmail</c>.</summary>
+public class ImapRegistrationTests : OfflineTest
+{
+    [Fact]
+    public void AddTabTabGoImapEmail_Section_RegistersAndValidates()
+    {
+        using var provider = DiHelper.Provider(s => s.AddTabTabGoImapEmail(DiHelper.Section(("Server", "imap.example.test"), ("ServerPort", "993"), ("UserName", "u"), ("Password", "p"))));
+        using var scope = provider.CreateScope();
+
+        Assert.Empty(DiHelper.StartupFailures(provider));
+        Assert.IsType<ImapClientFactory>(provider.GetRequiredService<IImapClientFactory>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ImapEmailMessagingClient>());
+    }
+
+    [Fact]
+    public void AddTabTabGoImapEmail_Action_RegistersAndValidates()
+    {
+        using var provider = DiHelper.Provider(s => s.AddTabTabGoImapEmail(o => { o.Server = "h"; o.UserName = "u"; o.Password = "p"; }));
+
+        Assert.Empty(DiHelper.StartupFailures(provider));
+    }
+
+    [Theory]
+    [InlineData("Server")]
+    [InlineData("UserName")]
+    [InlineData("Password")]
+    public void MissingRequiredOption_FailsStartupValidation(string missing)
+    {
+        var all = new Dictionary<string, string?> { ["Server"] = "h", ["UserName"] = "u", ["Password"] = "p" };
+        all.Remove(missing);
+        using var provider = DiHelper.Provider(s => s.AddTabTabGoImapEmail(DiHelper.Section(all.Select(kv => (kv.Key, kv.Value)).ToArray())));
+
+        Assert.Contains(DiHelper.StartupFailures(provider), f => f.Contains(missing));
+    }
+}

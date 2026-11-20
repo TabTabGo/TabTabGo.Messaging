@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <ProjectReference Include="..\TabTabGo.Messaging.TestKit\TabTabGo.Messaging.TestKit.csproj" />
     <ProjectReference Include="..\..\src\TabTabGo.Messaging\TabTabGo.Messaging.csproj" />
     <ProjectReference Include="..\..\src\email/TabTabGo.Messaging.Email\TabTabGo.Messaging.Email.csproj" />

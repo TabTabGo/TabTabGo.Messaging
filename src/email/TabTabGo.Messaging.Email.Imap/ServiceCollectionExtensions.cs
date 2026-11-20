@@ -1,14 +1,60 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using TabTabGo.Messaging;
 using TabTabGo.Messaging.Email;
+using TabTabGo.Messaging.Models;
+using TabTabGo.Messaging.Email.Imap;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>Registration of TabTabGo.Messaging.Email.Imap.</summary>
 public static class EmailImapServiceCollectionExtensions
 {
-    /// <summary>Registers the provider from a configuration section; required options are validated at start-up.</summary>
-    public static IServiceCollection AddTabTabGoImapEmail(this IServiceCollection services, IConfiguration section) => throw new NotImplementedException();
+    /// <summary>
+    /// Registers <see cref="ImapEmailMessagingClient"/> (scoped; the container disposes it) and the <see cref="IImapClientFactory"/>.
+    /// <c>Server</c>, <c>UserName</c> and <c>Password</c> are required; a failure stops the host at start-up.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="section">The configuration section that holds the <see cref="EmailConfiguration"/>.</param>
+    public static IServiceCollection AddTabTabGoImapEmail(this IServiceCollection services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        services.AddOptions<EmailConfiguration>().Bind(section);
+        return Register(services);
+    }
 
-    /// <summary>Registers the provider from code; required options are validated at start-up.</summary>
-    public static IServiceCollection AddTabTabGoImapEmail(this IServiceCollection services, Action<EmailConfiguration> configure) => throw new NotImplementedException();
+    /// <summary>Registers the IMAP client with options set in code.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configure">Sets the options.</param>
+    public static IServiceCollection AddTabTabGoImapEmail(this IServiceCollection services, Action<EmailConfiguration> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        services.AddOptions<EmailConfiguration>().Configure(configure);
+        return Register(services);
+    }
+
+    private static IServiceCollection Register(IServiceCollection services)
+    {
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EmailConfiguration>, ImapOptionsValidator>());
+        services.AddOptions<EmailConfiguration>().ValidateOnStart();
+        services.TryAddSingleton<IImapClientFactory, ImapClientFactory>();
+        services.TryAddScoped<ImapEmailMessagingClient>(p => new ImapEmailMessagingClient(p.GetRequiredService<IOptions<EmailConfiguration>>(),
+            p.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ImapEmailMessagingClient>>(), p.GetService<IMessageService<EmailMessage>>(),
+            p.GetRequiredService<IImapClientFactory>()));
+        return services;
+    }
+
+    private sealed class ImapOptionsValidator : IValidateOptions<EmailConfiguration>
+    {
+        public ValidateOptionsResult Validate(string? name, EmailConfiguration options)
+        {
+            var failures = new List<string>();
+            if (string.IsNullOrWhiteSpace(options.Server)) failures.Add("EmailConfiguration.Server is required.");
+            if (string.IsNullOrWhiteSpace(options.UserName)) failures.Add("EmailConfiguration.UserName is required.");
+            if (string.IsNullOrWhiteSpace(options.Password)) failures.Add("EmailConfiguration.Password is required.");
+            if (options.ServerPort is < 0 or > 65535) failures.Add("EmailConfiguration.ServerPort must be between 0 and 65535.");
+            return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+        }
+    }
 }

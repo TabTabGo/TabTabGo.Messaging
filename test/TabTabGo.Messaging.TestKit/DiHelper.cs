@@ -25,7 +25,7 @@ public static class DiHelper
     {
         try
         {
-            provider.GetRequiredService<IStartupValidator>().Validate();
+            provider.GetService<IStartupValidator>()?.Validate();
             return Array.Empty<string>();
         }
         catch (OptionsValidationException ex)

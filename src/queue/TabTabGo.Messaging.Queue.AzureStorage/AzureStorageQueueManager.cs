@@ -25,6 +25,11 @@ namespace TabTabGo.Messaging.Queue.AzureStorage
         {
         }
 
+        public AzureStorageQueueManager(QueueServiceClient serviceClient, ILogger<AzureStorageQueueManager> logger)
+            : this(Options.Create(new AzureStorageConfiguration()), logger)
+        {
+        }
+
         /// <summary>Test seam: lets unit tests supply a fake <see cref="QueueClient"/> (InternalsVisibleTo).</summary>
         internal AzureStorageQueueManager(IOptions<AzureStorageConfiguration> configuration, ILogger<AzureStorageQueueManager> logger,
             Func<string, string, QueueClient> queueClientFactory)

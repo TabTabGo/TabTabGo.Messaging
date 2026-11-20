@@ -26,7 +26,7 @@ namespace TabTabGo.Messaging.Email.Imap
         private EmailConfiguration config;
 
         public ImapEmailMessagingClient(IOptions<EmailConfiguration> configuration, ILogger<ImapEmailMessagingClient> logger,
-            IMessageService<Models.EmailMessage> messageService = null)
+            IMessageService<Models.EmailMessage>? messageService = null)
             : base(logger, configuration, messageService)
         {
             config = configuration.Value;
@@ -38,7 +38,7 @@ namespace TabTabGo.Messaging.Email.Imap
         public async Task<List<ImapEmailMessage>> GetMessages(string folderName, bool downloadAttachments = true,
             int limit = 0, bool reverseOrder = true)
         {
-            List<UniqueId> workingIds = null;
+            List<UniqueId>? workingIds = null;
             var folder = GetFolder(folderName, true, FolderAccess.ReadOnly);
             var sortOrder = new List<OrderBy> {reverseOrder ? OrderBy.ReverseArrival : OrderBy.Arrival};
             var allIds = await folder.SortAsync(SearchQuery.All, sortOrder);
@@ -48,7 +48,7 @@ namespace TabTabGo.Messaging.Email.Imap
             }
 
             var messages = new List<ImapEmailMessage>();
-            if (workingIds != null && workingIds != null & workingIds.Count > 0)
+            if (workingIds != null && workingIds.Count > 0)
             {
                 var msgSummaryList = await folder.FetchAsync(workingIds,
                     MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.BodyStructure);
@@ -58,24 +58,24 @@ namespace TabTabGo.Messaging.Email.Imap
                     ImapEmailMessage msg = new ImapEmailMessage()
                     {
                         UniqueId = new UId() {Id = msgSummary.UniqueId.Id, Validity = msgSummary.UniqueId.Validity},
-                        MessageId = msgSummary.Envelope.MessageId,
-                        CreatedDate = msgSummary.Envelope.Date.HasValue
-                            ? msgSummary.Envelope.Date.Value.ToUniversalTime()
+                        MessageId = msgSummary.Envelope!.MessageId,
+                        CreatedDate = msgSummary.Envelope!.Date.HasValue
+                            ? msgSummary.Envelope!.Date.Value.ToUniversalTime()
                             : DateTime.UtcNow,
-                        From = msgSummary.Envelope.From.Mailboxes.ToList().Select(mb => new Participant()
+                        From = msgSummary.Envelope!.From.Mailboxes.ToList().Select(mb => new Participant()
                             {DisplayName = mb.Name, Email = mb.Address, Type = ParticipantType.Sender}).ToList(),
-                        Senders = msgSummary.Envelope.Sender.Mailboxes.ToList()
+                        Senders = msgSummary.Envelope!.Sender.Mailboxes.ToList()
                             .Select(mb => new Sender() {DisplayName = mb.Name, Email = mb.Address}).ToList(),
-                        ReplyTo = msgSummary.Envelope.ReplyTo.Mailboxes.ToList().Select(mb => new Participant
+                        ReplyTo = msgSummary.Envelope!.ReplyTo.Mailboxes.ToList().Select(mb => new Participant
                             {DisplayName = mb.Name, Email = mb.Address, Type = ParticipantType.ReplyTo}).ToList(),
-                        To = msgSummary.Envelope.To.Mailboxes.ToList().Select(mb => new Recipient()
+                        To = msgSummary.Envelope!.To.Mailboxes.ToList().Select(mb => new Recipient()
                             {DisplayName = mb.Name, Email = mb.Address}).ToList(),
-                        Cc = msgSummary.Envelope.Cc.Mailboxes.ToList().Select(mb => new Participant()
+                        Cc = msgSummary.Envelope!.Cc.Mailboxes.ToList().Select(mb => new Participant()
                             {DisplayName = mb.Name, Email = mb.Address, Type = ParticipantType.CarbonCopy}).ToList(),
-                        Bcc = msgSummary.Envelope.Bcc.Mailboxes.ToList().Select(mb => new Participant
+                        Bcc = msgSummary.Envelope!.Bcc.Mailboxes.ToList().Select(mb => new Participant
                                 {DisplayName = mb.Name, Email = mb.Address, Type = ParticipantType.BlindCarbonCopy})
                             .ToList(),
-                        Subject = msgSummary.Envelope.Subject,
+                        Subject = msgSummary.Envelope!.Subject,
                         Size = msgSummary.Size.GetValueOrDefault(),
                         ContentType = msgSummary.HtmlBody == null ? ContentType.Text : ContentType.Html,
                         AttachmentsCount = msgSummary.Attachments.Count(),
@@ -83,9 +83,9 @@ namespace TabTabGo.Messaging.Email.Imap
 
                     TextPart body;
                     if (msg.ContentType == ContentType.Html)
-                        body = (TextPart) await folder.GetBodyPartAsync(msgSummary.UniqueId, msgSummary.HtmlBody);
+                        body = (TextPart) await folder.GetBodyPartAsync(msgSummary.UniqueId, msgSummary.HtmlBody!);
                     else
-                        body = (TextPart) await folder.GetBodyPartAsync(msgSummary.UniqueId, msgSummary.TextBody);
+                        body = (TextPart) await folder.GetBodyPartAsync(msgSummary.UniqueId, msgSummary.TextBody!);
 
                     msg.Body = body.Text;
 
@@ -132,13 +132,13 @@ namespace TabTabGo.Messaging.Email.Imap
                 msgCount++;
 
                 // No addresses and no subject in logs: ids and counts only.
-                _logger.LogDebug("{Count}, {Id}/{Validity}, {Attachments}", msgCount, msg.UniqueId.Id, msg.UniqueId.Validity, msg.AttachmentsCount);
+                _logger.LogDebug("{Count}, {Id}/{Validity}, {Attachments}", msgCount, msg.UniqueId!.Id, msg.UniqueId.Validity, msg.AttachmentsCount);
             }
 
             return messages;
         }
 
-        public MailCount GetMessagesCount(string folderName = null)
+        public MailCount GetMessagesCount(string? folderName = null)
         {
             IMailFolder theFolder = GetFolder(folderName, true, FolderAccess.ReadOnly);
             if (theFolder == null)
@@ -168,11 +168,11 @@ namespace TabTabGo.Messaging.Email.Imap
                 $@"Moved {UniqueIds.Count} messages from {fromFolder.FullName} to {toFolder.FullName}. IDs = {string.Join(",", UniqueIds.Select(uid => uid.Id))} ");
         }
 
-        private IMailFolder GetFolder(string folderName, bool open, FolderAccess folderAccess = FolderAccess.ReadWrite)
+        private IMailFolder GetFolder(string? folderName, bool open, FolderAccess folderAccess = FolderAccess.ReadWrite)
         {
             if (!imapClient.IsAuthenticated) Login(config.UserName, config.Password);
 
-            IMailFolder wantedFolder = null;
+            IMailFolder? wantedFolder = null;
             if (string.IsNullOrEmpty(folderName) ||
                 string.Equals(folderName, "inbox", StringComparison.InvariantCultureIgnoreCase))
             {
@@ -180,7 +180,7 @@ namespace TabTabGo.Messaging.Email.Imap
             }
             else
             {
-                if ((imapClient.Capabilities & (ImapCapabilities.SpecialUse | ImapCapabilities.XList)) != 0)
+                if (imapClient.Capabilities.Contains(ImapCapability.SpecialUse))
                 {
                     SpecialFolder specialFolder;
 
@@ -194,8 +194,8 @@ namespace TabTabGo.Messaging.Email.Imap
                             fldr.Name.Equals(folderName, StringComparison.InvariantCultureIgnoreCase));
             }
 
-            if (!open) return wantedFolder;
-            if (!wantedFolder.IsOpen)
+            if (!open) return wantedFolder!;
+            if (!wantedFolder!.IsOpen)
                 wantedFolder.Open(folderAccess);
             else
             {
@@ -209,17 +209,17 @@ namespace TabTabGo.Messaging.Email.Imap
             return wantedFolder;
         }
 
-        public void Login(string username = null, string password = null)
+        public void Login(string? username = null, string? password = null)
         {
             if (string.IsNullOrEmpty(username)) username = config.UserName;
             if (string.IsNullOrEmpty(password)) password = config.Password;
 
-            if (!imapClient.IsConnected) Connect(config.Server, config.ServerPort, config.EnableSSL);
+            if (!imapClient.IsConnected) Connect(config.Server!, config.ServerPort, config.EnableSSL);
 
             try
             {
                 imapClient.AuthenticationMechanisms.Remove("XOAUTH2");
-                imapClient.Authenticate(username, password);
+                imapClient.Authenticate(username!, password!);
                 WriteToConsole($@"Authenticated as {username}");
             }
             catch (Exception x)
@@ -258,7 +258,7 @@ namespace TabTabGo.Messaging.Email.Imap
             }
         }
 
-        internal bool CertificateValidator(object sender, X509Certificate certificate, X509Chain chain,
+        internal bool CertificateValidator(object sender, X509Certificate? certificate, X509Chain? chain,
             SslPolicyErrors sslPolicyErrors)
         {
             // MSG-32: the system validation decides; AllowInvalidCertificates is an explicit opt-out.
@@ -285,7 +285,7 @@ namespace TabTabGo.Messaging.Email.Imap
         public override Task<MessageResult> SendEmail(System.Net.Mail.MailAddress from,
             IEnumerable<System.Net.Mail.MailAddress> to, IEnumerable<System.Net.Mail.MailAddress> cc,
             IEnumerable<System.Net.Mail.MailAddress> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, MessagePriority messagePriority = MessagePriority.Normal,
+            List<KeyValuePair<string, Stream>>? files, MessagePriority messagePriority = MessagePriority.Normal,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             throw new NotImplementedException();

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using Xunit.Abstractions;
 
 namespace TabTabGo.Messaging.IntegrationTests;
 

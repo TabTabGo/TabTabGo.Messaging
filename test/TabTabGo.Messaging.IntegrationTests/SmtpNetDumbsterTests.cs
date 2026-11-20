@@ -8,7 +8,6 @@ using netDumbster.smtp;
 using TabTabGo.Messaging.Email;
 using TabTabGo.Messaging.Email.Smtp;
 using TabTabGo.Messaging.Models;
-using Xunit.Abstractions;
 
 namespace TabTabGo.Messaging.IntegrationTests;
 

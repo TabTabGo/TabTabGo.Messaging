@@ -14,12 +14,12 @@ namespace TabTabGo.Messaging.Notification
     public class NotificationManager : INotificationMessaging
     {
         private readonly IEnumerable<INotificationProvider> _notificationProviders;
-        private readonly IMessageService<NotificationMessage> _messageService;
+        private readonly IMessageService<NotificationMessage>? _messageService;
         private ILogger<NotificationManager> _logger;
         public NotificationManager(
             ILogger<NotificationManager> logger,
             IEnumerable<INotificationProvider> notificationProviders,
-            IMessageService<NotificationMessage> messageService = null)
+            IMessageService<NotificationMessage>? messageService = null)
         {
             _notificationProviders = notificationProviders;
             _logger = logger;
@@ -28,7 +28,7 @@ namespace TabTabGo.Messaging.Notification
    
         [Obsolete("Broadcast(string, string, ...) has no recipients, so it always throws MESSAGING_NO_RECIPIENTS. Use Notify(...) with recipients or Broadcast(NotificationMessage, ...).")]
         public Task<bool> Broadcast(string body, string title, MessagePriority messagePriority = MessagePriority.Normal,
-            IDictionary<string, object> data = null, CancellationToken cancellationToken = default)
+            IDictionary<string, object>? data = null, CancellationToken cancellationToken = default)
         {
             return this.SendMessage(new NotificationMessage
             {
@@ -44,8 +44,8 @@ namespace TabTabGo.Messaging.Notification
         }
 
         public Task<bool> Notify(MobileParticipant toUser, string body, string title, 
-            MessagePriority messagePriority = MessagePriority.Normal, IDictionary<string, object> data = null,
-            bool save = true, string referenceType = null, string? referenceNo = null, CancellationToken cancellationToken = default)
+            MessagePriority messagePriority = MessagePriority.Normal, IDictionary<string, object>? data = null,
+            bool save = true, string? referenceType = null, string? referenceNo = null, CancellationToken cancellationToken = default)
         {
             return this.SendMessage(new NotificationMessage
             {
@@ -61,8 +61,8 @@ namespace TabTabGo.Messaging.Notification
         }
 
         public Task<bool> Notify(IEnumerable<MobileParticipant> toUsers, string body, string title, 
-            MessagePriority messagePriority = MessagePriority.Normal, IDictionary<string, object> data = null, 
-            bool save = true, string referenceType = null, string referenceNo = null, CancellationToken cancellationToken = default)
+            MessagePriority messagePriority = MessagePriority.Normal, IDictionary<string, object>? data = null, 
+            bool save = true, string? referenceType = null, string? referenceNo = null, CancellationToken cancellationToken = default)
         {
             return this.SendMessage(new NotificationMessage
             {
@@ -89,7 +89,7 @@ namespace TabTabGo.Messaging.Notification
 
         private async Task<bool> SendMessage(NotificationMessage message, bool saveMessage, CancellationToken cancellationToken = default)
         {
-            var userDevices = message.Participants.Where(p => p.Type == ParticipantType.Recipient)?.Cast<MobileParticipant>().ToList();
+            var userDevices = message.Participants!.Where(p => p.Type == ParticipantType.Recipient)?.Cast<MobileParticipant>().ToList();
             if (userDevices == null || !userDevices.Any())
             {
                 throw new MessageException("No notification recipients", "MESSAGING_NO_RECIPIENTS");
@@ -124,7 +124,7 @@ namespace TabTabGo.Messaging.Notification
                 foreach (var messageResult in notificationResults)
                 {
                     var user = userDevices.FirstOrDefault(u => u.Token == messageResult.Key.Token);
-                    user.Properties["NotificationResult"] = messageResult.Value;
+                    user!.Properties!["NotificationResult"] = messageResult.Value;
                 }
                 
                 if (countFailed == notificationResults.Count && _messageService != null)

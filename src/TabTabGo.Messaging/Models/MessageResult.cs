@@ -2,10 +2,10 @@
 
 public class MessageResult
 {
-    public object IdentifierToken { get; set; }
+    public object? IdentifierToken { get; set; }
     public bool Succeeded { get; set; }
-    public Exception Exception { get; set; }
+    public Exception? Exception { get; set; }
     
     [JsonExtensionData]
-    public IDictionary<string,object> Properties { get; set; } 
+    public IDictionary<string, object>? Properties { get; set; }
 }

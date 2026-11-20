@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TabTabGo.Messaging.Queue.AzureStorage;
 using Testcontainers.Azurite;
-using Xunit.Abstractions;
 
 namespace TabTabGo.Messaging.IntegrationTests;
 
@@ -20,7 +19,7 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
 
     public AzureQueueAzuriteTests(ITestOutputHelper output) => _output = output;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         if (!DockerFactAttribute.IsDockerAvailable && !DockerFactAttribute.IsCi)
         {
@@ -42,17 +41,38 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
         }
         catch (Exception ex) when (ex is not TimeoutException)
         {
+            await DisposeQuietly(); // a half-started container must not outlive a failed start
             throw new InvalidOperationException($"{nameof(AzureQueueAzuriteTests)}: the Azurite container could not be started ({ex.GetType().Name}: {ex.Message}). " +
                                                 "If Docker Desktop is paused, unpause it.", ex);
         }
         catch (TimeoutException)
         {
             var (_, logs) = await _azurite.GetLogsAsync();
+            await DisposeQuietly();
             throw new TimeoutException($"Azurite did not start within {StartLimit.TotalSeconds:F0}s. Container log tail: {logs[^Math.Min(logs.Length, 600)..]}");
         }
     }
 
-    public async Task DisposeAsync()
+    private async Task DisposeQuietly()
+    {
+        try
+        {
+            if (_azurite != null)
+            {
+                await _azurite.DisposeAsync();
+            }
+        }
+        catch (Exception)
+        {
+            // the original start failure is the useful error
+        }
+        finally
+        {
+            _azurite = null;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
     {
         if (_azurite != null)
         {

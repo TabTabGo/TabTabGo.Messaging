@@ -28,7 +28,7 @@ namespace TabTabGo.Messaging.Email.SendGrid
             new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) });
 
         private new readonly SendGridConfiguration _configuration;
-        private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IHttpClientFactory? _httpClientFactory;
         private readonly HttpClient _fallbackClient;
 
         /// <summary>
@@ -37,7 +37,7 @@ namespace TabTabGo.Messaging.Email.SendGrid
         /// instead of being ambiguous (CS0121).
         /// </summary>
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService)
+            IMessageService<EmailMessage>? messageService)
             : this(logger, options, messageService, null, SharedHttpClient)
         {
         }
@@ -48,20 +48,20 @@ namespace TabTabGo.Messaging.Email.SendGrid
         /// two-argument call binds here; a three-argument call binds to the constructor above.
         /// </summary>
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService = null, IHttpClientFactory httpClientFactory = null)
+            IMessageService<EmailMessage>? messageService = null, IHttpClientFactory? httpClientFactory = null)
             : this(logger, options, messageService, httpClientFactory, SharedHttpClient)
         {
         }
 
         /// <summary>Test seam (InternalsVisibleTo): the client used when no factory is registered.</summary>
         internal SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService, HttpClient fallbackClient)
+            IMessageService<EmailMessage>? messageService, HttpClient fallbackClient)
             : this(logger, options, messageService, null, fallbackClient)
         {
         }
 
         private SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService, IHttpClientFactory httpClientFactory, HttpClient fallbackClient)
+            IMessageService<EmailMessage>? messageService, IHttpClientFactory? httpClientFactory, HttpClient fallbackClient)
             : base(logger, options, messageService)
         {
             _configuration = options.Value;
@@ -71,11 +71,11 @@ namespace TabTabGo.Messaging.Email.SendGrid
 
         public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
             IEnumerable<string> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, CancellationToken cancellationToken = default)
+            List<KeyValuePair<string, Stream>>? files, CancellationToken cancellationToken = default)
         {
             return SendEmail(
                 new MailAddress(from)
-                , to?.Select(a => new MailAddress(a))
+                , to?.Select(a => new MailAddress(a))!
                 , cc?.Select(a => new MailAddress(a))
                 , bcc?.Select(a => new MailAddress(a))
                 , subject
@@ -87,8 +87,8 @@ namespace TabTabGo.Messaging.Email.SendGrid
         }
 
         public override async Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to,
-            IEnumerable<MailAddress> cc, IEnumerable<MailAddress> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, MessagePriority messagePriority = MessagePriority.Normal, CancellationToken cancellationToken = default)
+            IEnumerable<MailAddress>? cc, IEnumerable<MailAddress>? bcc, string subject, string body, bool isBodyHtml,
+            List<KeyValuePair<string, Stream>>? files, MessagePriority messagePriority = MessagePriority.Normal, CancellationToken cancellationToken = default)
         {
             //var credentials = new NetworkCredential(username, pswd);
             var clientOptions = new SendGridClientOptions { ApiKey = _configuration.ApiKey, UrlPath = _configuration.UrlPath };

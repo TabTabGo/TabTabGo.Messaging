@@ -41,7 +41,7 @@ namespace TabTabGo.Messaging.Notification.Expo
             var expoMessage = MapExpoMessage(message, config);
             // MSG-61: one ordered list drives both the messages sent and the pairing of results with users.
             var orderedUsers = users.OrderBy(ud => ud.DisplayName).ToList();
-            var expoMessages = orderedUsers.Select(ud => GetExpoMessage(ud.Token, expoMessage)).ToList();
+            var expoMessages = orderedUsers.Select(ud => GetExpoMessage(ud.Token!, expoMessage)).ToList();
             int total = expoMessages.Count;
             int numberBatches = (int) Math.Ceiling((decimal) total / config.MaxMessageSendPerRequest);
             var results = new List<MessageResult>();
@@ -72,7 +72,7 @@ namespace TabTabGo.Messaging.Notification.Expo
         private async Task<IEnumerable<MessageResult>> PushNotification(IList<JObject> messages,
             ExpoConfiguration config, CancellationToken cancellationToken)
         {
-            HttpResponseMessage response = null;
+            HttpResponseMessage? response = null;
             var results = new List<MessageResult>();
             using (var client = _httpClientFactory())
             {
@@ -101,12 +101,12 @@ namespace TabTabGo.Messaging.Notification.Expo
                     var json = JObject.Parse(content);
                     if (json["errors"] != null)
                     {
-                        foreach (var error in json["errors"])
+                        foreach (var error in json["errors"]!)
                         {
                             results.Add(new MessageResult
                             {
-                                Exception = new MessageException(message: error["message"].ToString(),
-                                    code: error["code"].ToString()),
+                                Exception = new MessageException(message: error["message"]!.ToString(),
+                                    code: error["code"]!.ToString()),
                                 Succeeded = false
                             });
                         }
@@ -114,18 +114,18 @@ namespace TabTabGo.Messaging.Notification.Expo
 
                     if (json["data"] != null)
                     {
-                        foreach (var item in json["data"])
+                        foreach (var item in json["data"]!)
                         {
-                            if (item["status"].ToString() == "ok")
+                            if (item["status"]!.ToString() == "ok")
                             {
                                 results.Add(new MessageResult
-                                    {IdentifierToken = item["id"].ToString(), Succeeded = true});
+                                    {IdentifierToken = item["id"]!.ToString(), Succeeded = true});
                             }
                             else
                             {
                                 results.Add(new MessageResult
                                 {
-                                    Exception = new MessageException(message: item["message"].ToString(),
+                                    Exception = new MessageException(message: item["message"]!.ToString(),
                                         code: item["details"]?["error"]?.ToString()),
                                     Succeeded = false
                                 });
@@ -321,7 +321,7 @@ namespace TabTabGo.Messaging.Notification.Expo
 
             if (message.Properties != null && message.Properties.ContainsKey("expiration"))
             {
-                expoMsg.ttl = int.Parse(message.Properties["expiration"].ToString());
+                expoMsg.ttl = int.Parse(message.Properties["expiration"].ToString()!);
                 message.Properties.Remove("expiration");
             }
             else
@@ -331,7 +331,7 @@ namespace TabTabGo.Messaging.Notification.Expo
 
             if (message.Properties != null && message.Properties.ContainsKey("ttl"))
             {
-                expoMsg.ttl = int.Parse(message.Properties["ttl"].ToString());
+                expoMsg.ttl = int.Parse(message.Properties["ttl"].ToString()!);
                 message.Properties.Remove("ttl");
             }
             else

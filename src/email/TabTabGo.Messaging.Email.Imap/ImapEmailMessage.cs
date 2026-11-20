@@ -12,7 +12,7 @@ namespace TabTabGo.Messaging.Email.Imap
 {
     public class ImapEmailMessage : Message
     {
-        public UId UniqueId { get; set; }
+        public UId? UniqueId { get; set; }
 
         public string? MessageId
         {
@@ -20,28 +20,28 @@ namespace TabTabGo.Messaging.Email.Imap
             set => ReferenceNo = value;
         }
 
-        public List<Participant> From
+        public List<Participant>? From
         {
             get => Participants?.Where(p => p.Type == ParticipantType.Sender).ToList();
             set => SetParticipants(value, ParticipantType.Sender);
         }
-        public List<Participant> ReplyTo
+        public List<Participant>? ReplyTo
         {
             get => Participants?.Where(p => p.Type == ParticipantType.ReplyTo).ToList();
             set => SetParticipants(value, ParticipantType.ReplyTo);
         }
 
-        public ICollection<Recipient> To
+        public ICollection<Recipient>? To
         {
           get => Recipients; 
           set => Recipients = value;
         }
-        public List<Participant> Cc
+        public List<Participant>? Cc
         {
             get => Participants?.Where(p => p.Type == ParticipantType.CarbonCopy).ToList();
             set => SetParticipants(value, ParticipantType.ReplyTo);
         }
-        public List<Participant> Bcc
+        public List<Participant>? Bcc
         {
             get => Participants?.Where(p => p.Type == ParticipantType.BlindCarbonCopy).ToList();
             set => SetParticipants(value, ParticipantType.ReplyTo);
@@ -49,7 +49,7 @@ namespace TabTabGo.Messaging.Email.Imap
 
         public long Size;
         public int AttachmentsCount;
-        public List<ImapAttachment> Attachments {get; set;}
+        public List<ImapAttachment>? Attachments {get; set;}
     }
 
     public class UId

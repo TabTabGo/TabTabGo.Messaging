@@ -3,14 +3,14 @@
 public class Participant : IEquatable<Participant>
 {
     public ParticipantType Type { get; set; }
-    public string DisplayName { get; set; }
-    public string Email { get; set; }
-    public string PhoneNumber { get; set; }
-    public IDictionary<string, string> Accounts { get; set; }
+    public string? DisplayName { get; set; }
+    public string? Email { get; set; }
+    public string? PhoneNumber { get; set; }
+    public IDictionary<string, string>? Accounts { get; set; }
 
     [JsonExtensionData] public IDictionary<string, object> Properties { get; set; } = new Dictionary<string, object>();
 
-    public bool Equals(Participant other)
+    public bool Equals(Participant? other)
     {
         if (ReferenceEquals(null, other)) return false;
         if (ReferenceEquals(this, other)) return true;
@@ -18,7 +18,7 @@ public class Participant : IEquatable<Participant>
                PhoneNumber == other.PhoneNumber && Equals(Accounts, other.Accounts);
     }
 
-    public override bool Equals(object obj)
+    public override bool Equals(object? obj)
     {
         if (ReferenceEquals(null, obj)) return false;
         if (ReferenceEquals(this, obj)) return true;
@@ -42,19 +42,19 @@ public class Participant : IEquatable<Participant>
 
 public class MobileParticipant : Recipient
 {
-    public string Token { get; set; }
+    public string? Token { get; set; }
     public string NotificationProvider { get; set; } = "Expo";
 }
 
 public class ParticipantComparer : IEqualityComparer<Participant>
 {
-    public bool Equals(Participant x, Participant y)
+    public bool Equals(Participant? x, Participant? y)
     {
         if (ReferenceEquals(x, y)) return true;
         if (ReferenceEquals(x, null)) return false;
         if (ReferenceEquals(y, null)) return false;
         if (x.GetType() != y.GetType()) return false;
-        return x.Type == y.Type && x.DisplayName == y.DisplayName && x.Email == y.Email &&
+        return x!.Type == y!.Type && x.DisplayName == y.DisplayName && x.Email == y.Email &&
                x.PhoneNumber == y.PhoneNumber && Equals(x.Accounts, y.Accounts);
     }
 

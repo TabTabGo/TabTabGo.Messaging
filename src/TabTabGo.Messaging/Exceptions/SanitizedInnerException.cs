@@ -8,16 +8,16 @@ namespace TabTabGo.Messaging.Exceptions;
 /// </summary>
 internal sealed class SanitizedInnerException : Exception
 {
-    private readonly string _stackTrace;
+    private readonly string? _stackTrace;
 
-    public SanitizedInnerException(string typeName, string redactedMessage, string stackTrace)
+    public SanitizedInnerException(string typeName, string redactedMessage, string? stackTrace)
         : base(typeName + ": " + redactedMessage)
     {
         _stackTrace = stackTrace;
     }
 
     /// <inheritdoc />
-    public override string StackTrace => _stackTrace;
+    public override string? StackTrace => _stackTrace;
 
     /// <inheritdoc />
     public override string ToString() => string.IsNullOrEmpty(_stackTrace) ? Message : Message + Environment.NewLine + _stackTrace;

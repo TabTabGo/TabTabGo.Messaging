@@ -22,14 +22,14 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
 
         public SmartSmsGatewayMessagingClient(IOptions<SmartSmsGatewayConfiguration> options,
             ILogger<SmartSmsGatewayMessagingClient> logger,
-            IMessageService<TextMessage> messageService = null)
+            IMessageService<TextMessage>? messageService = null)
             : this(options, logger, messageService, () => new HttpClient())
         {
         }
 
         /// <summary>Test seam (InternalsVisibleTo): supplies the HTTP transport.</summary>
         internal SmartSmsGatewayMessagingClient(IOptions<SmartSmsGatewayConfiguration> options,
-            ILogger<SmartSmsGatewayMessagingClient> logger, IMessageService<TextMessage> messageService,
+            ILogger<SmartSmsGatewayMessagingClient> logger, IMessageService<TextMessage>? messageService,
             Func<HttpClient> httpClientFactory) : base(logger, messageService)
         {
             _options = options.Value;
@@ -37,8 +37,8 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
         }
 
         public override async Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
-            ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null,
-            string from = null, CancellationToken cancellationToken = default)
+            ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>>? files = null,
+            string? from = null, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrEmpty(from)) from = _options.SenderId;
 
@@ -87,7 +87,7 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
             foreach (var responsesToken in responsesTokens)
             {
                 if (responsesToken.First == null) continue;
-                messageIds.Add(responsesToken.First["messageid"]?.ToString());
+                messageIds.Add(responsesToken.First["messageid"]?.ToString()!);
                 if (responsesToken.First["status"]?.ToString() != "OK")
                 {
                     errorMessageBuilder.Append(responsesToken.First["error"]?.ToString());
@@ -113,7 +113,7 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
             }
 
 
-            throw new MessageException(responseMessage.SelectToken("$.data.error")?.Value<string>(),
+            throw new MessageException(responseMessage.SelectToken("$.data.error")?.Value<string>() ?? string.Empty,
                 "MESSAGING_TEXT_SSG_SEND_ERROR");
 
         }

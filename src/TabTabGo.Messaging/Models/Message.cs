@@ -3,31 +3,31 @@ namespace TabTabGo.Messaging.Models;
 public class Message : IEquatable<Message>
 {
     public Guid Id { get; set; }
-    public string Subject { get; set; }
-    public string Source { get; set; }
-    public string ReferenceNo { get; set; }
-    public string ReferenceType { get; set; }
-    public string Body { get; set; }
+    public string? Subject { get; set; }
+    public string? Source { get; set; }
+    public string? ReferenceNo { get; set; }
+    public string? ReferenceType { get; set; }
+    public string? Body { get; set; }
     public ContentType ContentType { get; set; }
 
-    public ICollection<Participant> Participants { get; set; }
+    public ICollection<Participant>? Participants { get; set; }
     public MessageType Type { get; set; }
     public MessagePriority Priority { get; set; } = MessagePriority.Normal;
-    public Message ReplayTo { get; set; }
-    public string Status { get; set; }
-    public ICollection<MessageFile> Files { get; set; }
+    public Message? ReplayTo { get; set; }
+    public string? Status { get; set; }
+    public ICollection<MessageFile>? Files { get; set; }
     public DateTimeOffset CreatedDate { get; set; }
     public DateTimeOffset? UpdatedDate { get; set; }
     
     [JsonExtensionData]
-    public IDictionary<string,object> Properties { get; set; }
-    public ICollection<Sender> Senders
+    public IDictionary<string, object>? Properties { get; set; }
+    public ICollection<Sender>? Senders
     {
         get => Participants?.Where(p => p.Type == ParticipantType.Sender).Cast<Sender>().ToList();
         set => SetParticipants(value, ParticipantType.Sender);
     }
 
-    public ICollection<Recipient> Recipients
+    public ICollection<Recipient>? Recipients
     {
         get => Participants?.Where(p => p.Type == ParticipantType.Recipient).Cast<Recipient>().ToList();
         set => SetParticipants(value, ParticipantType.Recipient);
@@ -40,7 +40,7 @@ public class Message : IEquatable<Message>
         Files = new List<MessageFile>();
     }
 
-    protected void SetParticipants(IEnumerable<Participant> participants, ParticipantType type)
+    protected void SetParticipants(IEnumerable<Participant>? participants, ParticipantType type)
     {
         if (participants != null)
         {
@@ -60,8 +60,8 @@ public class Message : IEquatable<Message>
         }
         else
         {
-            var partsToRemove = Participants.Where(p => p.Type == type).ToList();
-            foreach (var p in partsToRemove) Participants.Remove(p);
+            var partsToRemove = Participants!.Where(p => p.Type == type).ToList();
+            foreach (var p in partsToRemove) Participants!.Remove(p);
         }
     }
 
@@ -78,7 +78,7 @@ public class Message : IEquatable<Message>
                || (existing is MobileParticipant other && device.Token == other.Token && device.NotificationProvider == other.NotificationProvider);
     }
 
-    public bool Equals(Message other)
+    public bool Equals(Message? other)
     {
         if (ReferenceEquals(null, other)) return false;
         if (ReferenceEquals(this, other)) return true;
@@ -86,7 +86,7 @@ public class Message : IEquatable<Message>
                && ReferenceNo == other.ReferenceNo;
     }
 
-    public override bool Equals(object obj)
+    public override bool Equals(object? obj)
     {
         if (ReferenceEquals(null, obj)) return false;
         if (ReferenceEquals(this, obj)) return true;

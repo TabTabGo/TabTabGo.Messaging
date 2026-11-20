@@ -25,13 +25,13 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
     }
 
     public abstract Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
-        ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null,
-        string from = null, CancellationToken cancellationToken = default);
+        ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>>? files = null,
+        string? from = null, CancellationToken cancellationToken = default);
 
     public virtual async Task<bool> SendMessage(TextMessage message,
         CancellationToken cancellationToken = default(CancellationToken))
     {
-        var from = message.Senders.FirstOrDefault();
+        var from = message.Senders!.FirstOrDefault();
         if (_messageService != null)
         {
             message = await _messageService.Create(message, cancellationToken);
@@ -40,10 +40,10 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
         try
         {
             var result = await SendText(
-                message.Recipients.Select(p => p?.PhoneNumber)
-                , message.Body
+                message.Recipients!.Select(p => p.PhoneNumber!)
+                , message.Body!
                 , message.ContentType
-                , message.Files?.Select(p => new KeyValuePair<string, Stream>(p.FileName, p.GetStream())).ToList()
+                , message.Files?.Select(p => new KeyValuePair<string, Stream>(p.FileName!, p.GetStream())).ToList()
                 , from?.PhoneNumber
             );
 
@@ -54,14 +54,14 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
             }
 
             _logger.LogTrace(
-                $"Message {message.Id} and RefNo: {message.ReferenceNo} sent to {message.Recipients.Count} recipients");
+                $"Message {message.Id} and RefNo: {message.ReferenceNo} sent to {message.Recipients!.Count} recipients");
             return true;
         }
         catch (Exception ex)
         {
             // A provider exception can carry the number or the body: log only its type and error code, never the exception object.
             _logger.LogError("Error sending message {MessageId} to {RecipientCount} recipients: {ExceptionType} {ErrorCode}",
-                message.Id, message.Recipients.Count, ex.GetType().Name, (ex as TabTabGo.Core.Exceptions.ApiException)?.ErrorCode);
+                message.Id, message.Recipients!.Count, ex.GetType().Name, (ex as TabTabGo.Core.Exceptions.ApiException)?.ErrorCode);
             if (_messageService != null)
             {
                 await _messageService.UpdateStatus(MessageEvent.Fail, message, cancellationToken);

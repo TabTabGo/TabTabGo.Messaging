@@ -8,11 +8,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Email.Smtp.Tests" />
     <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+    <InternalsVisibleTo Include="TabTabGo.Messaging.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="MimeKit" />
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>
 
   <ItemGroup>

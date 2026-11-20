@@ -3,11 +3,19 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
-    <IsTestProject>false</IsTestProject>
+    <IsTestProject>true</IsTestProject>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <NoWarn>$(NoWarn);CS1591;xUnit1051</NoWarn>
-    <!-- xunit 2.9.3 is flagged "Legacy" by nuget.org; accepted for the v8 test projects only (ADR 0004). -->
+    <!-- xunit.v3 test projects are executables (Microsoft.Testing.Platform). -->
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS1591;CS0618;xUnit1051;xUnit1031;CS8600;CS8602;CS8604;CS8620</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.MTP" />
+    <PackageReference Include="Moq" />
+    <Using Include="Xunit" />
+  </ItemGroup>
 </Project>

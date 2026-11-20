@@ -22,24 +22,24 @@ namespace TabTabGo.Messaging.Text.Twilio
     public class TwilioSmsMessagingClient : BaseTextMessagingClient
     {
         private readonly TwilioConfiguration _options;
-        private readonly ITwilioRestClient _restClient;
+        private readonly ITwilioRestClient? _restClient;
 
         public TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
-            IMessageService<TextMessage> messageService = null) : base(logger, messageService)
+            IMessageService<TextMessage>? messageService = null) : base(logger, messageService)
         {
             _options = options.Value;
         }
 
         /// <summary>Test seam (InternalsVisibleTo): a fake REST client replaces the process-global Twilio client.</summary>
         internal TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
-            IMessageService<TextMessage> messageService, ITwilioRestClient restClient) : this(options, logger, messageService)
+            IMessageService<TextMessage>? messageService, ITwilioRestClient restClient) : this(options, logger, messageService)
         {
             _restClient = restClient;
         }
 
         public override async Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
-            ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null,
-            string from = null, CancellationToken cancellationToken = default)
+            ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>>? files = null,
+            string? from = null, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrEmpty(from)) from = _options.SenderId;
 
@@ -71,7 +71,7 @@ namespace TabTabGo.Messaging.Text.Twilio
 
             var messageResources = messageTasks.Select(mt => mt.Result);
             var errorMessageBuilder = new StringBuilder();
-            string firstErrorCode = null; // the provider's code travels in MessageException.Code (the detail text is redacted)
+            string? firstErrorCode = null; // the provider's code travels in MessageException.Code (the detail text is redacted)
             foreach (var messageResource in messageResources)
             {
                 if (messageResource.Status == MessageResource.StatusEnum.Failed)

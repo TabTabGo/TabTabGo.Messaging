@@ -17,17 +17,17 @@ namespace TabTabGo.Messaging.Email.Smtp
 {
     public class SmtpEmailMessagingClient : BaseEmailMessagingClient
     {
-        public Action<MessageResult> successCallback { get; set; }
-        public Action<MessageResult> errorCallback { get; set; }
+        public Action<MessageResult>? successCallback { get; set; }
+        public Action<MessageResult>? errorCallback { get; set; }
 
-        public string Host { get; set; }
-        public string Username { get; set; }
-        public string Password { get; set; }
+        public string? Host { get; set; }
+        public string? Username { get; set; }
+        public string? Password { get; set; }
         public int Port { get; set; }
         public bool UseAuthentication { get; set; }
 
         public SmtpEmailMessagingClient(ILogger<SmtpEmailMessagingClient> logger, IOptions<EmailConfiguration> configuration,
-            IMessageService<EmailMessage> messageService = null)
+            IMessageService<EmailMessage>? messageService = null)
             : base(logger, configuration, messageService)
         {
             SetEmailConfiguration(configuration.Value);
@@ -42,9 +42,9 @@ namespace TabTabGo.Messaging.Email.Smtp
             this.UseAuthentication = true;
         }
 
-        public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
-            IEnumerable<string> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, CancellationToken cancellationToken = default)
+        public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string>? cc,
+            IEnumerable<string>? bcc, string subject, string body, bool isBodyHtml,
+            List<KeyValuePair<string, Stream>>? files, CancellationToken cancellationToken = default)
         {
             return SendEmail(from, to, cc, bcc, subject, body, isBodyHtml, files,
                 null, //replyTo
@@ -54,10 +54,10 @@ namespace TabTabGo.Messaging.Email.Smtp
                 cancellationToken);
         }
 
-        public Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
-            IEnumerable<string> bcc,
-            string subject, string body, bool isBodyHtml, List<KeyValuePair<string, Stream>> files,
-            IEnumerable<string> replyTo, string sender, MessagePriority priority, bool enableSSL = true,
+        public Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string>? cc,
+            IEnumerable<string>? bcc,
+            string subject, string body, bool isBodyHtml, List<KeyValuePair<string, Stream>>? files,
+            IEnumerable<string>? replyTo, string? sender, MessagePriority priority, bool enableSSL = true,
             CancellationToken cancellationToken = default)
         {
             return SendEmailInternal(from, to, cc, bcc, subject, body, isBodyHtml, files, replyTo, sender, priority,
@@ -67,11 +67,11 @@ namespace TabTabGo.Messaging.Email.Smtp
                 enableSSL, cancellationToken);
         }
 
-        public Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
-            IEnumerable<string> bcc,
-            string subject, string body, bool isBodyHtml, List<KeyValuePair<string, Stream>> files,
-            IEnumerable<string> replyTo, string sender, MessagePriority priority,
-            Action<MessageResult> OnSuccess, Action<MessageResult> OnError, object identifierToken,
+        public Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string>? cc,
+            IEnumerable<string>? bcc,
+            string subject, string body, bool isBodyHtml, List<KeyValuePair<string, Stream>>? files,
+            IEnumerable<string>? replyTo, string? sender, MessagePriority priority,
+            Action<MessageResult>? OnSuccess, Action<MessageResult>? OnError, object? identifierToken,
             bool enableSSL = true, CancellationToken cancellationToken = default)
         {
             return SendEmailInternal(from, to, cc, bcc, subject, body, isBodyHtml, files, replyTo, sender, priority,
@@ -108,8 +108,8 @@ namespace TabTabGo.Messaging.Email.Smtp
         }
 
         public override Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to,
-            IEnumerable<MailAddress> cc, IEnumerable<MailAddress> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, MessagePriority messagePriority = MessagePriority.Normal,
+            IEnumerable<MailAddress>? cc, IEnumerable<MailAddress>? bcc, string subject, string body, bool isBodyHtml,
+            List<KeyValuePair<string, Stream>>? files, MessagePriority messagePriority = MessagePriority.Normal,
             CancellationToken cancellationToken = default)
         {
             return SendEmailInternal(from
@@ -129,11 +129,11 @@ namespace TabTabGo.Messaging.Email.Smtp
                 , _configuration.EnableSSL, cancellationToken);
         }
 
-        private Task<MessageResult> SendEmailInternal(string from, IEnumerable<string> to, IEnumerable<string> cc,
-            IEnumerable<string> bcc,
-            string subject, string body, bool isBodyHtml, List<KeyValuePair<string, Stream>> files,
-            IEnumerable<string> replyTo, string sender, MessagePriority priority,
-            Action<MessageResult> OnSuccess, Action<MessageResult> OnError, object identifierToken, bool enableSSL,
+        private Task<MessageResult> SendEmailInternal(string from, IEnumerable<string> to, IEnumerable<string>? cc,
+            IEnumerable<string>? bcc,
+            string subject, string body, bool isBodyHtml, List<KeyValuePair<string, Stream>>? files,
+            IEnumerable<string>? replyTo, string? sender, MessagePriority priority,
+            Action<MessageResult>? OnSuccess, Action<MessageResult>? OnError, object? identifierToken, bool enableSSL,
             CancellationToken cancellationToken = default)
         {
             return SendEmailInternal(
@@ -156,12 +156,12 @@ namespace TabTabGo.Messaging.Email.Smtp
         }
 
         private async Task<MessageResult> SendEmailInternal(MailAddress from, IEnumerable<MailAddress> to,
-            IEnumerable<MailAddress> cc, IEnumerable<MailAddress> bcc,
-            string subject, string body, bool isBodyHtml, List<KeyValuePair<string, Stream>> files,
-            IEnumerable<string> replyTo, string sender, MessagePriority priority,
-            Action<MessageResult> OnSuccess, 
-            Action<MessageResult> OnError,
-            object identifierToken, bool enableSSL, CancellationToken cancellationToken = default)
+            IEnumerable<MailAddress>? cc, IEnumerable<MailAddress>? bcc,
+            string subject, string body, bool isBodyHtml, List<KeyValuePair<string, Stream>>? files,
+            IEnumerable<string>? replyTo, string? sender, MessagePriority priority,
+            Action<MessageResult>? OnSuccess, 
+            Action<MessageResult>? OnError,
+            object? identifierToken, bool enableSSL, CancellationToken cancellationToken = default)
         {
             successCallback = OnSuccess;
             errorCallback = OnError;
@@ -188,7 +188,7 @@ namespace TabTabGo.Messaging.Email.Smtp
                     smtpClient.Credentials = credentials;
                 }
 
-                smtpClient.Host = Host;
+                smtpClient.Host = Host!;
                 smtpClient.Port = Port;
                 smtpClient.EnableSsl = enableSSL;
 
@@ -275,7 +275,7 @@ namespace TabTabGo.Messaging.Email.Smtp
             return att;
         }
 
-        private void RaiseError(string message, object identifierToken)
+        private void RaiseError(string message, object? identifierToken)
         {
             if (errorCallback != null)
             {
@@ -289,7 +289,7 @@ namespace TabTabGo.Messaging.Email.Smtp
             }
         }
 
-        private void SendComplete(object sender, System.ComponentModel.AsyncCompletedEventArgs e)
+        private void SendComplete(object? sender, System.ComponentModel.AsyncCompletedEventArgs e)
         {
             var result = new MessageResult()
             {

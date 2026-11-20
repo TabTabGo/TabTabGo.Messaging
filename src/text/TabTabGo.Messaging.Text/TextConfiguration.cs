@@ -2,5 +2,5 @@
 
 public class TextConfiguration
 {
-    public string SenderId { get; set; }
+    public string? SenderId { get; set; }
 }

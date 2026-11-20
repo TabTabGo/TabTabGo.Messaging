@@ -23,7 +23,7 @@ namespace TabTabGo.Messaging.Email
         protected EmailConfiguration _configuration;
 
         public BaseEmailMessagingClient(ILogger<BaseEmailMessagingClient> logger, IOptions<EmailConfiguration> options,
-            IMessageService<EmailMessage> messageService = null)
+            IMessageService<EmailMessage>? messageService = null)
         {
             _messageService = messageService;
             _logger = logger;
@@ -32,12 +32,12 @@ namespace TabTabGo.Messaging.Email
 
         public abstract Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to,
             IEnumerable<MailAddress> cc, IEnumerable<MailAddress> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, MessagePriority messagePriority = MessagePriority.Normal,
+            List<KeyValuePair<string, Stream>>? files, MessagePriority messagePriority = MessagePriority.Normal,
             CancellationToken cancellationToken = default(CancellationToken));
 
         public virtual Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
             IEnumerable<string> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, CancellationToken cancellationToken = default(CancellationToken))
+            List<KeyValuePair<string, Stream>>? files, CancellationToken cancellationToken = default(CancellationToken))
         {
             // MSG-12: cc and bcc are optional; null means none.
             return SendEmail(new MailAddress(from), to.Select(t => new MailAddress(t)),
@@ -49,36 +49,36 @@ namespace TabTabGo.Messaging.Email
         public virtual Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to, string subject,
             string body, bool isBodyHtml, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return SendEmail(from, to, null, null, subject, body, isBodyHtml, null,MessagePriority.Normal, cancellationToken);
+            return SendEmail(from, to, Array.Empty<MailAddress>(), Array.Empty<MailAddress>(), subject, body, isBodyHtml, null,MessagePriority.Normal, cancellationToken);
         }
 
         public virtual Task<MessageResult> SendEmail(IEnumerable<MailAddress> to, IEnumerable<MailAddress> cc,
             IEnumerable<MailAddress> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, MessagePriority messagePriority = MessagePriority.Normal,
+            List<KeyValuePair<string, Stream>>? files, MessagePriority messagePriority = MessagePriority.Normal,
             CancellationToken cancellationToken = default(CancellationToken))
         {
-            return SendEmail(new MailAddress(_configuration.FromEmail, _configuration.FromEmailDisplay), to, cc, bcc,
+            return SendEmail(new MailAddress(_configuration.FromEmail!, _configuration.FromEmailDisplay), to, cc, bcc,
                 subject, body, isBodyHtml, files, messagePriority, cancellationToken);
         }
 
         public virtual Task<MessageResult> SendEmail(IEnumerable<MailAddress> to, string subject, string body,
             bool isBodyHtml, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return SendEmail(new MailAddress(_configuration.FromEmail, _configuration.FromEmailDisplay), to, subject,
+            return SendEmail(new MailAddress(_configuration.FromEmail!, _configuration.FromEmailDisplay), to, subject,
                 body, isBodyHtml, cancellationToken);
         }
 
         public virtual Task<MessageResult> SendEmail(IEnumerable<string> to, IEnumerable<string> cc,
             IEnumerable<string> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, CancellationToken cancellationToken = default(CancellationToken))
+            List<KeyValuePair<string, Stream>>? files, CancellationToken cancellationToken = default(CancellationToken))
         {
-            return SendEmail(_configuration.FromEmail, to, cc, bcc, subject, body, isBodyHtml, files, cancellationToken);
+            return SendEmail(_configuration.FromEmail!, to, cc, bcc, subject, body, isBodyHtml, files, cancellationToken);
         }
 
         public virtual async Task<bool> SendMessage(EmailMessage message,
             CancellationToken cancellationToken = default(CancellationToken))
         {
-            var from = message.Senders.FirstOrDefault();
+            var from = message.Senders!.FirstOrDefault()!;
             if (_messageService != null)
             {
                 await _messageService.UpdateStatus(MessageEvent.Draft, message, cancellationToken);
@@ -86,14 +86,14 @@ namespace TabTabGo.Messaging.Email
 
             try
             {
-                var result = await SendEmail(new MailAddress(from.Email, from.DisplayName)
-                    , message.Recipients.Select(p => new MailAddress(p.Email, p.DisplayName))
-                    , message.Participants.Where(p => p.Type == ParticipantType.CarbonCopy)
-                        .Select(p => new MailAddress(p.Email, p.DisplayName))
-                    , message.Participants.Where(p => p.Type == ParticipantType.BlindCarbonCopy)
-                        .Select(p => new MailAddress(p.Email, p.DisplayName))
-                    , message.Subject
-                    , message.Body
+                var result = await SendEmail(new MailAddress(from.Email!, from.DisplayName)
+                    , message.Recipients!.Select(p => new MailAddress(p.Email!, p.DisplayName))
+                    , message.Participants!.Where(p => p.Type == ParticipantType.CarbonCopy)
+                        .Select(p => new MailAddress(p.Email!, p.DisplayName))
+                    , message.Participants!.Where(p => p.Type == ParticipantType.BlindCarbonCopy)
+                        .Select(p => new MailAddress(p.Email!, p.DisplayName))
+                    , message.Subject!
+                    , message.Body!
                     , message.ContentType == ContentType.Html
                     , null //TODO files
                 );
@@ -101,7 +101,7 @@ namespace TabTabGo.Messaging.Email
                 if (result.Succeeded)
                 {
                     if (result.IdentifierToken != null)
-                        message.Properties["IdentifierToken"] = result.IdentifierToken;
+                        message.Properties!["IdentifierToken"] = result.IdentifierToken;
                     if(_messageService != null)
                         await _messageService.UpdateStatus(MessageEvent.Sent, message, cancellationToken);
                 }
@@ -117,7 +117,7 @@ namespace TabTabGo.Messaging.Email
 
                 return true;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 if (_messageService != null)
                 {

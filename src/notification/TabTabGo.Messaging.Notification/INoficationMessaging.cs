@@ -13,7 +13,7 @@ public interface INotificationMessaging : IMessageClient<NotificationMessage>
         string body,
         string title,
         MessagePriority messagePriority = MessagePriority.Normal,
-        IDictionary<string, object> data = null,
+        IDictionary<string, object>? data = null,
         bool save = true,
         string? referenceType = null,
         string? referenceNo = null,
@@ -23,7 +23,7 @@ public interface INotificationMessaging : IMessageClient<NotificationMessage>
         string body,
         string title,
         MessagePriority messagePriority = MessagePriority.Normal,
-        IDictionary<string, object> data = null,
+        IDictionary<string, object>? data = null,
         bool save = true,
         string? referenceType = null,
         string? referenceNo = null,
@@ -33,6 +33,6 @@ public interface INotificationMessaging : IMessageClient<NotificationMessage>
     Task<bool> Broadcast(string body,
         string title,
         MessagePriority messagePriority = MessagePriority.Normal,
-        IDictionary<string, object> data = null,
+        IDictionary<string, object>? data = null,
         CancellationToken cancellationToken = default);
 }

@@ -20,7 +20,7 @@ public class MessageException : ApiException
     /// <summary>Initialises a new instance with detail text and an optional error code.</summary>
     /// <param name="message">Detail for server-side logs. It is redacted and not exposed as <c>Message</c>.</param>
     /// <param name="code">The error code, stored in <see cref="ApiException.ErrorCode"/>.</param>
-    public MessageException(string message, string code = null)
+    public MessageException(string message, string? code = null)
         : base(SafeText(code), null, LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
     {
         Detail = MessageRedaction.Redact(message);
@@ -30,14 +30,14 @@ public class MessageException : ApiException
     /// <param name="message">Detail for server-side logs. It is redacted and not exposed as <c>Message</c>.</param>
     /// <param name="inner">The cause.</param>
     /// <param name="code">The error code, stored in <see cref="ApiException.ErrorCode"/>.</param>
-    public MessageException(string message, Exception inner, string code = null)
+    public MessageException(string message, Exception? inner, string? code = null)
         : base(SafeText(code), Sanitize(inner), LogLevel.Error, null, HttpStatusCode.InternalServerError, code)
     {
         Detail = MessageRedaction.Redact(message);
     }
 
     /// <summary>The error code. An alias of <see cref="ApiException.ErrorCode"/> kept for 6.x callers.</summary>
-    public string Code
+    public string? Code
     {
         get => ErrorCode;
         set => ErrorCode = value;
@@ -56,7 +56,7 @@ public class MessageException : ApiException
     /// inner chain; null stays null.
     /// </summary>
     /// <param name="error">The provider or transport exception.</param>
-    public static Exception Sanitize(Exception error) => error switch
+    public static Exception? Sanitize(Exception? error) => error switch
     {
         null => null,
         MessageException => error,
@@ -86,7 +86,7 @@ public class MessageException : ApiException
         return string.IsNullOrEmpty(Detail) ? text : text + Environment.NewLine + "Detail: " + Detail;
     }
 
-    private static string SafeText(string code) => code switch
+    private static string SafeText(string? code) => code switch
     {
         "NOTIFICATION_PROVIDERS_NOT_FOUND" => "No notification provider is available.",
         "NOTIFICATION_FAILED" => "The notification could not be delivered.",

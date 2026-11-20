@@ -9,6 +9,6 @@ namespace TabTabGo.Messaging.Text;
 
 public interface ITextMessagingClient : IMessageClient<TextMessage>
 {
-    Task<MessageResult> SendText(IEnumerable<string> to, string body, ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null,
-        string from = null,  CancellationToken cancellationToken = default);
+    Task<MessageResult> SendText(IEnumerable<string> to, string body, ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>>? files = null,
+        string? from = null,  CancellationToken cancellationToken = default);
 }

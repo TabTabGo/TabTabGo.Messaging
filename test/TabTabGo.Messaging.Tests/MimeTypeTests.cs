@@ -20,22 +20,19 @@ public class MimeTypeTests : OfflineTest
     {
         using var stream = new MemoryStream(new byte[] { 1, 2, 3 });
 
-        using var attachment = SmtpEmailMessagingClient.CreateAttachment(stream, fileName);
+        var attachment = SmtpEmailMessagingClient.CreateAttachment(stream, fileName);
 
-        Assert.Equal(expected, attachment.ContentType.MediaType);
-        Assert.Equal(fileName, attachment.Name);
+        Assert.Equal(expected, attachment.ContentType.MimeType);
+        Assert.Equal(fileName, attachment.FileName);
     }
 
     [Fact]
-    public void CreateAttachment_NonSeekableStream_Throws()
+    public void CreateAttachment_NonSeekableStream_IsCopied()
     {
-        using var stream = new NonSeekable();
+        var attachment = SmtpEmailMessagingClient.CreateAttachment(new TabTabGo.Messaging.TestKit.NonSeekableStream(new byte[] { 1, 2 }), "a.txt");
 
-        Assert.Throws<Exception>(() => SmtpEmailMessagingClient.CreateAttachment(stream, "a.txt"));
-    }
-
-    private sealed class NonSeekable : MemoryStream
-    {
-        public override bool CanSeek => false;
+        using var ms = new MemoryStream();
+        attachment.Content.DecodeTo(ms);
+        Assert.Equal(new byte[] { 1, 2 }, ms.ToArray());
     }
 }

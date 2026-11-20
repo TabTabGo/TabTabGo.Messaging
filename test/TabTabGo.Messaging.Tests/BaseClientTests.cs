@@ -116,15 +116,6 @@ public class BaseClientTests : OfflineTest
     }
 
     [Fact]
-    public async Task BroadcastAndUpdateMessage_AreNotImplemented_OnV8()
-    {
-        var client = new CapturingEmailClient();
-
-        await Assert.ThrowsAsync<NotImplementedException>(() => client.Broadcast(new EmailMessage()));
-        await Assert.ThrowsAsync<NotImplementedException>(() => client.UpdateMessage(Guid.NewGuid(), new EmailMessage()));
-    }
-
-    [Fact]
     public async Task Text_SendMessage_Success_UsesSenderPhoneAsFrom()
     {
         var service = new RecordingMessageService<TextMessage>();

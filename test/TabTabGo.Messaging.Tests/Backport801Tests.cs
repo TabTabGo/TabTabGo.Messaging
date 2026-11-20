@@ -85,7 +85,7 @@ public class Backport801Tests : OfflineTest
 
         var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendMessage(Email()));
 
-        Assert.Equal("SEND_MESSAGE_EMAIL_FAILED", ex.Code);
+        Assert.Equal("MESSAGING_EMAIL_SEND_FAILED", ex.Code);
     }
 
     [Fact]

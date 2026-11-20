@@ -283,8 +283,8 @@ namespace TabTabGo.Messaging.Email.Imap
         }
 
         public override Task<MessageResult> SendEmail(System.Net.Mail.MailAddress from,
-            IEnumerable<System.Net.Mail.MailAddress> to, IEnumerable<System.Net.Mail.MailAddress> cc,
-            IEnumerable<System.Net.Mail.MailAddress> bcc, string subject, string body, bool isBodyHtml,
+            IEnumerable<System.Net.Mail.MailAddress> to, IEnumerable<System.Net.Mail.MailAddress>? cc,
+            IEnumerable<System.Net.Mail.MailAddress>? bcc, string subject, string body, bool isBodyHtml,
             List<KeyValuePair<string, Stream>>? files, MessagePriority messagePriority = MessagePriority.Normal,
             CancellationToken cancellationToken = default(CancellationToken))
         {

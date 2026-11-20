@@ -28,6 +28,9 @@ public class SendGridV10Tests : OfflineTest
     private static readonly MailAddress From = new("from@example.test");
     private static readonly MailAddress[] To = { new("to@example.test") };
 
+    // SendGrid v3 carries per-message headers inside the personalization.
+    private static JToken Headers(RecordedHttpMessageHandler handler) => JObject.Parse(handler.Requests[0].Body!)["personalizations"]![0]!["headers"]!;
+
     [Fact]
     public async Task Send_AttachmentAtEnd_Rewound()
     {
@@ -87,7 +90,7 @@ public class SendGridV10Tests : OfflineTest
 
         await client.SendEmail(From, To, null, null, "s", "b", false, null, MessagePriority.High);
 
-        var headers = JObject.Parse(handler.Requests[0].Body!)["headers"]!;
+        var headers = Headers(handler);
         Assert.Equal("1", (string)headers["X-Priority"]!);
         Assert.Equal("high", (string)headers["Importance"]!);
     }
@@ -99,7 +102,7 @@ public class SendGridV10Tests : OfflineTest
 
         await client.SendEmail(From, To, null, null, "s", "b", false, null, MessagePriority.Low);
 
-        var headers = JObject.Parse(handler.Requests[0].Body!)["headers"]!;
+        var headers = Headers(handler);
         Assert.Equal("5", (string)headers["X-Priority"]!);
         Assert.Equal("low", (string)headers["Importance"]!);
     }
@@ -111,7 +114,7 @@ public class SendGridV10Tests : OfflineTest
 
         await client.SendEmail(From, To, null, null, "s", "b", false, null);
 
-        Assert.Null(JObject.Parse(handler.Requests[0].Body!)["headers"]);
+        Assert.Null(JObject.Parse(handler.Requests[0].Body!)["personalizations"]![0]!["headers"]);
     }
 
     [Fact]

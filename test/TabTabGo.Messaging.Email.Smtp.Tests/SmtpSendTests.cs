@@ -36,14 +36,23 @@ public class SmtpSendTests : OfflineTest
             Client.Setup(c => c.AuthenticateAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .Callback((string u, string p, CancellationToken t) => Authenticated.Add((u, p)))
                 .Returns(Task.CompletedTask);
-            Client.Setup(c => c.SendAsync(It.IsAny<FormatOptions>(), It.IsAny<ISendRequest>(), It.IsAny<CancellationToken>()))
-                .Returns((FormatOptions f, ISendRequest r, CancellationToken t) =>
+            Func<ISendRequest, CancellationToken, Task<SendResult>> send = (r, t) =>
+            {
+                using (var ms = new MemoryStream())
                 {
-                    Sent.Add(r.Message);
-                    SendTokens.Add(t);
-                    t.ThrowIfCancellationRequested();
-                    return SendBehaviour is null ? Task.FromResult("OK") : SendBehaviour().ContinueWith(_ => "OK");
-                });
+                    r.Message.WriteTo(ms); // the client disposes its message after the send: keep a copy to inspect
+                    ms.Position = 0;
+                    Sent.Add(MimeMessage.Load(ms));
+                }
+
+                SendTokens.Add(t);
+                t.ThrowIfCancellationRequested();
+                return SendBehaviour is null ? Task.FromResult<SendResult>(null!) : SendBehaviour().ContinueWith(_ => (SendResult)null!);
+            };
+            Client.Setup(c => c.SendAsync(It.IsAny<FormatOptions>(), It.IsAny<ISendRequest>(), It.IsAny<CancellationToken>()))
+                .Returns((FormatOptions f, ISendRequest r, CancellationToken t) => send(r, t));
+            Client.Setup(c => c.SendAsync(It.IsAny<ISendRequest>(), It.IsAny<CancellationToken>()))
+                .Returns((ISendRequest r, CancellationToken t) => send(r, t));
             Client.Setup(c => c.DisconnectAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         }
 
@@ -80,7 +89,7 @@ public class SmtpSendTests : OfflineTest
         Assert.Equal("to@example.test", mime.To.Mailboxes.Single().Address);
         Assert.Equal("cc@example.test", mime.Cc.Mailboxes.Single().Address);
         Assert.Equal("bcc@example.test", mime.Bcc.Mailboxes.Single().Address);
-        Assert.Equal("<b>hi</b>", mime.HtmlBody);
+        Assert.Equal("<b>hi</b>", mime.HtmlBody.TrimEnd());
         Assert.Null(mime.TextBody);
         Assert.Equal(MimeKit.MessagePriority.Urgent, mime.Priority);
     }
@@ -92,7 +101,7 @@ public class SmtpSendTests : OfflineTest
 
         await Send(Client(rig));
 
-        Assert.Equal("body", Assert.Single(rig.Sent).TextBody);
+        Assert.Equal("body", Assert.Single(rig.Sent).TextBody.TrimEnd());
     }
 
     [Fact]

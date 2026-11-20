@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SendGrid.Helpers.Mail;
 using TabTabGo.Messaging.Enums;
+using TabTabGo.Messaging.Exceptions;
 using TabTabGo.Messaging.Models;
 
 namespace TabTabGo.Messaging.Email.SendGrid
@@ -69,13 +70,15 @@ namespace TabTabGo.Messaging.Email.SendGrid
             _fallbackClient = fallbackClient;
         }
 
-        public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
-            IEnumerable<string> bcc, string subject, string body, bool isBodyHtml,
+        /// <inheritdoc />
+        public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string>? cc,
+            IEnumerable<string>? bcc, string subject, string body, bool isBodyHtml,
             List<KeyValuePair<string, Stream>>? files, CancellationToken cancellationToken = default)
         {
+            ArgumentNullException.ThrowIfNull(to);
             return SendEmail(
                 new MailAddress(from)
-                , to?.Select(a => new MailAddress(a))!
+                , to.Select(a => new MailAddress(a))
                 , cc?.Select(a => new MailAddress(a))
                 , bcc?.Select(a => new MailAddress(a))
                 , subject
@@ -86,11 +89,18 @@ namespace TabTabGo.Messaging.Email.SendGrid
                 , cancellationToken);
         }
 
+        /// <inheritdoc />
         public override async Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to,
             IEnumerable<MailAddress>? cc, IEnumerable<MailAddress>? bcc, string subject, string body, bool isBodyHtml,
             List<KeyValuePair<string, Stream>>? files, MessagePriority messagePriority = MessagePriority.Normal, CancellationToken cancellationToken = default)
         {
-            //var credentials = new NetworkCredential(username, pswd);
+            ArgumentNullException.ThrowIfNull(to);
+            var recipients = to.ToList();
+            if (recipients.Count == 0)
+            {
+                throw new ArgumentException("At least one recipient is required.", nameof(to));
+            }
+
             var clientOptions = new SendGridClientOptions { ApiKey = _configuration.ApiKey, UrlPath = _configuration.UrlPath };
             if (!string.IsNullOrEmpty(_configuration.Server)) clientOptions.Host = _configuration.Server;
             if (!string.IsNullOrEmpty(_configuration.Version)) clientOptions.Version = _configuration.Version;
@@ -101,7 +111,6 @@ namespace TabTabGo.Messaging.Email.SendGrid
             {
                 From = new EmailAddress(from.Address, from.DisplayName),
                 Subject = subject,
-                //TODO add to configure 
                 TrackingSettings = new TrackingSettings()
                 {
                     ClickTracking = new ClickTracking() {Enable = false},
@@ -110,25 +119,19 @@ namespace TabTabGo.Messaging.Email.SendGrid
                 }
             };
 
-            foreach (var toAddress in to)
+            foreach (var toAddress in recipients)
             {
                 msg.AddTo(toAddress.Address, toAddress.DisplayName);
             }
 
-            if (cc != null && cc.Any())
+            foreach (var address in cc ?? Enumerable.Empty<MailAddress>())
             {
-                foreach (var address in cc)
-                {
-                    msg.AddCc(address.Address, address.DisplayName);
-                }
+                msg.AddCc(address.Address, address.DisplayName);
             }
 
-            if (bcc != null && bcc.Any())
+            foreach (var address in bcc ?? Enumerable.Empty<MailAddress>())
             {
-                foreach (var address in bcc)
-                {
-                    msg.AddBcc(address.Address, address.DisplayName);
-                }
+                msg.AddBcc(address.Address, address.DisplayName);
             }
 
             if (isBodyHtml)
@@ -140,45 +143,69 @@ namespace TabTabGo.Messaging.Email.SendGrid
                 msg.PlainTextContent = body;
             }
 
-            if (files != null && files.Any())
+            // MSG-28: each attachment is awaited (no blocking wait) and read from the start of a seekable stream.
+            foreach (var file in files ?? new List<KeyValuePair<string, Stream>>())
             {
-                var attachTask = new List<Task>();
-                foreach (var file in files)
+                if (file.Value.CanSeek)
                 {
-                    attachTask.Add(msg.AddAttachmentAsync(file.Key, file.Value));
+                    file.Value.Position = 0;
                 }
 
-                Task.WaitAll(attachTask.ToArray());
+                await msg.AddAttachmentAsync(file.Key, file.Value, cancellationToken: cancellationToken).ConfigureAwait(false);
             }
 
-            // Disable click tracking.
+            // MSG-30: priority is sent as the two headers mail clients read.
+            switch (messagePriority)
+            {
+                case MessagePriority.High:
+                    msg.AddHeader("X-Priority", "1");
+                    msg.AddHeader("Importance", "high");
+                    break;
+                case MessagePriority.Low:
+                    msg.AddHeader("X-Priority", "5");
+                    msg.AddHeader("Importance", "low");
+                    break;
+            }
+
             // See https://sendgrid.com/docs/User_Guide/Settings/tracking.html
             msg.SetClickTracking(_configuration.EnableClickTracking, _configuration.EnableTextClickTracking);
 
-            var response = await sendGridClient.SendEmailAsync(msg);
-            if (response.StatusCode == HttpStatusCode.Accepted)
+            try
             {
-                return new MessageResult {Exception = null, Succeeded = true};
+                var response = await sendGridClient.SendEmailAsync(msg, cancellationToken).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.Accepted)
+                {
+                    return new MessageResult {Exception = null, Succeeded = true};
+                }
+
+                var data = await response.Body.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                return Failed(new MessageException(data, MessagingErrorCodes.EmailSendFailed));
             }
-            else
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                var data = await response.Body.ReadAsStringAsync();
-                return new MessageResult {Exception = new Exception(data), Succeeded = false};
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+            {
+                // Type name only: the exception text can carry the request URL and server replies.
+                _logger.LogError("SendGrid send failed: {ExceptionType}", ex.GetType().Name);
+                return Failed(new MessageException("SendGrid transport failed", ex, MessagingErrorCodes.EmailSendFailed));
             }
         }
 
+        private static MessageResult Failed(MessageException error) => new()
+        {
+            Succeeded = false,
+            ErrorCode = MessagingErrorCodes.EmailSendFailed,
+            ErrorMessage = "The email could not be sent.",
+            Exception = error,
+        };
+
+        /// <inheritdoc />
         public override Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to, string subject,
             string body, bool isBodyHtml, CancellationToken cancellationToken = default)
         {
-            return SendEmail(from
-                , to
-                , null
-                , null
-                , subject
-                , body
-                , isBodyHtml
-                , null
-            );
+            return SendEmail(from, to, null, null, subject, body, isBodyHtml, null, MessagePriority.Normal, cancellationToken);
         }
     }
 }

@@ -7,7 +7,7 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- xunit.v3 test projects are executables (Microsoft.Testing.Platform). -->
     <OutputType>Exe</OutputType>
-    <NoWarn>$(NoWarn);CS1591;CS0618;xUnit1051;xUnit1031;CS8600;CS8602;CS8604;CS8620;CS8619</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;CS0618;xUnit1051;xUnit1031;CS8600;CS8602;CS8604;CS8620;CS8619;CS8765;CS8767</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

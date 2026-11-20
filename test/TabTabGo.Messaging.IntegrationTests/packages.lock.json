@@ -33,16 +33,6 @@
           "Microsoft.TestPlatform.TestHost": "18.12.0"
         }
       },
-      "MimeKit": {
-        "type": "Direct",
-        "requested": "[5.0.0, )",
-        "resolved": "5.0.0",
-        "contentHash": "QCtyzzs+0+8sEvEgzOYzCFvWgirNkDjBDiN8+Mjk2bvIzqR2XxUME2qyaRrlG14/s9G2n6+jjokA+MkPip6n1A==",
-        "dependencies": {
-          "MimeKit.Core": "5.0.0",
-          "MimeKit.Cryptography": "5.0.0"
-        }
-      },
       "Moq": {
         "type": "Direct",
         "requested": "[4.21.0, )",
@@ -51,21 +41,6 @@
         "dependencies": {
           "Castle.Core": "5.2.1"
         }
-      },
-      "netDumbster": {
-        "type": "Direct",
-        "requested": "[3.1.1, )",
-        "resolved": "3.1.1",
-        "contentHash": "wfjonannArFjvT2a0IlNEgms5QiOPQ0q5YPeGLT68vsdYqc6vHBZuSyeD5zIcOBywk8OrXEgGbDE7diGcdGiOg==",
-        "dependencies": {
-          "MimeKit": "4.7.1"
-        }
-      },
-      "System.Security.Cryptography.Pkcs": {
-        "type": "Direct",
-        "requested": "[10.0.15, )",
-        "resolved": "10.0.15",
-        "contentHash": "4jEv/lXDuQkh60lPU3hlwASErXdv1ZMKmsxVuBfZWiVKT5Q2QGo58kTa6rN519+PU+m4Hsj1m3yT8fN+Xw0XZw=="
       },
       "Testcontainers.Azurite": {
         "type": "Direct",
@@ -400,16 +375,6 @@
         "type": "Transitive",
         "resolved": "5.0.0",
         "contentHash": "0RLaVyex/BjUGqiw9xtGwzyCMaBcsu33Rth61bDCeVeQaaQK7tjcy4TA+nHKTqwUdp4OGd+gnhuq2fuR+c20qA=="
-      },
-      "MimeKit.Cryptography": {
-        "type": "Transitive",
-        "resolved": "5.0.0",
-        "contentHash": "tN4EhO/djS9GO+ccFJgHTJUixIZqemHEd7VMZNgUfY5DsBL2N9I7ej+nM+yV5OCyEFKMyHBi0onzhUP3C7EcqA==",
-        "dependencies": {
-          "BouncyCastle.Cryptography": "2.7.0",
-          "MimeKit.Core": "5.0.0",
-          "System.Security.Cryptography.Pkcs": "10.0.13"
-        }
       },
       "SharpZipLib": {
         "type": "Transitive",

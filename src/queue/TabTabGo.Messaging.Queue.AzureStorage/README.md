@@ -32,6 +32,7 @@ Any failure is a `QueueException` (`MESSAGING_QUEUE_SEND_FAILED`, 502); a blank 
 
 ## Limitations
 
+Registering by type (`AddSingleton<IQueueManager, AzureStorageQueueManager>()`) works with the options only, with a `QueueServiceClient` only, or with both (the client is used); the client constructor's optional third parameter exists only so the container can choose.
 No retry; a failed queue creation is retried on the next call.
 
 ## Changelog

@@ -71,5 +71,17 @@ public class RedactionCompoundTests : OfflineTest
         Assert.DoesNotContain(token, MessageRedaction.Redact(input));
 
     [Fact]
+    public void Redact_LongIdentifiers_StayFast()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        MessageRedaction.Redact(new string('a', 3900) + "=x");
+        MessageRedaction.Redact(string.Concat(Enumerable.Repeat("a-", 1900)) + "=x");
+        MessageRedaction.Redact("password=\"" + new string('x', 3900));
+
+        Assert.True(watch.ElapsedMilliseconds < 3000, $"took {watch.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
     public void Redact_WordBasicInOrdinaryText_IsKept() => Assert.Equal("Basic setup failed", MessageRedaction.Redact("Basic setup failed"));
 }

@@ -22,9 +22,17 @@ internal static class MessageRedaction
         new(@"\bSG\.[\w\-]{8,}\.[\w\-]{8,}", RegexOptions.Compiled, Timeout),
     };
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
-    // key=value, key: value, "key":"value" and 'key'='value', with a quoted value that may hold spaces.
-    private static readonly Regex KeyValueSecret = new(
-        @"(?i)([""']?)\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|secret)\b\1\s*[=:]\s*(?:""[^""]*""|'[^']*'|[^\s&;,""'\]]+)", RegexOptions.Compiled, Timeout);
+    private const string Keys = @"api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|secret";
+    // A quoted value, with escaped quotes inside it.
+    private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'";
+    // JSON context ("key": value, 'key'=value): an unquoted value is a literal, so it ends at a comma or white space, and the closing
+    // brackets that follow it are kept; anything else inside it is part of the value.
+    private static readonly Regex JsonKeyValue = new(
+        @"(?i)(?<prefix>([""'])\b(" + Keys + @")\b\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+    // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
+    // contains '}', ']', ')', '>' or '&' is masked whole (when in doubt, more is masked).
+    private static readonly Regex PlainKeyValue = new(
+        @"(?i)(?<prefix>\b(" + Keys + @")\b\s*[=:]\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
     // Basic credentials (base64 containing a digit, '=', '+' or '/', so the word "Basic" in ordinary text is left alone).
     private static readonly Regex BasicAuth = new(@"(?i)\bBasic\s+(?=[A-Za-z0-9+/]*[0-9=+/])[A-Za-z0-9+/]{8,}=*", RegexOptions.Compiled, Timeout);
     private static readonly Regex Email = new(@"[^\s@<>""',;]+@[^\s@<>""',;]+", RegexOptions.Compiled, Timeout);
@@ -34,6 +42,14 @@ internal static class MessageRedaction
     private static readonly Regex Number = new(
         @"(?<keep>HTTP/\d\.\d\s\d{3}|\b\d{1,2}\.\d{1,2}\.\d{1,4}(?:\.\d{1,4})?\b)|(?<num>\+?\d(?:[\s\-().]*\d){3,})",
         RegexOptions.Compiled, Timeout);
+
+    // Only the value is replaced, so JSON keeps its shape ("password":"[secret]") and key=value keeps its separator.
+    private static string MaskValue(Match m) => m.Groups["prefix"].Value + (m.Groups["value"].Value[0] switch
+    {
+        '"' => "\"[secret]\"",
+        '\'' => "'[secret]'",
+        _ => "[secret]",
+    });
 
     /// <summary>Replaces e-mail addresses and digit runs of four or more digits (phone numbers, OTPs, ids) and truncates the text.</summary>
     /// <param name="text">The text to clean; may be null.</param>
@@ -53,7 +69,8 @@ internal static class MessageRedaction
             masked = SecretPatterns[0].Replace(masked, "Bearer [secret]");
             masked = SecretPatterns[1].Replace(masked, "[secret]");
             masked = BasicAuth.Replace(masked, "Basic [secret]");
-            masked = KeyValueSecret.Replace(masked, m => m.Groups[2].Value + "=[secret]");
+            masked = JsonKeyValue.Replace(masked, MaskValue);
+            masked = PlainKeyValue.Replace(masked, MaskValue);
             var clean = Number.Replace(Email.Replace(masked, "[email]"), m => m.Groups["keep"].Success ? m.Value : "[number]");
             return clean.Length <= MaxLength ? clean : clean.Substring(0, MaxLength) + "...";
         }

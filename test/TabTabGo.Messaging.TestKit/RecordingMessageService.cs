@@ -35,3 +35,49 @@ public sealed class RecordingMessageService<TMessage> : IMessageService<TMessage
     /// <inheritdoc />
     public Task<bool> Exists(Guid id, CancellationToken cancellationToken) => Task.FromResult(false);
 }
+
+/// <summary>A readable-only stream that returns at most <c>chunk</c> bytes per read and cannot seek.</summary>
+public sealed class NonSeekableStream : Stream
+{
+    private readonly byte[] _data;
+    private readonly int _chunk;
+    private int _position;
+
+    /// <summary>Creates the stream over <paramref name="data"/>.</summary>
+    public NonSeekableStream(byte[] data, int chunk = int.MaxValue)
+    {
+        _data = data;
+        _chunk = chunk;
+    }
+
+    /// <inheritdoc />
+    public override bool CanRead => true;
+    /// <inheritdoc />
+    public override bool CanSeek => false;
+    /// <inheritdoc />
+    public override bool CanWrite => false;
+    /// <inheritdoc />
+    public override long Length => throw new NotSupportedException();
+    /// <inheritdoc />
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    /// <inheritdoc />
+    public override void Flush()
+    {
+    }
+
+    /// <inheritdoc />
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        var n = Math.Min(Math.Min(count, _chunk), _data.Length - _position);
+        Array.Copy(_data, _position, buffer, offset, n);
+        _position += n;
+        return n;
+    }
+
+    /// <inheritdoc />
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    /// <inheritdoc />
+    public override void SetLength(long value) => throw new NotSupportedException();
+    /// <inheritdoc />
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+}

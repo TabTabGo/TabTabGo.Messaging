@@ -40,6 +40,12 @@ public class Message : IEquatable<Message>
         Files = new List<MessageFile>();
     }
 
+    /// <summary>Adds a sender.</summary>
+    public void AddSender(Sender sender) => throw new NotImplementedException();
+
+    /// <summary>Adds a recipient.</summary>
+    public void AddRecipient(Recipient recipient) => throw new NotImplementedException();
+
     protected void SetParticipants(IEnumerable<Participant>? participants, ParticipantType type)
     {
         if (participants != null)

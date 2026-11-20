@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Assembly-mode API compatibility check of the v10 assemblies against the 8.0.1 libraries (the v8 line, the first published Messaging version).
+"""Assembly-mode API compatibility check of the v11 assemblies against the 10.0.0 libraries (the v10 line).
 
-v10 may only ADD API relative to 8.0.1 (additive-only rule) except the breaks the spec lists (6.4, B10-*); every break must be a deliberate row in EXACT below. Package
+v11 may only ADD API relative to v10 (additive-only rule, spec 6.4: 11.0.0 vs 10.0.0 changes only the TFM, Microsoft.Extensions and Core); every break must be a deliberate row in EXACT below. Package
 validation compares the package, not the assembly, so this script takes the baseline package's lib assembly and runs
 Microsoft.DotNet.ApiCompat.Tool (pinned in .config/dotnet-tools.json) against the freshly built net11.0 assembly.
 
-    python3 scripts/apicompat.py                            # CI: download 8.0.1 from nuget.org (SHA-256 pinned below, filled in after 8.0.1 is published)
-    python3 scripts/apicompat.py --baseline-dir DIR         # local: use DIR/<package>.8.0.1.nupkg built from a clean checkout of the v8 tip
+    python3 scripts/apicompat.py                            # CI: download 10.0.0 from nuget.org (SHA-256 pinned below, filled in after 8.0.1 is published)
+    python3 scripts/apicompat.py --baseline-dir DIR         # local: use DIR/<package>.10.0.0.nupkg built from the v10 tip
     python3 scripts/apicompat.py --update [--baseline-dir]  # regenerate compat/*.suppressions.xml; every entry must match an
                                                             # EXACT row or the script fails and lists what is unmapped
 
 Build first: dotnet build TabTabGo.Messaging.sln -c Release. Downloaded packages are cached under artifacts/apicompat-baseline/
-(git-ignored); a --baseline-dir package is extracted fresh on every run and never cached. The 8.0.1 SHA-256 values are recorded
-after 8.0.1 is published (see BASELINE_SHA256): without them the download mode refuses to run, so a missing pin can never pass
+(git-ignored); a --baseline-dir package is extracted fresh on every run and never cached. The 10.0.0 SHA-256 values are recorded
+after 10.0.0 is published (see BASELINE_SHA256): without them the download mode refuses to run, so a missing pin can never pass
 silently. Known gap: ApiCompat does not report a public field turned into a property as a distinct break the way source
 compilers see it; behaviour changes are not API changes at all; both are covered by the README upgrade table and by tests.
 """
@@ -31,42 +31,31 @@ import zipfile
 REPO = pathlib.Path(__file__).resolve().parent.parent
 CACHE = REPO / "artifacts" / "apicompat-baseline"
 COMPAT = REPO / "compat"
-BASELINE = "8.0.1"
+BASELINE = "10.0.0"
 
 # package id, folder under src (relative), baseline lib TFM
 PACKAGES = [
-    ("TabTabGo.Messaging", "TabTabGo.Messaging", "net8.0"),
-    ("TabTabGo.Messaging.Email", "email/TabTabGo.Messaging.Email", "net8.0"),
-    ("TabTabGo.Messaging.Email.Smtp", "email/TabTabGo.Messaging.Email.Smtp", "net8.0"),
-    ("TabTabGo.Messaging.Email.Imap", "email/TabTabGo.Messaging.Email.Imap", "net8.0"),
-    ("TabTabGo.Messaging.Email.SendGrid", "email/TabTabGo.Messaging.Email.SendGrid", "net8.0"),
-    ("TabTabGo.Messaging.Text", "text/TabTabGo.Messaging.Text", "net8.0"),
-    ("TabTabGo.Messaging.Text.Twilio", "text/TabTabGo.Messaging.Text.Twilio", "net8.0"),
-    ("TabTabGo.Messaging.Text.SmartSmsGateway", "text/TabTabGo.Messaging.Text.SmartSmsGateway", "net8.0"),
-    ("TabTabGo.Messaging.Notification", "notification/TabTabGo.Messaging.Notification", "net8.0"),
-    ("TabTabGo.Messaging.Notification.Expo", "notification/TabTabGo.Messaging.Notification.Expo", "net8.0"),
-    ("TabTabGo.Messaging.Queue", "queue/TabTabGo.Messaging.Queue", "net8.0"),
-    ("TabTabGo.Messaging.Queue.AzureStorage", "queue/TabTabGo.Messaging.Queue.AzureStorage", "net8.0"),
+    ("TabTabGo.Messaging", "TabTabGo.Messaging", "net10.0"),
+    ("TabTabGo.Messaging.Email", "email/TabTabGo.Messaging.Email", "net10.0"),
+    ("TabTabGo.Messaging.Email.Smtp", "email/TabTabGo.Messaging.Email.Smtp", "net10.0"),
+    ("TabTabGo.Messaging.Email.Imap", "email/TabTabGo.Messaging.Email.Imap", "net10.0"),
+    ("TabTabGo.Messaging.Email.SendGrid", "email/TabTabGo.Messaging.Email.SendGrid", "net10.0"),
+    ("TabTabGo.Messaging.Text", "text/TabTabGo.Messaging.Text", "net10.0"),
+    ("TabTabGo.Messaging.Text.Twilio", "text/TabTabGo.Messaging.Text.Twilio", "net10.0"),
+    ("TabTabGo.Messaging.Text.SmartSmsGateway", "text/TabTabGo.Messaging.Text.SmartSmsGateway", "net10.0"),
+    ("TabTabGo.Messaging.Notification", "notification/TabTabGo.Messaging.Notification", "net10.0"),
+    ("TabTabGo.Messaging.Notification.Expo", "notification/TabTabGo.Messaging.Notification.Expo", "net10.0"),
+    ("TabTabGo.Messaging.Queue", "queue/TabTabGo.Messaging.Queue", "net10.0"),
+    ("TabTabGo.Messaging.Queue.AzureStorage", "queue/TabTabGo.Messaging.Queue.AzureStorage", "net10.0"),
 ]
-RIGHT_TFM = "net10.0"
+RIGHT_TFM = "net11.0"
 
 # Exact suppression targets -> (spec row, reason). A break that is not listed here is NOT auto-labelled: --update fails and
 # lists it, so a new break needs a deliberate row (substring rules would have labelled an unrelated change by accident).
 # Every row cites the spec 6.4 id (B10-*) of a deliberate break; a break without a row fails --update and the CI check.
-EXACT = {
-    target: ("B10-15", "Message, Participant and MessageFile are TabTabGo.Core Entity types; Message.UpdatedDate is a non-nullable DateTimeOffset")
-    for target in (
-        "T:TabTabGo.Messaging.Models.Message",
-        "T:TabTabGo.Messaging.Models.MessageFile",
-        "T:TabTabGo.Messaging.Models.Participant",
-        "M:TabTabGo.Messaging.Models.Message.get_CreatedDate",
-        "M:TabTabGo.Messaging.Models.Message.set_CreatedDate(System.DateTimeOffset)",
-        "M:TabTabGo.Messaging.Models.Message.get_UpdatedDate",
-        "M:TabTabGo.Messaging.Models.Message.set_UpdatedDate(System.Nullable{System.DateTimeOffset})",
-    )
-}
+EXACT = {}  # v11 is additive: a row (citing the spec id) is needed before any break is accepted
 
-# SHA-256 of the published 8.0.1 packages, so a tampered download or cache cannot change the baseline. Filled in when 8.0.1 is
+# SHA-256 of the published 10.0.0 packages, so a tampered download or cache cannot change the baseline. Filled in when 10.0.0 is
 # published (run the release workflow's pack output through `sha256sum`); empty means "download mode refuses to run".
 BASELINE_SHA256 = {}
 
@@ -113,7 +102,7 @@ def fetch_local(package: str, baseline_dir: pathlib.Path) -> pathlib.Path:
     """Extract DIR/<package>.<BASELINE>.nupkg into a fresh folder (a locally built baseline is never cached or pinned)."""
     nupkg = baseline_dir / f"{package}.{BASELINE}.nupkg"
     if not nupkg.exists():
-        sys.exit(f"{nupkg} not found: pack a clean checkout of the v8 tip first (dotnet pack TabTabGo.Messaging.sln -c Release -o {baseline_dir})")
+        sys.exit(f"{nupkg} not found: pack the v10 tip first (dotnet pack TabTabGo.Messaging.sln -c Release -o {baseline_dir})")
     dest = CACHE / "local" / package
     if dest.exists():
         shutil.rmtree(dest)
@@ -127,8 +116,8 @@ def fetch(package: str, baseline_dir: pathlib.Path | None = None) -> pathlib.Pat
     if baseline_dir is not None:
         return fetch_local(package, baseline_dir)
     if package not in BASELINE_SHA256:
-        sys.exit(f"No pinned SHA-256 for {package} {BASELINE}: record the published package hashes in BASELINE_SHA256 after 8.0.1 "
-                 "is published, or pass --baseline-dir with packages built from the v8 tip")
+        sys.exit(f"No pinned SHA-256 for {package} {BASELINE}: record the published package hashes in BASELINE_SHA256 after 10.0.0 "
+                 "is published, or pass --baseline-dir with packages built from the v10 tip")
     dest = CACHE / package
     marker = dest / ".done"
     nupkg = CACHE / f"{package}.{BASELINE}.nupkg"
@@ -182,7 +171,7 @@ def annotate(raw: str, package: str):
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update", action="store_true", help="regenerate compat/*.suppressions.xml")
-    ap.add_argument("--baseline-dir", type=pathlib.Path, help="folder with locally packed v8 packages (<id>.8.0.1.nupkg)")
+    ap.add_argument("--baseline-dir", type=pathlib.Path, help="folder with locally packed v10 packages (<id>.10.0.0.nupkg)")
     args = ap.parse_args()
     COMPAT.mkdir(exist_ok=True)
     failed = False
@@ -225,7 +214,7 @@ def main() -> int:
         elif suppressions.exists():
             text = suppressions.read_text()
             blocks = text.count("<Suppression>")
-            cited = len(re.findall(r"<!--\s*B10[\w-]*:", text))
+            cited = len(re.findall(r"<!--\s*B11[\w-]*:", text))
             if blocks != cited:
                 print(f"{asm}: {blocks - cited} suppression(s) do not cite a spec 6.4 B10 row")
                 failed = True

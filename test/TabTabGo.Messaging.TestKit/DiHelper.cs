@@ -20,12 +20,16 @@ public static class DiHelper
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = false });
     }
 
-    /// <summary>Runs the start-up option validation (what <c>ValidateOnStart</c> triggers in a host) and returns its failure messages.</summary>
-    public static IReadOnlyList<string> StartupFailures(IServiceProvider provider)
+    /// <summary>Runs the start-up option validation (what <c>ValidateOnStart</c> triggers in a host; async on .NET 11) and returns its failure messages.</summary>
+    public static async Task<IReadOnlyList<string>> StartupFailuresAsync(IServiceProvider provider)
     {
         try
         {
-            provider.GetService<IStartupValidator>()?.Validate();
+            if (provider.GetService<IAsyncStartupValidator>() is { } validator)
+            {
+                await validator.ValidateAsync(CancellationToken.None);
+            }
+
             return Array.Empty<string>();
         }
         catch (OptionsValidationException ex)

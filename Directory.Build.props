@@ -1,8 +1,8 @@
 <Project>
 
   <PropertyGroup Label="Framework">
-    <!-- One TFM per release line (ADR 0001). v10 line: net10.0 only. -->
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- One TFM per release line (ADR 0001). v11 line: net11.0 only. -->
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- v10: nullable annotations everywhere; every nullable warning is an error (spec 6.5). -->
@@ -13,10 +13,10 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Version (ADR 0001)">
-    <!-- The tag is the version: release.yml packs with -p:Version=<tag without v> and checks it equals VersionPrefix. -->
-    <VersionPrefix>10.0.0</VersionPrefix>
-    <VersionSuffix></VersionSuffix>
-    <AssemblyVersion>10.0.0.0</AssemblyVersion>
+    <!-- The tag is the version: release.yml packs with -p:Version=<tag without v> and the guard checks it equals VersionPrefix[-VersionSuffix]. -->
+    <VersionPrefix>11.0.0</VersionPrefix>
+    <VersionSuffix>rc.1</VersionSuffix>
+    <AssemblyVersion>11.0.0.0</AssemblyVersion>
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
     <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
   </PropertyGroup>

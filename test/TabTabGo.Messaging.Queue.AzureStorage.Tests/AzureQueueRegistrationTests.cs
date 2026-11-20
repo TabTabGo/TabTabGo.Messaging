@@ -11,38 +11,38 @@ namespace TabTabGo.Messaging.Queue.AzureStorage.Tests;
 public class AzureQueueRegistrationTests : OfflineTest
 {
     [Fact]
-    public void AddTabTabGoAzureStorageQueue_Section_RegistersAndValidates()
+    public async Task AddTabTabGoAzureStorageQueue_Section_RegistersAndValidates()
     {
         using var provider = DiHelper.Provider(s => s.AddTabTabGoAzureStorageQueue(DiHelper.Section(("ConnectionString", "UseDevelopmentStorage=true"))));
 
-        Assert.Empty(DiHelper.StartupFailures(provider));
+        Assert.Empty(await DiHelper.StartupFailuresAsync(provider));
         Assert.IsType<AzureStorageQueueManager>(provider.GetRequiredService<IQueueManager>());
     }
 
     [Fact]
-    public void AddTabTabGoAzureStorageQueue_Action_Registers()
+    public async Task AddTabTabGoAzureStorageQueue_Action_Registers()
     {
         using var provider = DiHelper.Provider(s => s.AddTabTabGoAzureStorageQueue(o => o.ConnectionString = "UseDevelopmentStorage=true"));
 
-        Assert.Empty(DiHelper.StartupFailures(provider));
+        Assert.Empty(await DiHelper.StartupFailuresAsync(provider));
         Assert.IsType<AzureStorageQueueManager>(provider.GetRequiredService<IQueueManager>());
     }
 
     [Fact]
-    public void Ctor_MissingConnectionString_FailsValidation()
+    public async Task Ctor_MissingConnectionString_FailsValidation()
     {
         using var provider = DiHelper.Provider(s => s.AddTabTabGoAzureStorageQueue(DiHelper.Section()));
 
-        Assert.Contains(DiHelper.StartupFailures(provider), f => f.Contains("ConnectionString"));
+        Assert.Contains(await DiHelper.StartupFailuresAsync(provider), f => f.Contains("ConnectionString"));
     }
 
     [Fact]
-    public void AddTabTabGoAzureStorageQueue_ServiceClient_NeedsNoConnectionString()
+    public async Task AddTabTabGoAzureStorageQueue_ServiceClient_NeedsNoConnectionString()
     {
         var client = new Mock<QueueServiceClient>().Object;
         using var provider = DiHelper.Provider(s => s.AddTabTabGoAzureStorageQueue(client));
 
-        Assert.Empty(DiHelper.StartupFailures(provider));
+        Assert.Empty(await DiHelper.StartupFailuresAsync(provider));
         Assert.IsType<AzureStorageQueueManager>(provider.GetRequiredService<IQueueManager>());
     }
 

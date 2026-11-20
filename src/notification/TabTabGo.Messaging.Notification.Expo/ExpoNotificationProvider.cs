@@ -25,6 +25,11 @@ namespace TabTabGo.Messaging.Notification.Expo
         {
         }
 
+        public ExpoNotificationProvider(IOptions<ExpoConfiguration> configuration, IHttpClientFactory httpClientFactory)
+            : this(configuration, () => new HttpClient())
+        {
+        }
+
         /// <summary>Test seam (InternalsVisibleTo): supplies the HTTP transport.</summary>
         internal ExpoNotificationProvider(IOptions<ExpoConfiguration> configuration, Func<HttpClient> httpClientFactory)
         {

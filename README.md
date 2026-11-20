@@ -189,7 +189,7 @@ Changes found while implementing v10 that are **not in spec 6.4** (proposed as B
 | B10-19 | `AzureStorageQueueManager` keeps one client per queue name, creates the queue once and no longer calls `Exists`; a blank queue name throws `ArgumentException`; a failed send is a `QueueException` (it could be dropped silently before) | none |
 | B10-20 | SendGrid, Twilio, SmartSmsGateway and Expo use named `HttpClient`s from `IHttpClientFactory` when registered (`AddTabTabGo*` registers them); SendGrid failures are results with `ErrorCode` and a sanitised `MessageException` instead of a raw `Exception` | register through `AddTabTabGo*` |
 | B10-21 | redaction masks a credential through the next white space in `key=value` text and keeps the JSON shape in JSON (`{"password":"[secret]"}`); a `Basic` token without digits is masked; credential names are any name ending in api/access/account/private key, token, secret, password, passwd or pwd, plus `sig`, `signature` and `<x>_sig` (one expression shared with v8 through `RedactionParityTests`) | none |
-| B10-22 | `AzureStorageQueueManager`: one public constructor (8.x options one); the `QueueServiceClient` path is `AddTabTabGoAzureStorageQueue(services, client)` or `AzureStorageQueueManager.Create(client, logger)` | hosts that register options and a client keep the options path; opt in to the client explicitly |
+| B10-22 | `AzureStorageQueueManager`: one public constructor (8.x options one); the `QueueServiceClient` path is `AddTabTabGoAzureStorageQueue(services, client)` or `AzureStorageQueueManager.Create(client, logger)` | hosts that register options and a client (Lisa 2's WebApi and Client.Api) keep the options path, as on 8.x; the client path is used only through the extension or `Create`. (An earlier v10 snapshot used the client whenever one was registered; that behaviour is gone) |
 
 **Upgrading a consumer (what net10 forces).** Moving to net10 means Microsoft.Extensions.* 10: a consumer that pins `Microsoft.Extensions.*`,
 `Microsoft.AspNetCore.*` or `Microsoft.EntityFrameworkCore.*` packages at 8.x in its own projects gets **NU1605** (package downgrade) and must move
@@ -255,7 +255,7 @@ Three tiers (ADR 0004), all offline; the live provider tests were deleted:
 ```
 dotnet test --solution TabTabGo.Messaging.sln -c Release --coverlet --coverlet-output-format cobertura --results-directory coverage
 dotnet test --solution TabTabGo.Messaging.sln -c Release --filter-not-trait "Category=Integration" --ignore-exit-code 8   # unit tier only
-python3 scripts/coverage-gate.py coverage     # line 85 / branch 75 on src/
+python3 scripts/coverage-gate.py coverage     # line 85 / branch 75 on src/; prints the merged report files and per-assembly numbers, fails closed when a test project's report or a package's data is missing (delete coverage/ first: stale reports are refused)
 python3 scripts/mutation-check.py             # mutation table, on a scratch clone of HEAD (never the working tree)
 ```
 

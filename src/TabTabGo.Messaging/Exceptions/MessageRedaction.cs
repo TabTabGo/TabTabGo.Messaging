@@ -24,7 +24,7 @@ internal static class MessageRedaction
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
     // key=value, key: value, "key":"value" and 'key'='value', with a quoted value that may hold spaces.
     private static readonly Regex KeyValueSecret = new(
-        @"(?i)([""']?)\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|secret)\b\1\s*[=:]\s*(?:""[^""]*""|'[^']*'|[^\s&;,""'\]]+)", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>([""']?)\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|secret)\b\1\s*[=:]\s*)(?<value>""[^""]*""|'[^']*'|[^\s&;,""'\]\}]+)", RegexOptions.Compiled, Timeout);
     // Basic credentials (base64 containing a digit, '=', '+' or '/', so the word "Basic" in ordinary text is left alone).
     private static readonly Regex AuthorizationBasic = new(@"(?i)\bAuthorization\s*[:=]\s*Basic\s+[^\s,;""']+", RegexOptions.Compiled, Timeout);
     // A bare "Basic <token>": a token that looks like base64 (a digit, '=', '+', '/' or an upper-case letter after the first
@@ -58,7 +58,13 @@ internal static class MessageRedaction
             masked = SecretPatterns[1].Replace(masked, "[secret]");
             masked = AuthorizationBasic.Replace(masked, "Authorization: Basic [secret]");
             masked = BasicAuth.Replace(masked, m => Base64Looking.IsMatch(m.Value.Substring(m.Value.LastIndexOfAny(new[] { ' ', '\t' }) + 1)) ? "Basic [secret]" : m.Value);
-            masked = KeyValueSecret.Replace(masked, m => m.Groups[2].Value + "=[secret]");
+            // Only the value is replaced, so JSON keeps its shape ("password":"[secret]") and key=value keeps its separator.
+            masked = KeyValueSecret.Replace(masked, m => m.Groups["prefix"].Value + (m.Groups["value"].Value[0] switch
+            {
+                '"' => "\"[secret]\"",
+                '\'' => "'[secret]'",
+                _ => "[secret]",
+            }));
             var clean = Number.Replace(Email.Replace(masked, "[email]"), m => m.Groups["keep"].Success ? m.Value : "[number]");
             return clean.Length <= MaxLength ? clean : clean.Substring(0, MaxLength) + "...";
         }

@@ -67,12 +67,12 @@ public class ImapClientTests : OfflineTest
     {
         var rig = new Rig();
         rig.Client.Setup(c => c.Connect(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SecureSocketOptions>(), It.IsAny<CancellationToken>()))
-            .Throws(new IOException("refused by 10.1.2.3"));
+            .Throws(new IOException("refused for alice@example.test"));
 
         var ex = Assert.Throws<MessageException>(() => Client(rig).Connect("imap.example.test", 993, true));
 
         Assert.Equal("MESSAGING_IMAP_CONNECT_FAILED", ex.Code);
-        Assert.DoesNotContain("10.1.2.3", ex.ToString());
+        Assert.DoesNotContain("alice@example.test", ex.ToString());
         Assert.NotNull(ex.InnerException);
     }
 
@@ -142,7 +142,7 @@ public class ImapClientTests : OfflineTest
         var root = new Mock<IMailFolder>();
         root.Setup(f => f.GetSubfoldersAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>())).ReturnsAsync(new List<IMailFolder>());
         rig.Client.SetupGet(c => c.PersonalNamespaces).Returns(new FolderNamespaceCollection { new FolderNamespace('/', string.Empty) });
-        rig.Client.Setup(c => c.GetFolder(It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(root.Object);
+        rig.Client.Setup(c => c.GetFolder(It.IsAny<FolderNamespace>())).Returns(root.Object);
 
         var ex = await Assert.ThrowsAsync<MessageException>(() => Client(rig).GetMessages("does-not-exist"));
 

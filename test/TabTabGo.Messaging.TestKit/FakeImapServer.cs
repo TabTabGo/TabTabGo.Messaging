@@ -204,7 +204,15 @@ public sealed class FakeImapServer : IDisposable
         catch (IOException)
         {
         }
+        catch (Exception ex)
+        {
+            // A server bug must fail the test that triggered it, not hang it: the client sees the closed connection and the cause is kept.
+            LastError = ex;
+        }
     }
+
+    /// <summary>The last unexpected exception of a connection (a bug of this fake, not of the client).</summary>
+    public Exception? LastError { get; private set; }
 
     private static List<string> SplitArgs(string text)
     {
@@ -329,14 +337,19 @@ public sealed class FakeImapServer : IDisposable
             if (items.Contains("FLAGS", StringComparison.OrdinalIgnoreCase)) sb.Append(" FLAGS ()");
             if (items.Contains("ENVELOPE", StringComparison.OrdinalIgnoreCase)) sb.Append(" ENVELOPE ").Append(Envelope(mail.Message));
             if (items.Contains("BODYSTRUCTURE", StringComparison.OrdinalIgnoreCase)) sb.Append(" BODYSTRUCTURE ").Append(Structure(mail.Message.Body));
-            var part = System.Text.RegularExpressions.Regex.Match(items, @"BODY(?:\.PEEK)?\[([^\]]*)\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (part.Success)
+            var parts = System.Text.RegularExpressions.Regex.Matches(items, @"BODY(?:\.PEEK)?\[([^\]]*)\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (parts.Count > 0)
             {
-                var path = part.Groups[1].Value;
-                var bytes = PartBytes(mail.Message, path);
-                sb.Append($" BODY[{path}] {{{bytes.Length}}}\r\n");
+                // One FETCH can ask for several parts (MailKit asks for a part's MIME header and its body together).
                 await output.WriteAsync(sb.ToString());
-                await output.BaseStream.WriteAsync(bytes);
+                foreach (System.Text.RegularExpressions.Match part in parts)
+                {
+                    var path = part.Groups[1].Value;
+                    var bytes = PartBytes(mail.Message, path);
+                    await output.WriteAsync($" BODY[{path}] {{{bytes.Length}}}\r\n");
+                    await output.BaseStream.WriteAsync(bytes);
+                }
+
                 await output.WriteLineAsync(")");
                 continue;
             }
@@ -408,12 +421,14 @@ public sealed class FakeImapServer : IDisposable
                $"{Addresses(m.To)} {Addresses(m.Cc)} {Addresses(m.Bcc)} NIL {Q(m.MessageId == null ? null : "<" + m.MessageId + ">")})";
     }
 
+    // The wire form of a leaf part: base64 for base64 parts, the decoded bytes otherwise (7bit and 8bit text).
     private static byte[] Encoded(MimePart part)
     {
-        using var ms = new MemoryStream();
-        using var raw = part.Content.Open();
-        raw.CopyTo(ms);
-        return ms.ToArray();
+        using var decoded = new MemoryStream();
+        part.Content.DecodeTo(decoded);
+        return part.ContentTransferEncoding == ContentEncoding.Base64
+            ? Encoding.ASCII.GetBytes(Convert.ToBase64String(decoded.ToArray(), Base64FormattingOptions.InsertLineBreaks) + "\r\n")
+            : decoded.ToArray();
     }
 
     private static string Structure(MimeEntity entity)
@@ -440,12 +455,26 @@ public sealed class FakeImapServer : IDisposable
 
     private static byte[] PartBytes(MimeMessage message, string path)
     {
-        MimeEntity entity = message.Body;
         if (path is "" or "TEXT") return Encoding.Latin1.GetBytes(message.ToString());
-        var indexes = path.Split('.').Select(p => int.Parse(p, CultureInfo.InvariantCulture)).ToList();
-        if (entity is not Multipart && indexes.Count == 1 && indexes[0] == 1) return Encoded((MimePart)entity);
-        foreach (var index in indexes) entity = ((Multipart)entity)[index - 1];
+        var headersOnly = path.EndsWith(".MIME", StringComparison.OrdinalIgnoreCase);
+        if (headersOnly) path = path[..^5];
+        var entity = FindPart(message.Body, path);
+        if (headersOnly)
+        {
+            var text = string.Join("\r\n", entity.Headers.Select(h => h.Field + ": " + h.Value)) + "\r\n\r\n";
+            return Encoding.Latin1.GetBytes(text);
+        }
+
         return Encoded((MimePart)entity);
+    }
+
+    private static MimeEntity FindPart(MimeEntity root, string path)
+    {
+        var indexes = path.Split('.').Select(p => int.Parse(p, CultureInfo.InvariantCulture)).ToList();
+        if (root is not Multipart && indexes.Count == 1 && indexes[0] == 1) return root;
+        var entity = root;
+        foreach (var index in indexes) entity = ((Multipart)entity)[index - 1];
+        return entity;
     }
 
     /// <summary>Stops listening.</summary>

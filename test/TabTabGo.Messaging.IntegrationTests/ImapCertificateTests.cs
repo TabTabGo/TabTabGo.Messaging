@@ -122,14 +122,15 @@ public sealed class ImapCertificateTests : IDisposable
         var client = ShortClient(allowInvalid: false);
         try
         {
-            var ex = await Assert.ThrowsAsync<Exception>(() => new Diag(_output).RunBlockingAsync(
+            var ex = await Assert.ThrowsAsync<TabTabGo.Messaging.Exceptions.MessageException>(() => new Diag(_output).RunBlockingAsync(
                 "IMAP Connect to the loopback TLS listener (must be rejected)", TimeSpan.FromSeconds(20), () => client.Connect("127.0.0.1", Port, true)));
 
-            Assert.Contains("Failed to connect to IMAP server", ex.Message);
+            Assert.Equal("MESSAGING_IMAP_CONNECT_FAILED", ex.Code);
+            Assert.Contains("SslHandshake", ex.InnerException!.Message);
         }
         finally
         {
-            client.Close();
+            client.Dispose();
         }
     }
 
@@ -144,7 +145,7 @@ public sealed class ImapCertificateTests : IDisposable
         }
         finally
         {
-            client.Close();
+            client.Dispose();
         }
     }
 

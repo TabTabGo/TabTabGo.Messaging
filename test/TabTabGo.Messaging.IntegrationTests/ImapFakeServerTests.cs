@@ -26,7 +26,11 @@ public sealed class ImapFakeServerTests : IDisposable
         _server = new FakeImapServer();
     }
 
-    public void Dispose() => _server.Dispose();
+    public void Dispose()
+    {
+        _server.Dispose();
+        Assert.Null(_server.LastError); // a crash inside the fake would otherwise only show as a dropped connection
+    }
 
     private ImapEmailMessagingClient Client(string password = "pw") => new(
         Options.Create(new EmailConfiguration

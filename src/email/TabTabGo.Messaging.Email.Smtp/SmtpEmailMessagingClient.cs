@@ -33,6 +33,12 @@ namespace TabTabGo.Messaging.Email.Smtp
             SetEmailConfiguration(configuration.Value);
         }
 
+        public SmtpEmailMessagingClient(ILogger<SmtpEmailMessagingClient> logger, IOptions<EmailConfiguration> configuration,
+            IMessageService<EmailMessage>? messageService, ISmtpClientFactory clientFactory)
+            : this(logger, configuration, messageService)
+        {
+        }
+
         private void SetEmailConfiguration(EmailConfiguration configuration)
         {
             this.Host = configuration.Server;

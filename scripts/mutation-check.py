@@ -93,6 +93,15 @@ M = [
      "base.Equals(other) && other is MobileParticipant device && Token == device.Token &&", "base.Equals(other) && other is MobileParticipant device &&", "two devices of one user are equal (B10-8)"),
     ("M-33", "Tests", "src/TabTabGo.Messaging/Models/MessageFile.cs",
      "    [Newtonsoft.Json.JsonIgnore]\n    [System.Text.Json.Serialization.JsonIgnore]\n    public byte[]? Content { get; set; }", "    public byte[]? Content { get; set; }", "file bytes are serialised (B10-9)"),
+    ("M-34", "Tests", "src/TabTabGo.Messaging/Exceptions/MessageRedaction.cs",
+     "            masked = AuthorizationBasic.Replace(masked, \"Authorization: Basic [secret]\");", "", "an all-lower-case Authorization: Basic token is not masked"),
+    ("M-35", "Tests", "src/TabTabGo.Messaging/Exceptions/MessageRedaction.cs",
+     "private const string Keys = @\"[\\w-]*(?:", "private const string Keys = @\"(?:", "compound credential names (client_secret, refresh_token, AccountKey) are not masked"),
+    ("M-36", "Tests", "src/TabTabGo.Messaging/Exceptions/MessageRedaction.cs",
+     "|[\"\"'][^\\r\\n]*\";", "\";", "an unterminated quoted credential leaks after its first space"),
+    ("M-37", "Queue.AzureStorage.Tests", "src/queue/TabTabGo.Messaging.Queue.AzureStorage/AzureStorageQueueManager.cs",
+     "ILogger<AzureStorageQueueManager> logger,\n        IOptions<AzureStorageConfiguration>? configuration = null)", "ILogger<AzureStorageQueueManager> logger)",
+     "two same-length constructors again: registration by type is ambiguous (QA bug 1)"),
 ]
 
 

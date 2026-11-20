@@ -23,17 +23,19 @@ internal static class MessageRedaction
     };
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
     // key=value, key: value, "key":"value" and 'key'='value', with a quoted value that may hold spaces.
-    private const string Keys = @"api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|secret";
-    // A quoted value, with escaped quotes inside it.
-    private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'";
+    // A credential name: anything that ENDS in one of the words (client_secret, refresh_token, clientSecret, Client-Secret, AccountKey,
+    // SharedAccessKey: a plain \b does not fire after '_'), or the exact names sig / signature (a suffix match would hit "design").
+    private const string Keys = @"[\w-]*(?:api[_-]?key|account[_-]?key|access[_-]?key|token|password|passwd|pwd|secret)|sig|signature";
+    // A quoted value, with escaped quotes inside it; or an unterminated quote, which masks to the end of the line.
+    private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|[""'][^\r\n]*";
     // JSON context ("key": value, 'key'=value): an unquoted value is a literal, so it ends at a comma or white space, and the closing
     // brackets that follow it are kept; anything else inside it is part of the value.
     private static readonly Regex JsonKeyValue = new(
-        @"(?i)(?<prefix>([""'])\b(" + Keys + @")\b\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>([""'])(" + Keys + @")\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
     // contains '}', ']', ')', '>' or '&' is masked whole (when in doubt, more is masked).
     private static readonly Regex PlainKeyValue = new(
-        @"(?i)(?<prefix>\b(" + Keys + @")\b\s*[=:]\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>(?<![\w-])(" + Keys + @")\s*[=:]\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
     // Basic credentials (base64 containing a digit, '=', '+' or '/', so the word "Basic" in ordinary text is left alone).
     private static readonly Regex AuthorizationBasic = new(@"(?i)\bAuthorization\s*[:=]\s*Basic\s+[^\s,;""']+", RegexOptions.Compiled, Timeout);
     // A bare "Basic <token>": a token that looks like base64 (a digit, '=', '+', '/' or an upper-case letter after the first

@@ -187,6 +187,18 @@ Changes found while implementing v10 that are **not in spec 6.4** (proposed as B
 | B10-20 | SendGrid, Twilio, SmartSmsGateway and Expo use named `HttpClient`s from `IHttpClientFactory` when registered (`AddTabTabGo*` registers them); SendGrid failures are results with `ErrorCode` and a sanitised `MessageException` instead of a raw `Exception` | register through `AddTabTabGo*` |
 | B10-21 | redaction masks a credential through the next white space in `key=value` text and keeps the JSON shape in JSON (`{"password":"[secret]"}`); a `Basic` token without digits is masked | none |
 
+**Upgrading a consumer (what net10 forces).** Moving to net10 means Microsoft.Extensions.* 10: a consumer that pins `Microsoft.Extensions.*`,
+`Microsoft.AspNetCore.*` or `Microsoft.EntityFrameworkCore.*` packages at 8.x in its own projects gets **NU1605** (package downgrade) and must move
+those pins to 10.x first (Lisa 2 pins several at 8.x). Third-party packages built against EF Core 8 block the same way: for example
+`Z.EntityFramework.Plus.EFCore` 8.x does not restore next to EF Core 10, so consumers must upgrade their EF-dependent third-party packages to
+EF Core 10 builds before taking `TabTabGo.Messaging` 10 (and `TabTabGo.Core` 10).
+
+**Registration by type keeps working.** `AzureStorageQueueManager` now has two constructors that take a logger and one more service
+(`IOptions<AzureStorageConfiguration>` or a `QueueServiceClient`). The client constructor has an ignored optional third parameter so the
+container is never ambiguous: `AddSingleton<IQueueManager, AzureStorageQueueManager>()` resolves with the options only (as on 8.x), with a
+`QueueServiceClient` only, or with both (the client is then used). Tests pin the three shapes; every other client resolves by type with and without
+the optional services.
+
 **Registration (FR-17).** Each provider package has `AddTabTabGo*` extension methods in `Microsoft.Extensions.DependencyInjection`
 (`AddTabTabGoSmtpEmail`, `AddTabTabGoImapEmail`, `AddTabTabGoSendGridEmail`, `AddTabTabGoTwilioSms`, `AddTabTabGoTwilioWhatsApp`,
 `AddTabTabGoSmartSmsGateway`, `AddTabTabGoExpoNotifications`, `AddTabTabGoAzureStorageQueue`). Each takes a configuration section or an
@@ -238,6 +250,7 @@ Three tiers (ADR 0004), all offline; the live provider tests were deleted:
 
 ```
 dotnet test --solution TabTabGo.Messaging.sln -c Release --coverlet --coverlet-output-format cobertura --results-directory coverage
+dotnet test --solution TabTabGo.Messaging.sln -c Release --filter-not-trait "Category=Integration" --ignore-exit-code 8   # unit tier only
 python3 scripts/coverage-gate.py coverage     # line 85 / branch 75 on src/
 python3 scripts/mutation-check.py             # mutation table, on a scratch clone of HEAD (never the working tree)
 ```

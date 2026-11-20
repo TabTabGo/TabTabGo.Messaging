@@ -1,67 +1,93 @@
-using Newtonsoft.Json;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-using TabTabGo.Messaging.Queue;
+using System.Collections.Concurrent;
+using Azure.Storage.Queues;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Azure.Storage; // Namespace for CloudConfigurationManager
-using Azure.Storage.Queues;
-using LogLevel = Microsoft.Extensions.Logging.LogLevel; // Namespace for Queue storage types
+using Newtonsoft.Json;
 
-namespace TabTabGo.Messaging.Queue.AzureStorage
+namespace TabTabGo.Messaging.Queue.AzureStorage;
+
+/// <summary>
+/// Adds messages to Azure Storage queues. The payload is <c>JsonConvert.SerializeObject(message)</c> with default settings and
+/// no Base64 (the 6.x wire format). One <see cref="QueueClient"/> is kept per queue name and the queue is created once; any failure
+/// is a <see cref="QueueException"/>; the log carries the queue name and sizes, never the payload.
+/// </summary>
+public class AzureStorageQueueManager : QueueManager
 {
-    public class AzureStorageQueueManager : QueueManager
+    private readonly ILogger<AzureStorageQueueManager> _logger;
+    private readonly Func<string, QueueClient> _queueClientFactory;
+    private readonly ConcurrentDictionary<string, Lazy<Task<QueueClient>>> _queues = new(StringComparer.Ordinal);
+
+    /// <summary>Creates the manager from a connection string in the options.</summary>
+    public AzureStorageQueueManager(IOptions<AzureStorageConfiguration> configuration, ILogger<AzureStorageQueueManager> logger)
+        : this(configuration, logger, (connectionString, queueName) => new QueueClient(connectionString, queueName))
     {
-        private AzureStorageConfiguration Configuration { get; set; }
-        private ILogger<AzureStorageQueueManager> _logger;
-        private readonly Func<string, string, QueueClient> _queueClientFactory;
+    }
 
-        public AzureStorageQueueManager(IOptions<AzureStorageConfiguration> configuration,  ILogger<AzureStorageQueueManager> logger)
-            : this(configuration, logger, (connectionString, queueName) => new QueueClient(connectionString, queueName))
-        {
-        }
+    /// <summary>Creates the manager over a host-built <see cref="QueueServiceClient"/> (managed identity, custom pipeline).</summary>
+    public AzureStorageQueueManager(QueueServiceClient serviceClient, ILogger<AzureStorageQueueManager> logger)
+    {
+        ArgumentNullException.ThrowIfNull(serviceClient);
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
+        _queueClientFactory = serviceClient.GetQueueClient;
+    }
 
-        public AzureStorageQueueManager(QueueServiceClient serviceClient, ILogger<AzureStorageQueueManager> logger)
-            : this(Options.Create(new AzureStorageConfiguration()), logger)
+    /// <summary>Test seam: lets unit tests supply a fake <see cref="QueueClient"/> (InternalsVisibleTo).</summary>
+    internal AzureStorageQueueManager(IOptions<AzureStorageConfiguration> configuration, ILogger<AzureStorageQueueManager> logger,
+        Func<string, string, QueueClient> queueClientFactory)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
+        _queueClientFactory = queueName =>
         {
-        }
-
-        /// <summary>Test seam: lets unit tests supply a fake <see cref="QueueClient"/> (InternalsVisibleTo).</summary>
-        internal AzureStorageQueueManager(IOptions<AzureStorageConfiguration> configuration, ILogger<AzureStorageQueueManager> logger,
-            Func<string, string, QueueClient> queueClientFactory)
-        {
-            Configuration = configuration.Value;
-            _logger = logger;
-            _queueClientFactory = queueClientFactory;
-        }
-        public override async Task AddToQueue<T>(T message, string queueName, CancellationToken cancellationToken = default)
-        {
-            try
+            var connectionString = configuration.Value?.ConnectionString;
+            if (string.IsNullOrEmpty(connectionString))
             {
-                // Retrieve storage account from connection string.
-                if (Configuration == null || string.IsNullOrEmpty(Configuration.ConnectionString))
-                {
-                    throw new Exception(string.Format("Configuration {0} is missing from the config file", "AzureStorageConnection"));
-                }
-                
-                // Get queue... create if does not exist.
-                _logger.Log(LogLevel.Information, "Adding message " + message!.ToString() + " to queue " + queueName);
-                var queueClient = _queueClientFactory(Configuration!.ConnectionString!, queueName);
-                await queueClient.CreateIfNotExistsAsync(new Dictionary<string, string>(), cancellationToken);
-                if (queueClient.Exists(cancellationToken))
-                {
-                    await queueClient.SendMessageAsync(JsonConvert.SerializeObject(message), cancellationToken);
-                }
-                _logger.Log(LogLevel.Information, "Message " + message!.ToString() + "added to queue " + queueName);
+                throw new InvalidOperationException("The Azure Storage queue connection string is not configured");
             }
-            catch (Exception ex)
-            {
-                throw new QueueException("Failed to add message to " + queueName + " queue", ex);
-            }
+
+            return queueClientFactory(connectionString, queueName);
+        };
+    }
+
+    /// <inheritdoc />
+    public override async Task AddToQueue<T>(T message, string queueName, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queueName);
+        try
+        {
+            var queue = await GetQueue(queueName, cancellationToken).ConfigureAwait(false);
+            var response = await queue.SendMessageAsync(JsonConvert.SerializeObject(message), cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation("Message added to queue {QueueName} (message id length {IdLength})", queueName, response.Value.MessageId?.Length ?? 0);
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Type name only: the text of a storage exception can carry the payload or the account.
+            _logger.LogError("Failed to add a message to queue {QueueName}: {ExceptionType}", queueName, ex.GetType().Name);
+            throw new QueueException("Failed to add message to " + queueName + " queue", ex);
+        }
+    }
+
+    // One client per queue name; the queue is created once. A failed create is not cached, so the next call retries it.
+    private async Task<QueueClient> GetQueue(string queueName, CancellationToken cancellationToken)
+    {
+        var entry = _queues.GetOrAdd(queueName, name => new Lazy<Task<QueueClient>>(() => CreateQueue(name, cancellationToken)));
+        try
+        {
+            return await entry.Value.ConfigureAwait(false);
+        }
+        catch
+        {
+            _queues.TryRemove(new KeyValuePair<string, Lazy<Task<QueueClient>>>(queueName, entry));
+            throw;
+        }
+    }
+
+    private async Task<QueueClient> CreateQueue(string queueName, CancellationToken cancellationToken)
+    {
+        var client = _queueClientFactory(queueName);
+        await client.CreateIfNotExistsAsync(new Dictionary<string, string>(), cancellationToken).ConfigureAwait(false);
+        return client;
     }
 }

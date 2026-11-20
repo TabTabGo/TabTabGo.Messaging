@@ -64,7 +64,7 @@ public class TextProviderTests : OfflineTest
     {
         var handler = new RecordedHttpMessageHandler().Respond(HttpStatusCode.InternalServerError, "oops");
 
-        await Assert.ThrowsAsync<System.Net.Http.HttpRequestException>(() => Smart(handler).SendText(new[] { "+15550100" }, "hello"));
+        await Assert.ThrowsAsync<MessageException>(() => Smart(handler).SendText(new[] { "+15550100" }, "hello"));
     }
 
     [Fact]

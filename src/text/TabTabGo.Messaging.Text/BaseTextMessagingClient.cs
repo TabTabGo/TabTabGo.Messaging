@@ -1,85 +1,128 @@
 using Microsoft.Extensions.Logging;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using TabTabGo.Messaging.Enums;
 using TabTabGo.Messaging.Exceptions;
 using TabTabGo.Messaging.Models;
 
 namespace TabTabGo.Messaging.Text;
 
+/// <summary>
+/// Base class of the text providers. A provider implements <see cref="SendText"/>; <see cref="SendMessage"/> and
+/// <see cref="Broadcast"/> return true on success and throw <see cref="MessageException"/> on failure, whether or not an
+/// <see cref="IMessageService{TMessage}"/> is registered.
+/// </summary>
 public abstract class BaseTextMessagingClient : ITextMessagingClient
 {
+    /// <summary>The logger. Never log bodies, numbers or provider text.</summary>
     protected readonly ILogger<BaseTextMessagingClient> _logger;
+
+    /// <summary>The optional persistence port.</summary>
     protected readonly IMessageService<TextMessage>? _messageService;
 
+    /// <summary>Creates the client.</summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="messageService">Optional persistence of the message and its status.</param>
     public BaseTextMessagingClient(ILogger<BaseTextMessagingClient> logger,
         IMessageService<TextMessage>? messageService = null)
-
     {
         _logger = logger;
         _messageService = messageService;
     }
 
+    /// <inheritdoc />
     public abstract Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
         ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>>? files = null,
         string? from = null, CancellationToken cancellationToken = default);
 
-    public virtual async Task<bool> SendMessage(TextMessage message,
-        CancellationToken cancellationToken = default(CancellationToken))
+    /// <summary>
+    /// Sends <paramref name="message"/> to the phone numbers of its recipients from the phone number of its first sender (or
+    /// the provider's configured sender).
+    /// </summary>
+    /// <returns>True when the provider accepted the message.</returns>
+    /// <exception cref="MessageException"><c>MESSAGING_NO_RECIPIENTS</c> (400), <c>MESSAGING_TEXT_SEND_FAILED</c> (502) or the provider's own code.</exception>
+    public virtual Task<bool> SendMessage(TextMessage message, CancellationToken cancellationToken = default(CancellationToken)) =>
+        SendCore(message, true, cancellationToken);
+
+    /// <summary>Sends like <see cref="SendMessage"/>; the message service is used only when <paramref name="saveMessage"/> is true.</summary>
+    public virtual Task<bool> Broadcast(TextMessage message, bool saveMessage = true, CancellationToken cancellationToken = default) =>
+        SendCore(message, saveMessage, cancellationToken);
+
+    /// <summary>Text messages cannot be edited after sending.</summary>
+    /// <exception cref="NotSupportedException">Always.</exception>
+    public virtual Task<bool> UpdateMessage(Guid messageId, TextMessage message, CancellationToken cancellationToken = default) =>
+        Task.FromException<bool>(new NotSupportedException("Text messages cannot be edited after sending"));
+
+    private async Task<bool> SendCore(TextMessage message, bool save, CancellationToken cancellationToken)
     {
-        var from = message.Senders!.FirstOrDefault();
-        if (_messageService != null)
+        ArgumentNullException.ThrowIfNull(message);
+        var numbers = message.Recipients?.Where(r => !string.IsNullOrWhiteSpace(r.PhoneNumber)).Select(r => r.PhoneNumber!).ToList();
+        if (numbers == null || numbers.Count == 0)
         {
-            message = await _messageService.Create(message, cancellationToken);
+            throw new MessageException("The text message has no recipients", MessagingErrorCodes.NoRecipients);
         }
 
+        var record = save && _messageService != null;
+        var from = message.Senders?.FirstOrDefault()?.PhoneNumber;
+        if (record)
+        {
+            message = await _messageService!.Create(message, cancellationToken).ConfigureAwait(false);
+        }
+
+        var streams = new List<Stream>();
         try
         {
-            var result = await SendText(
-                message.Recipients!.Select(p => p.PhoneNumber!)
-                , message.Body!
-                , message.ContentType
-                , message.Files?.Select(p => new KeyValuePair<string, Stream>(p.FileName!, p.GetStream())).ToList()
-                , from?.PhoneNumber
-            );
-
-            if (_messageService != null)
+            var files = message.Files?.Select(f =>
             {
-                await _messageService.UpdateStatus(MessageEvent.Sent , message,
-                    cancellationToken);
+                var stream = f.GetStream();
+                streams.Add(stream);
+                return new KeyValuePair<string, Stream>(f.FileName ?? string.Empty, stream);
+            }).ToList();
+
+            var result = await SendText(numbers, message.Body ?? string.Empty, message.ContentType, files, from, cancellationToken).ConfigureAwait(false);
+            if (result is { Succeeded: false })
+            {
+                throw new MessageException("The provider reported a failed send", MessageException.Sanitize(result.Exception), MessagingErrorCodes.TextSendFailed);
             }
 
-            _logger.LogTrace(
-                $"Message {message.Id} and RefNo: {message.ReferenceNo} sent to {message.Recipients!.Count} recipients");
+            if (record)
+            {
+                await _messageService!.UpdateStatus(MessageEvent.Sent, message, cancellationToken).ConfigureAwait(false);
+            }
+
+            _logger.LogTrace("Message {MessageId} sent to {RecipientCount} recipients", message.Id, numbers.Count);
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // A provider exception can carry the number or the body: log only its type and error code, never the exception object.
-            _logger.LogError("Error sending message {MessageId} to {RecipientCount} recipients: {ExceptionType} {ErrorCode}",
-                message.Id, message.Recipients!.Count, ex.GetType().Name, (ex as TabTabGo.Core.Exceptions.ApiException)?.ErrorCode);
-            if (_messageService != null)
+            // A MessageException is already redacted (its text is safe to log); any other exception can carry the number or
+            // the body, so only its type is logged.
+            if (ex is MessageException messageException)
             {
-                await _messageService.UpdateStatus(MessageEvent.Fail, message, cancellationToken);
+                _logger.LogError("Error sending message {MessageId} to {RecipientCount} recipients: {ErrorCode} {Error}", message.Id, numbers.Count,
+                    messageException.ErrorCode, messageException.ToString());
+            }
+            else
+            {
+                _logger.LogError("Error sending message {MessageId} to {RecipientCount} recipients: {ExceptionType}", message.Id, numbers.Count, ex.GetType().Name);
             }
 
-            return false;
+            if (record)
+            {
+                await _messageService!.UpdateStatus(MessageEvent.Fail, message, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (ex is MessageException)
+            {
+                throw;
+            }
+
+            throw new MessageException("The text message could not be sent", ex, MessagingErrorCodes.TextSendFailed);
         }
-    }
-
-    public virtual Task<bool> UpdateMessage(Guid messageId, TextMessage message,
-        CancellationToken cancellationToken = default)
-    {
-        throw new NotImplementedException();
-    }
-
-    public virtual Task<bool> Broadcast(TextMessage message, bool saveMessage = true,
-        CancellationToken cancellationToken = default)
-    {
-        throw new NotImplementedException();
+        finally
+        {
+            foreach (var stream in streams)
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
 }

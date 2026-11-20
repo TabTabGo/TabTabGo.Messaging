@@ -130,26 +130,4 @@ public class BaseClientTests : OfflineTest
         Assert.Equal(new[] { "+15550100" }, client.Recipients);
         Assert.Equal(new[] { MessageEvent.Sent }, service.Events);
     }
-
-    [Fact]
-    public async Task Text_SendMessage_ProviderFails_ReturnsFalse_V8Contract_AndRecordsFail()
-    {
-        var service = new RecordingMessageService<TextMessage>();
-        var client = new FakeTextClient(service) { Fail = true };
-        var message = new TextMessage { Body = "hi" };
-        message.Participants.Add(new Recipient { PhoneNumber = "+15550100" });
-
-        Assert.False(await client.SendMessage(message));
-
-        Assert.Equal(new[] { MessageEvent.Fail }, service.Events);
-    }
-
-    [Fact]
-    public async Task Text_BroadcastAndUpdateMessage_AreNotImplemented_OnV8()
-    {
-        var client = new FakeTextClient();
-
-        await Assert.ThrowsAsync<NotImplementedException>(() => client.Broadcast(new TextMessage()));
-        await Assert.ThrowsAsync<NotImplementedException>(() => client.UpdateMessage(Guid.NewGuid(), new TextMessage()));
-    }
 }

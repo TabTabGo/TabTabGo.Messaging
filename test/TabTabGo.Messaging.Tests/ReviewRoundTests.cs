@@ -77,7 +77,7 @@ public class ReviewRoundTests : OfflineTest
         var message = new TextMessage { Body = Body };
         message.Participants.Add(new Recipient { PhoneNumber = Number });
 
-        Assert.False(await new ThrowingTextClient(log).SendMessage(message));
+        await Assert.ThrowsAsync<MessageException>(() => new ThrowingTextClient(log).SendMessage(message));
 
         Assert.NotEmpty(log.Entries);
         Assert.DoesNotContain("482913", log.Text);
@@ -156,7 +156,7 @@ public class ReviewRoundTests : OfflineTest
         var message = new TextMessage { Body = Body };
         message.Participants.Add(new Recipient { PhoneNumber = Number });
 
-        await new ThrowingTextClient(log).SendMessage(message);
+        await Assert.ThrowsAsync<MessageException>(() => new ThrowingTextClient(log).SendMessage(message));
 
         Assert.Contains("InvalidOperationException", log.Text);
         Assert.DoesNotContain("   at ", log.Text);

@@ -26,7 +26,7 @@ public class SmartSmsV10Tests : OfflineTest
         return (new SmartSmsGatewayMessagingClient(Config, NullLogger<SmartSmsGatewayMessagingClient>.Instance, null, factory.Object), handler, factory);
     }
 
-    private const string Ok = "{\"data\":{\"status\":\"OK\",\"responses\":[[{\"messageid\":\"m1\",\"status\":\"OK\"}]]}}";
+    private const string Ok = "{\"data\":{\"status\":\"OK\",\"responses\":[{\"messageid\":\"m1\",\"status\":\"OK\"}]}}";
 
     [Fact]
     public async Task Send_UsesNamedHttpClient()
@@ -53,7 +53,7 @@ public class SmartSmsV10Tests : OfflineTest
     [Fact]
     public async Task SendText_ThreeRecipients_AllIdsReturned()
     {
-        const string body = "{\"data\":{\"status\":\"OK\",\"responses\":[[{\"messageid\":\"a\",\"status\":\"OK\"},{\"messageid\":\"b\",\"status\":\"OK\"},{\"messageid\":\"c\",\"status\":\"OK\"}]]}}";
+        const string body = "{\"data\":{\"status\":\"OK\",\"responses\":[{\"messageid\":\"a\",\"status\":\"OK\"},{\"messageid\":\"b\",\"status\":\"OK\"},{\"messageid\":\"c\",\"status\":\"OK\"}]}}";
         var (client, _, _) = Rig((HttpStatusCode.OK, body));
 
         var result = await client.SendText(new[] { "+1", "+2", "+3" }, "hi");
@@ -65,7 +65,7 @@ public class SmartSmsV10Tests : OfflineTest
     [Fact]
     public async Task SendText_ErrorOnALaterRecipient_IsReported()
     {
-        const string body = "{\"data\":{\"status\":\"ERROR\",\"responses\":[[{\"messageid\":\"a\",\"status\":\"OK\"},{\"messageid\":\"b\",\"status\":\"FAILED\",\"error\":\"rejected\"}]]}}";
+        const string body = "{\"data\":{\"status\":\"ERROR\",\"responses\":[{\"messageid\":\"a\",\"status\":\"OK\"},{\"messageid\":\"b\",\"status\":\"FAILED\",\"error\":\"rejected\"}]}}";
         var (client, _, _) = Rig((HttpStatusCode.OK, body));
 
         var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendText(new[] { "+1", "+2" }, "hi"));

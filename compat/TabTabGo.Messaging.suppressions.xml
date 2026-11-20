@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <!-- B10-15: Message, Participant and MessageFile are TabTabGo.Core Entity types; Message.UpdatedDate is a non-nullable DateTimeOffset -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:TabTabGo.Messaging.Models.Message.get_CreatedDate</Target>
+  </Suppression>
+  <!-- B10-15: Message, Participant and MessageFile are TabTabGo.Core Entity types; Message.UpdatedDate is a non-nullable DateTimeOffset -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:TabTabGo.Messaging.Models.Message.get_UpdatedDate</Target>
+  </Suppression>
+  <!-- B10-15: Message, Participant and MessageFile are TabTabGo.Core Entity types; Message.UpdatedDate is a non-nullable DateTimeOffset -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:TabTabGo.Messaging.Models.Message.set_CreatedDate(System.DateTimeOffset)</Target>
+  </Suppression>
+  <!-- B10-15: Message, Participant and MessageFile are TabTabGo.Core Entity types; Message.UpdatedDate is a non-nullable DateTimeOffset -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:TabTabGo.Messaging.Models.Message.set_UpdatedDate(System.Nullable{System.DateTimeOffset})</Target>
+  </Suppression>
+  <!-- B10-15: Message, Participant and MessageFile are TabTabGo.Core Entity types; Message.UpdatedDate is a non-nullable DateTimeOffset -->
+  <Suppression>
+    <DiagnosticId>CP0007</DiagnosticId>
+    <Target>T:TabTabGo.Messaging.Models.Message</Target>
+  </Suppression>
+  <!-- B10-15: Message, Participant and MessageFile are TabTabGo.Core Entity types; Message.UpdatedDate is a non-nullable DateTimeOffset -->
+  <Suppression>
+    <DiagnosticId>CP0007</DiagnosticId>
+    <Target>T:TabTabGo.Messaging.Models.MessageFile</Target>
+  </Suppression>
+  <!-- B10-15: Message, Participant and MessageFile are TabTabGo.Core Entity types; Message.UpdatedDate is a non-nullable DateTimeOffset -->
+  <Suppression>
+    <DiagnosticId>CP0007</DiagnosticId>
+    <Target>T:TabTabGo.Messaging.Models.Participant</Target>
+  </Suppression>
+</Suppressions>

@@ -218,7 +218,6 @@ class WorkflowHygieneTests(unittest.TestCase):
         self.assertIn("needs.guard.outputs.core_range", self.text)
 
     def test_release_build_requires_locked_restore(self):
-        self.assertIn("locked: 'true'", self.text)
         action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
         self.assertIn("require_lock_files.py", action)
 

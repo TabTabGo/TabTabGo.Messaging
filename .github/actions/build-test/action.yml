@@ -1,14 +1,10 @@
 name: build-test
-description: Restore, build, run the unit and integration tiers and the package audit for TabTabGo.Messaging.
+description: Restore (locked), build with warnings as errors, API compatibility, unit and integration tiers with coverage gate, and the package audit for TabTabGo.Messaging.
 inputs:
   configuration:
     description: Build configuration
     required: false
     default: Release
-  locked:
-    description: Require committed lock files and restore in locked mode with no unlocked fallback (release.yml)
-    required: false
-    default: 'false'
 runs:
   using: composite
   steps:
@@ -17,38 +13,40 @@ runs:
       with:
         global-json-file: global.json
 
-    - name: Restore
+    # Lock files are committed and restore is ALWAYS locked: there is no unlocked fallback. A missing lock file, or one that
+    # records a locally packed Core, fails here.
+    - name: Lock files present and free of -local packages
+      shell: bash
+      run: python3 .github/scripts/require_lock_files.py .
+
+    - name: Restore (locked)
+      shell: bash
+      run: dotnet restore TabTabGo.Messaging.sln --locked-mode
+
+    - name: Build (warnings are errors)
+      shell: bash
+      run: dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore -warnaserror
+
+    - name: API compatibility against the previous line (assembly mode, pinned tool)
+      shell: bash
+      run: |
+        dotnet tool restore
+        python3 scripts/apicompat.py
+
+    # Unit tier: no network, no Docker. Integration tier (in-process SMTP and IMAP fakes, Azurite container pinned by digest):
+    # loopback only. Both run here; the emulator container needs Docker, which ubuntu-latest has.
+    - name: Unit and integration tiers with coverage
       shell: bash
       env:
-        LOCKED: ${{ inputs.locked }}
-      run: |
-        if [ "$LOCKED" = "true" ]; then
-          # Release: lock files are mandatory, there is no unlocked fallback.
-          python3 .github/scripts/require_lock_files.py .
-          dotnet restore TabTabGo.Messaging.sln --locked-mode
-        elif ls src/*/packages.lock.json src/*/*/packages.lock.json >/dev/null 2>&1; then
-          dotnet restore TabTabGo.Messaging.sln --locked-mode
-        else
-          dotnet restore TabTabGo.Messaging.sln
-        fi
-
-    - name: Build
-      shell: bash
-      run: dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore
-
-    - name: Unit tier (no network, no Docker)
-      shell: bash
+        TESTCONTAINERS_RYUK_DISABLED: 'true' # ephemeral runner; a failed Ryuk start would hang the emulator tests
       run: >
-        dotnet test test/TabTabGo.Messaging.Tests -c ${{ inputs.configuration }} --no-build
-        --collect:"XPlat Code Coverage" --results-directory artifacts/test-results
+        dotnet test --solution TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-build
+        --coverlet --coverlet-output-format cobertura --results-directory coverage
 
-    - name: Integration tier (Azurite container)
+    - name: Coverage gate (line 85 / branch 75)
       shell: bash
-      run: >
-        dotnet test test/TabTabGo.Messaging.IntegrationTests -c ${{ inputs.configuration }} --no-build
-        --filter "Category=Integration" --results-directory artifacts/test-results
-        --blame-hang-timeout 5m
+      run: python3 scripts/coverage-gate.py coverage
 
-    - name: Vulnerable and deprecated package audit
+    - name: Vulnerable and deprecated package audit (no allow-list)
       shell: bash
       run: python3 .github/scripts/check_packages.py TabTabGo.Messaging.sln

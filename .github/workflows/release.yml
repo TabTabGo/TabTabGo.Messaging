@@ -36,8 +36,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/build-test
-        with:
-          locked: 'true'
       - name: Pack
         run: >
           dotnet pack TabTabGo.Messaging.sln -c Release --no-build
@@ -63,10 +61,19 @@ jobs:
       contents: write
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages-${{ needs.guard.outputs.version }}
           path: artifacts
+      - name: Refuse a version that is already on nuget.org (--skip-duplicate would make a re-run look green)
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: python3 .github/scripts/check_not_published.py --dir artifacts --version "$VERSION"
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         if: vars.USE_TRUSTED_PUBLISHING == 'true'
@@ -99,10 +106,19 @@ jobs:
       contents: write
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages-${{ needs.guard.outputs.version }}
           path: artifacts
+      - name: Refuse a version that is already on nuget.org (--skip-duplicate would make a re-run look green)
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: python3 .github/scripts/check_not_published.py --dir artifacts --version "$VERSION"
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         if: vars.USE_TRUSTED_PUBLISHING == 'true'
@@ -194,6 +210,10 @@ jobs:
           TFM: ${{ steps.guard.outputs.tfm }}
           CORE_RANGE: ${{ steps.guard.outputs.core_range }}
         run: python3 .github/scripts/inspect_packages.py artifacts --expect 12 --tfm "$TFM" --core-range "$CORE_RANGE" --stable
+      - name: Refuse a version that is already on nuget.org (--skip-duplicate would make a re-run look green)
+        env:
+          VERSION: ${{ steps.guard.outputs.version }}
+        run: python3 .github/scripts/check_not_published.py --dir artifacts --version "$VERSION"
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         if: vars.USE_TRUSTED_PUBLISHING == 'true'

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Release guard (spec 8.3, ADR 0006): validates a release tag before anything is built or published.
 
-Checks: tag syntax; the tagged commit is on origin/releases/vMAJ.MIN.x/*; Directory.Build.props TargetFramework is
-netMAJ.0; VersionPrefix equals MAJ.MIN.PATCH; the global.json SDK major equals MAJ. Writes `version` and `prerelease`
+Checks: tag syntax (ASCII digits, no leading zeros, one line); the tagged commit is on origin/releases/vMAJ.MIN.x/*; Directory.Build.props TargetFramework is
+netMAJ.0; the full tag version equals VersionPrefix[-VersionSuffix]; the global.json SDK major equals MAJ. Writes `version` and `prerelease`
 to $GITHUB_OUTPUT. With --stable-only the tag must not be a pre-release (used by the dispatch publish).
 """
 import argparse
@@ -14,7 +14,9 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(-(rc|preview)\.(\d+))?$")
+# ASCII digits only and no leading zeros: \d also matches other scripts' digits, and v010.0.0 / rc.01 are not canonical.
+NUM = r"(0|[1-9][0-9]*)"
+TAG_RE = re.compile(rf"^v{NUM}\.{NUM}\.{NUM}(-(rc|preview)\.{NUM})?$", re.ASCII)
 
 
 def fail(msg: str) -> None:
@@ -31,19 +33,30 @@ def prop(root: Path, name: str) -> str:
     return ""
 
 
+def optional_prop(root: Path, name: str) -> str:
+    tree = ET.parse(root / "Directory.Build.props")
+    for el in tree.getroot().iter(name):
+        if el.text and el.text.strip():
+            return el.text.strip()
+    return ""
+
+
 def core_range(root: Path) -> str:
     """The bounded TabTabGo.Core range of the line, read from Directory.Packages.props (TabTabGoCoreVersion default)."""
     text = (root / "Directory.Packages.props").read_text(encoding="utf-8-sig")
     m = re.search(r"<TabTabGoCoreVersion[^>]*>\s*([^<]+?)\s*</TabTabGoCoreVersion>", text)
     if not m or not re.fullmatch(r"[\[(][0-9A-Za-z.\-]+, ?[0-9A-Za-z.\-]+[\])]", m.group(1)):
         fail("TabTabGoCoreVersion in Directory.Packages.props is missing or is not a bounded range")
+    if "-local" in m.group(1):
+        fail("the default Core range is a -local version; local feeds must never be released")
     return m.group(1)
 
 
 def guard(tag: str, sha: str, root: Path, stable_only: bool, check_branch: bool = True) -> dict:
-    m = TAG_RE.match(tag)
+    # fullmatch on one line: `$` would accept a trailing newline.
+    m = TAG_RE.fullmatch(tag) if "\n" not in tag else None
     if not m:
-        fail(f"tag '{tag}' does not match ^v(\\d+)\\.(\\d+)\\.(\\d+)(-(rc|preview)\\.(\\d+))?$")
+        fail("tag does not match vMAJOR.MINOR.PATCH[-rc|preview.N] (ASCII digits, no leading zeros)")
     major, minor, patch = (int(m.group(i)) for i in (1, 2, 3))
     prerelease = m.group(4) is not None
     if stable_only and prerelease:
@@ -60,9 +73,12 @@ def guard(tag: str, sha: str, root: Path, stable_only: bool, check_branch: bool 
     tfm = prop(root, "TargetFramework")
     if tfm != f"net{major}.0":
         fail(f"TargetFramework is {tfm} but the tag major {major} requires net{major}.0")
+    # The FULL tag version is compared with the declared version (prefix plus suffix), so a -rc tag can only pass with a matching suffix.
     prefix = prop(root, "VersionPrefix")
-    if prefix != f"{major}.{minor}.{patch}":
-        fail(f"VersionPrefix is {prefix} but the tag is {major}.{minor}.{patch}")
+    suffix = optional_prop(root, "VersionSuffix")
+    declared = prefix + (f"-{suffix}" if suffix else "")
+    if declared != tag[1:]:
+        fail(f"tag version {tag[1:]} differs from the declared version {declared} (VersionPrefix + VersionSuffix)")
     sdk = json.loads((root / "global.json").read_text())["sdk"]["version"]
     if int(sdk.split(".")[0]) != major:
         fail(f"global.json SDK {sdk} does not match tag major {major}")

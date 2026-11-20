@@ -3,7 +3,7 @@
 
 Usage: coverage-gate.py <results-dir> [--line 85] [--branch 75] [--repo .]
 
-Reads every coverage.cobertura*.xml under the directory (coverlet.MTP writes one per test project run). The report files that were
+Reads every *coverage.cobertura*.xml (<TestProject>.coverage.cobertura.<stamp>.xml) under the directory (coverlet.MTP writes one per test project run). The report files that were
 merged are listed, with the number of src files and lines each contributed. Test and TestKit assemblies are ignored. Lines and
 branches are merged per (file, line) across reports (the maximum seen), so the same source covered by several test projects counts
 once. The per-assembly numbers are printed so a drop in one package cannot hide behind the total.
@@ -30,7 +30,7 @@ repo = pathlib.Path(args.repo)
 
 lines = {}      # (file, number) -> hits
 branches = {}   # (file, number) -> (covered, total) maximum seen
-reports = sorted(pathlib.Path(args.results).rglob("coverage.cobertura*.xml"))
+reports = sorted(pathlib.Path(args.results).rglob("*coverage.cobertura*.xml"))
 contributed = {}
 for report in reports:
     files = set()

@@ -184,6 +184,23 @@ class LockFileTests(unittest.TestCase):
             self.assertEqual(["a/a.csproj"], rl.missing(Path(d)))
 
 
+class PrintFailuresTests(unittest.TestCase):
+    def test_failed_tests_are_listed_with_their_first_detail_line(self):
+        import print_failures as pf
+        log = "\x1b[31mfailed Ns.Cls.Method(input: 1) (12ms)\x1b[0m\n  Assert.Equal() Failure\n  at x\npassed Ns.Cls.Other (1ms)\n    Ns.Cls.Old [FAIL]\n      boom\n"
+        self.assertEqual([("Ns.Cls.Method(input: 1)", "Assert.Equal() Failure"), ("Ns.Cls.Old", "boom")], pf.failures(log))
+
+    def test_a_clean_log_lists_nothing(self):
+        import print_failures as pf
+        self.assertEqual([], pf.failures("passed A (1ms)\ntotal: 3\n"))
+
+    def test_the_action_captures_the_whole_output_and_prints_names_on_failure(self):
+        action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
+        self.assertIn("tee test-output.txt", action)
+        self.assertIn("set -o pipefail", action)
+        self.assertIn("print_failures.py test-output.txt", action)
+
+
 class WorkflowHygieneTests(unittest.TestCase):
     """No actionlint/zizmor in this environment: pin the injection and ref-ambiguity rules textually."""
 

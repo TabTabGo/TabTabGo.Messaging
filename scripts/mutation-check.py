@@ -100,8 +100,12 @@ M = [
     ("M-36", "Tests", "src/TabTabGo.Messaging/Exceptions/MessageRedaction.cs",
      "|[\"\"'][^\\r\\n]*\";", "\";", "an unterminated quoted credential leaks after its first space"),
     ("M-37", "Queue.AzureStorage.Tests", "src/queue/TabTabGo.Messaging.Queue.AzureStorage/AzureStorageQueueManager.cs",
-     "ILogger<AzureStorageQueueManager> logger,\n        IOptions<AzureStorageConfiguration>? configuration = null)", "ILogger<AzureStorageQueueManager> logger)",
-     "two same-length constructors again: registration by type is ambiguous (QA bug 1)"),
+     "    internal AzureStorageQueueManager(QueueServiceClient serviceClient,", "    public AzureStorageQueueManager(QueueServiceClient serviceClient,",
+     "a second public two-argument constructor: registration by type is ambiguous (QA bug 1)"),
+    ("M-38", "Tests", "src/TabTabGo.Messaging/Exceptions/MessageRedaction.cs",
+     "|sig|signature|[\\w-]*[_-]sig\";", "|sig|signature\";", "x_sig / url_sig credential names are not masked (parity corpus)"),
+    ("M-39", "Tests", "src/TabTabGo.Messaging/Exceptions/MessageRedaction.cs",
+     "account[_-]?key|private[_-]?key|token", "account[_-]?key|token", "private_key / privateKey credential names are not masked (parity corpus)"),
 ]
 
 

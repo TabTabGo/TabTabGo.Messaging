@@ -23,9 +23,12 @@ internal static class MessageRedaction
     };
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
     // key=value, key: value, "key":"value" and 'key'='value', with a quoted value that may hold spaces.
-    // A credential name: anything that ENDS in one of the words (client_secret, refresh_token, clientSecret, Client-Secret, AccountKey,
-    // SharedAccessKey: a plain \b does not fire after '_'), or the exact names sig / signature (a suffix match would hit "design").
-    private const string Keys = @"[\w-]*(?:api[_-]?key|account[_-]?key|access[_-]?key|token|password|passwd|pwd|secret)|sig|signature";
+    // THE credential-name expression (shared with the v8 line through RedactionParityTests). A name that ENDS in one of the words:
+    // api key, access key (also shared / secret access key), account key, private key, token, secret, password, passwd, pwd, with
+    // any prefix (client_secret, refresh_token, clientSecret, Client-Secret, AccountKey, SharedAccessKey, private_key: a plain \b does
+    // not fire after '_'). Plus sig / signature as whole names and <x>_sig / <x>-sig (a plain suffix match would hit "design"). Names
+    // that merely START with a word (tokenizer, token_count, password_hash, secretary) are not credentials.
+    private const string Keys = @"[\w-]*(?:api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|token|secret|password|passwd|pwd)|sig|signature|[\w-]*[_-]sig";
     // A quoted value, with escaped quotes inside it; or an unterminated quote, which masks to the end of the line.
     private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|[""'][^\r\n]*";
     // JSON context ("key": value, 'key'=value): an unquoted value is a literal, so it ends at a comma or white space, and the closing

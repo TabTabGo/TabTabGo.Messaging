@@ -39,9 +39,16 @@ runs:
       shell: bash
       env:
         TESTCONTAINERS_RYUK_DISABLED: 'true' # ephemeral runner; a failed Ryuk start would hang the emulator tests
-      run: >
-        dotnet test --solution TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-build
-        --coverlet --coverlet-output-format cobertura --results-directory coverage
+      run: |
+        # The whole output is kept so a failure in a parallel full-solution run can never scroll out of the log.
+        set -o pipefail
+        dotnet test --solution TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-build \
+          --coverlet --coverlet-output-format cobertura --results-directory coverage 2>&1 | tee test-output.txt
+
+    - name: Failing test names
+      if: failure()
+      shell: bash
+      run: python3 .github/scripts/print_failures.py test-output.txt
 
     - name: Coverage gate (line 85 / branch 75)
       shell: bash

@@ -24,17 +24,16 @@ public class AzureStorageQueueManager : QueueManager
     }
 
     /// <summary>
-    /// Creates the manager over a host-built <see cref="QueueServiceClient"/> (managed identity, custom pipeline).
+    /// Creates the manager over a host-built <see cref="QueueServiceClient"/> (managed identity, custom pipeline) outside dependency
+    /// injection; with injection use <c>AddTabTabGoAzureStorageQueue(services, client)</c>. The type has exactly one public
+    /// constructor (the options one of 8.x), so registration by type always resolves it, with or without a client registered.
     /// </summary>
     /// <param name="serviceClient">The service client; it is used for every queue.</param>
     /// <param name="logger">The logger.</param>
-    /// <param name="configuration">
-    /// Ignored. It exists so that the container, which cannot choose between two constructors of the same length, prefers this one
-    /// when a <see cref="QueueServiceClient"/> is registered, and still resolves the options constructor when it is not
-    /// (registration by type, <c>AddSingleton&lt;IQueueManager, AzureStorageQueueManager&gt;()</c>, keeps working).
-    /// </param>
-    public AzureStorageQueueManager(QueueServiceClient serviceClient, ILogger<AzureStorageQueueManager> logger,
-        IOptions<AzureStorageConfiguration>? configuration = null)
+    public static AzureStorageQueueManager Create(QueueServiceClient serviceClient, ILogger<AzureStorageQueueManager> logger) =>
+        new(serviceClient, logger);
+
+    internal AzureStorageQueueManager(QueueServiceClient serviceClient, ILogger<AzureStorageQueueManager> logger)
     {
         ArgumentNullException.ThrowIfNull(serviceClient);
         ArgumentNullException.ThrowIfNull(logger);

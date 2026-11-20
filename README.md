@@ -181,14 +181,15 @@ reported exactly one break (B10-15).
 | B10-16 | `MessageException` carries the HTTP status of its code: 400 `MESSAGING_NO_RECIPIENTS`, 404 `MESSAGING_IMAP_FOLDER_NOT_FOUND`, 502 `MESSAGING_EMAIL_SEND_FAILED`, `MESSAGING_TEXT_SEND_FAILED`, `NOTIFICATION_FAILED`, `MESSAGING_QUEUE_SEND_FAILED`, 503 `NOTIFICATION_PROVIDERS_NOT_FOUND`, `MESSAGING_TIMEOUT`; 500 otherwise | hosts using Core's middleware return these statuses |
 | B10-17 | the failed-email code is `MESSAGING_EMAIL_SEND_FAILED` (8.x: `SEND_MESSAGE_EMAIL_FAILED`) | callers that compare the code string |
 
-Changes found while implementing v10 that are **not in spec 6.4** (proposed as B10-18 to B10-21 for the architect):
+Changes found while implementing v10 that are **not in spec 6.4** (proposed as B10-18 to B10-22 for the architect):
 
 | Id | Change | What to do |
 |---|---|---|
 | B10-18 | `SendText` on Twilio returns a result with `Properties["failed"]` when only some recipients failed; a total failure is a `MessageException` whose `Message` is generic and whose `Detail` holds Sid, error code and Twilio's message; a provider exception never escapes as `AggregateException`; SmartSmsGateway wraps HTTP failures in `MessageException` | catch `MessageException` |
 | B10-19 | `AzureStorageQueueManager` keeps one client per queue name, creates the queue once and no longer calls `Exists`; a blank queue name throws `ArgumentException`; a failed send is a `QueueException` (it could be dropped silently before) | none |
 | B10-20 | SendGrid, Twilio, SmartSmsGateway and Expo use named `HttpClient`s from `IHttpClientFactory` when registered (`AddTabTabGo*` registers them); SendGrid failures are results with `ErrorCode` and a sanitised `MessageException` instead of a raw `Exception` | register through `AddTabTabGo*` |
-| B10-21 | redaction masks a credential through the next white space in `key=value` text and keeps the JSON shape in JSON (`{"password":"[secret]"}`); a `Basic` token without digits is masked | none |
+| B10-21 | redaction masks a credential through the next white space in `key=value` text and keeps the JSON shape in JSON (`{"password":"[secret]"}`); a `Basic` token without digits is masked; credential names are any name ending in api/access/account/private key, token, secret, password, passwd or pwd, plus `sig`, `signature` and `<x>_sig` (one expression shared with v8 through `RedactionParityTests`) | none |
+| B10-22 | `AzureStorageQueueManager`: one public constructor (8.x options one); the `QueueServiceClient` path is `AddTabTabGoAzureStorageQueue(services, client)` or `AzureStorageQueueManager.Create(client, logger)` | hosts that register options and a client keep the options path; opt in to the client explicitly |
 
 **Upgrading a consumer (what net10 forces).** Moving to net10 means Microsoft.Extensions.* 10: a consumer that pins `Microsoft.Extensions.*`,
 `Microsoft.AspNetCore.*` or `Microsoft.EntityFrameworkCore.*` packages at 8.x in its own projects gets **NU1605** (package downgrade) and must move
@@ -196,11 +197,11 @@ those pins to 10.x first (Lisa 2 pins several at 8.x). Third-party packages buil
 `Z.EntityFramework.Plus.EFCore` 8.x does not restore next to EF Core 10, so consumers must upgrade their EF-dependent third-party packages to
 EF Core 10 builds before taking `TabTabGo.Messaging` 10 (and `TabTabGo.Core` 10).
 
-**Registration by type keeps working.** `AzureStorageQueueManager` now has two constructors that take a logger and one more service
-(`IOptions<AzureStorageConfiguration>` or a `QueueServiceClient`). The client constructor has an ignored optional third parameter so the
-container is never ambiguous: `AddSingleton<IQueueManager, AzureStorageQueueManager>()` resolves with the options only (as on 8.x), with a
-`QueueServiceClient` only, or with both (the client is then used). Tests pin the three shapes; every other client resolves by type with and without
-the optional services.
+**Registration by type keeps working.** `AzureStorageQueueManager` has exactly one public constructor, the 8.x one
+(`IOptions<AzureStorageConfiguration>`, `ILogger<AzureStorageQueueManager>`), so `AddSingleton<IQueueManager, AzureStorageQueueManager>()`
+resolves it as on 8.x, also when a `QueueServiceClient` is registered next to the options (the options path is used). The client path is explicit:
+`AddTabTabGoAzureStorageQueue(services, queueServiceClient)` or, outside dependency injection, `AzureStorageQueueManager.Create(client, logger)`.
+Tests pin the shapes; every other client resolves by type with and without its optional services.
 
 **Registration (FR-17).** Each provider package has `AddTabTabGo*` extension methods in `Microsoft.Extensions.DependencyInjection`
 (`AddTabTabGoSmtpEmail`, `AddTabTabGoImapEmail`, `AddTabTabGoSendGridEmail`, `AddTabTabGoTwilioSms`, `AddTabTabGoTwilioWhatsApp`,

@@ -131,12 +131,13 @@ public class TwilioV10Tests : OfflineTest
     [Fact]
     public async Task SendText_TransportFailure_IsAMessageException_WithTheTextSendCode()
     {
-        var (rest, _) = Rest(_ => throw new HttpRequestException($"connection to {Number} refused"));
+        var (rest, _) = Rest(_ => throw new HttpRequestException($"connection to host-internal-name for {Number} refused"));
 
         var ex = await Assert.ThrowsAsync<MessageException>(() => Sms(rest).SendText(new[] { Number }, "hi"));
 
         Assert.Equal("MESSAGING_TEXT_SEND_FAILED", ex.Code);
         Assert.DoesNotContain("971501234567", ex.ToString());
+        Assert.DoesNotContain("host-internal-name", ex.ToString()); // provider text is never copied, only the exception type
     }
 
     [Fact]

@@ -140,7 +140,8 @@ def main() -> int:
             time.sleep(1.1)  # a fresh mtime, so the incremental build cannot reuse the previous mutant's output
             os.utime(path)
             try:
-                result = subprocess.run(["dotnet", "test", "--project", f"test/TabTabGo.Messaging.{project}", "-c", "Release", "--no-restore"],
+                result = subprocess.run(["dotnet", "test", "--project", f"test/TabTabGo.Messaging.{project}", "-c", "Release", "--no-restore",
+                                         "-p:TreatWarningsAsErrors=false", "-p:WarningsAsErrors="],
                                         cwd=clone, text=True, capture_output=True, env=env, timeout=900)
                 out = result.stdout + result.stderr
             finally:

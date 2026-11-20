@@ -18,6 +18,7 @@ using TabTabGo.Messaging.Models;
 
 namespace TabTabGo.Messaging.Email.SendGrid
 {
+    /// <summary>Sends email through the SendGrid v3 API over the named <see cref="HttpClient"/> <see cref="HttpClientName"/>; failures are failed results with a sanitised <see cref="Exceptions.MessageException"/>.</summary>
     public class SendGridEmailMessagingClient : BaseEmailMessagingClient
     {
         /// <summary>Name of the <see cref="HttpClient"/> requested from <see cref="IHttpClientFactory"/>.</summary>

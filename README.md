@@ -3,9 +3,8 @@
 Port-and-adapter packages for outbound and inbound messaging: email (SMTP, IMAP, SendGrid), text (Twilio SMS and
 WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa 2, VPortal and Techio EPMi.
 
-> **Do not use 8.0.0.** `NotificationManager` never sends a notification, text `SendMessage` without a message
-> service throws, and the IMAP client still accepts any server certificate in 8.0.0 (all fixed in 8.0.1).
-> **8.0.1 is the first usable line**; migrate straight to 8.0.1 (`--new-version 8.0.1` for the migration script).
+> This is the **v10 line** (`net10.0`, `TabTabGo.Core` 10). Use 8.0.1 on .NET 8 (8.0.0 must not be used: the notification manager
+> never sends, text `SendMessage` throws without a message service and IMAP accepts any certificate).
 >
 > Renamed from `TTG.Messaging.*` at 8.0.0 (ADR 0008). The old ids stay at 6.0.2203.306 and receive no new versions.
 
@@ -15,7 +14,7 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 |---|---|
 | `TabTabGo.Messaging` | domain: models, enums, `MessageException`, ports. The only package that references `TabTabGo.Core` |
 | `TabTabGo.Messaging.Email` | email port, base client, `EmailConfiguration` |
-| `TabTabGo.Messaging.Email.Smtp` | SMTP (System.Net.Mail on v8, MailKit from v10) |
+| `TabTabGo.Messaging.Email.Smtp` | SMTP over MailKit (System.Net.Mail on v8) |
 | `TabTabGo.Messaging.Email.Imap` | IMAP, read-only (MailKit) |
 | `TabTabGo.Messaging.Email.SendGrid` | SendGrid |
 | `TabTabGo.Messaging.Text` | text port, base client |
@@ -31,7 +30,7 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 | Line | Branch | TFM | `TabTabGo.Core` | Version |
 |---|---|---|---|---|
 | v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.0.1, 9.0.0)` | 8.0.0, then 8.0.1 |
-| v10 | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0-rc.1, 10.0.0 |
+| v10 (this) | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0 |
 | v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0-rc.N |
 
 .NET 8 support ends 2026-11-10. A Messaging line is tagged only after its `TabTabGo.Core` line is on nuget.org.
@@ -156,55 +155,117 @@ Notes for 8.0.1 callers:
 
 ## 4. Upgrading 8.x to 10.x
 
-See the B10 rows of the specification (`tabtabgo/docs/messaging-modernization/spec.md` section 6.4). The v10 line is
-not part of this branch.
+Prerequisites: net10.0 and `TabTabGo.Core` 10.0.0 (`[10.0.0, 11.0.0)`). Microsoft.Extensions.* 10, MailKit 5, Twilio 8.2 and
+Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change; the API compatibility check against 8.0.1
+(`scripts/apicompat.py`) reports exactly one break (B10-15), recorded in `compat/`.
+
+| Id | Change | What to do |
+|---|---|---|
+| B10-1 | net10.0 only; `TabTabGo.Core` `[10.0.0, 11.0.0)` | move the consumer to .NET 10 and Core 10 |
+| B10-2 | `Senders` / `Recipients` setters **replace** the participants of that type (they merged); the getters never throw and return a new list; `AddSender` / `AddRecipient` add | code that relied on the merge assigns the full list |
+| B10-3 | email `SendMessage` throws `MessageException` on a provider failure, with or without a message service (it returned true without one) | catch `MessageException` (HTTP 502) |
+| B10-4 | text `SendMessage` throws `MessageException` instead of returning false | catch `MessageException` (HTTP 502, or the provider code such as `TWILIO_30003`) |
+| B10-5 | `Broadcast(message, saveMessage)` sends on email and text; `UpdateMessage` throws `NotSupportedException` on every channel | remove calls that expected `NotImplementedException` |
+| B10-6 | SMTP transport is MailKit: strict TLS; port 465 is implicit TLS; STARTTLS on other ports when `EnableSSL`; no authentication when `UserName` is empty; `Timeout` (30 s) applies to every network call; the callback overloads `await` the send and call the callbacks of that send only (`successCallback` / `errorCallback` properties are no longer assigned); the default port is no longer written back into `Port`; `AllowInvalidCertificates` and `Security` (`Auto`, `None`, `StartTls`, `SslOnConnect`) are new | re-test your relay in a trial; set `Security` explicitly when `Auto` is wrong for it |
+| B10-7 | `NotificationManager` sends; `Broadcast(string, string, ...)` is `[Obsolete]` and throws `MESSAGING_NO_RECIPIENTS`; `Notify(..., save)` is honoured; the list overload sends the title; recipients that are not devices with a token are skipped; the provider is matched ordinally; status is `Draft` then `Sent` or `Fail` (recorded after the results are known) | none |
+| B10-8 | `MobileParticipant` equality includes `Token` and `NotificationProvider` | sets and dictionaries of mobile participants |
+| B10-9 | `MessageResult.Exception` and `MessageFile.Content` are not serialised (either JSON engine) | persisted results lose stack traces (intended) |
+| B10-10 | IMAP: strict certificates (`AllowInvalidCertificates` is the opt-out); the client is `IDisposable` / `IAsyncDisposable`; `SendEmail` throws `NotSupportedException`; connect, login and a missing folder throw `MessageException` (`MESSAGING_IMAP_CONNECT_FAILED`, `MESSAGING_IMAP_LOGIN_FAILED`, `MESSAGING_IMAP_FOLDER_NOT_FOUND`, 404) instead of `Exception`; SORT is used only when the server offers it; attachment bytes are the decoded content | catch `MessageException`; dispose the client |
+| B10-12 | Expo payload: priority `Low` is sent as `normal` (and `Normal` as `default`), `badge` is numeric, `ttl` and `expiration` are separate fields (the default `ttl` is left out when the message has its own `expiration`), the caller's `Properties` are untouched, results follow the order of the devices given (not `DisplayName`), the HTTP status decides success | none |
+| B10-13 | logs and exception text contain no bodies, numbers, addresses, subjects, tokens or queue payloads | log queries that searched message text |
+| B10-14 | the `BaseEmailMessagingClient` / `BaseTextMessagingClient` constructors and abstract members keep their shape (nullable annotations only) | none |
+| B10-15 | **`Message`, `Participant`, `MessageFile` are `TabTabGo.Core.Entities.Entity`.** `Properties` is an obsolete alias of `ExtraProperties` (typed `IDictionary<string, object?>`, not serialised; the bag is flattened by both JSON engines). `Message.UpdatedDate` is a non-nullable `DateTimeOffset` (it was `DateTimeOffset?`). New members: `CreatedBy`, `UpdatedBy`, `IsEnabled` | compare `UpdatedDate` to `default`; map or ignore the new members when you persist the models |
+| B10-16 | `MessageException` carries the HTTP status of its code: 400 `MESSAGING_NO_RECIPIENTS`, 404 `MESSAGING_IMAP_FOLDER_NOT_FOUND`, 502 `MESSAGING_EMAIL_SEND_FAILED`, `MESSAGING_TEXT_SEND_FAILED`, `NOTIFICATION_FAILED`, `MESSAGING_QUEUE_SEND_FAILED`, 503 `NOTIFICATION_PROVIDERS_NOT_FOUND`, `MESSAGING_TIMEOUT`; 500 otherwise | hosts using Core's middleware return these statuses |
+| B10-17 | the failed-email code is `MESSAGING_EMAIL_SEND_FAILED` (8.x: `SEND_MESSAGE_EMAIL_FAILED`) | callers that compare the code string |
+
+Changes found while implementing v10 that are **not in spec 6.4** (proposed as B10-18 to B10-21 for the architect):
+
+| Id | Change | What to do |
+|---|---|---|
+| B10-18 | `SendText` on Twilio returns a result with `Properties["failed"]` when only some recipients failed; a total failure is a `MessageException` whose `Message` is generic and whose `Detail` holds Sid, error code and Twilio's message; a provider exception never escapes as `AggregateException`; SmartSmsGateway wraps HTTP failures in `MessageException` | catch `MessageException` |
+| B10-19 | `AzureStorageQueueManager` keeps one client per queue name, creates the queue once and no longer calls `Exists`; a blank queue name throws `ArgumentException`; a failed send is a `QueueException` (it could be dropped silently before) | none |
+| B10-20 | SendGrid, Twilio, SmartSmsGateway and Expo use named `HttpClient`s from `IHttpClientFactory` when registered (`AddTabTabGo*` registers them); SendGrid failures are results with `ErrorCode` and a sanitised `MessageException` instead of a raw `Exception` | register through `AddTabTabGo*` |
+| B10-21 | redaction masks a credential through the next white space in `key=value` text and keeps the JSON shape in JSON (`{"password":"[secret]"}`); a `Basic` token without digits is masked | none |
+
+**Registration (FR-17).** Each provider package has `AddTabTabGo*` extension methods in `Microsoft.Extensions.DependencyInjection`
+(`AddTabTabGoSmtpEmail`, `AddTabTabGoImapEmail`, `AddTabTabGoSendGridEmail`, `AddTabTabGoTwilioSms`, `AddTabTabGoTwilioWhatsApp`,
+`AddTabTabGoSmartSmsGateway`, `AddTabTabGoExpoNotifications`, `AddTabTabGoAzureStorageQueue`). Each takes a configuration section or an
+`Action<TOptions>`, validates the required options at start-up (`ValidateOnStart`; the failure names the option, never a value) and
+registers the client with the right lifetime.
 
 ## 5. Send contract and error codes
 
-v8 keeps the 6.x send behaviour. The single send contract (throw `MessageException` on a provider failure, no
-retries) arrives on v10 (ADR 0005). Status codes per error code arrive on v10; on v8 `MessageException` is HTTP 500.
+One contract for every channel (ADR 0005):
+
+- `SendMessage` and `Broadcast` return `true` on success and throw `MessageException` on failure, with or without an
+  `IMessageService`. The status sequence is `Draft` then `Sent` or `Fail`, each recorded once and only when a service exists.
+- A partial success (some recipients failed) returns `true`; the failures are counted in the result.
+- `SendEmail` / `SendText` return a `MessageResult`; invalid input throws `ArgumentException`.
+- No automatic retry on any send. Network calls honour the `CancellationToken` and (email) `EmailConfiguration.Timeout`.
+- `UpdateMessage` throws `NotSupportedException`.
+
+| Code | HTTP | When |
+|---|---|---|
+| `MESSAGING_NO_RECIPIENTS` | 400 | no recipient of the channel's kind |
+| `MESSAGING_IMAP_FOLDER_NOT_FOUND` | 404 | the IMAP folder does not exist |
+| `MESSAGING_EMAIL_SEND_FAILED` | 502 | an email send failed |
+| `MESSAGING_TEXT_SEND_FAILED` | 502 | a text send failed (provider codes such as `TWILIO_30003` are kept) |
+| `NOTIFICATION_FAILED` | 502 | every device failed, or no provider handled the devices |
+| `MESSAGING_QUEUE_SEND_FAILED` | 502 | a queue send failed (`QueueException`) |
+| `NOTIFICATION_PROVIDERS_NOT_FOUND` | 503 | no notification provider is registered |
+| `MESSAGING_IMAP_CONNECT_FAILED` / `MESSAGING_IMAP_LOGIN_FAILED` | 500 | IMAP connect or login failed |
+
+`MessageException.Message` is a generic, client-safe text chosen from the code; the provider text is redacted into `Detail` and
+`ToString()` for server-side logs and is never serialised. `InnerException` is a redacted copy of the provider exception.
 
 ## 6. Logging and redaction
 
-v8 keeps the 6.x logging. Message content and addresses are removed from logs on v10 (FR-15).
+Logs and exception text carry ids, counts, provider names, status and error codes, never a message body, subject, file content, phone
+number, email address, push token or queue payload. Free text that must be kept (provider errors, status lines) goes through
+`MessageRedaction`: addresses and runs of four or more digits are replaced (OTPs included); `HTTP/1.1 503`, SDK versions such as
+`8.0.400` and three-digit status codes survive; Bearer and Basic credentials, SendGrid keys, Expo push tokens and `key=value` /
+JSON credentials (api key, token, password, secret) are masked (the value only), and the text is cut to 200 characters.
 
 ## 7. Testing
 
-Three tiers (ADR 0004):
+Three tiers (ADR 0004), all offline; the live provider tests were deleted:
 
-| Tier | Category | Needs | Command |
-|---|---|---|---|
-| Unit | none | nothing (no network; a network guard fails any socket use) | `dotnet test --filter "Category!=Integration&Category!=Live"` |
-| Integration | `Integration` | Docker (Azurite container); skipped with a message when Docker is absent | `dotnet test --filter "Category=Integration"` |
-| Live smoke | `Live` | environment variables; never in CI | not part of the v8 line |
+| Tier | Needs | What |
+|---|---|---|
+| Unit | nothing (a network guard fails any test that opens a socket) | `TabTabGo.Messaging.*.Tests`: Moq on the provider interfaces (`ISmtpClient`, `IImapClient`, `ITwilioRestClient`, `QueueServiceClient`), recorded-HTTP handlers for SendGrid, Expo and SmartSmsGateway |
+| Integration | loopback; Docker for Azurite | `TabTabGo.Messaging.IntegrationTests`: an in-process SMTP server, an in-process IMAP server, a loopback TLS listener for the IMAP certificate check, and an Azurite container (image pinned by digest) for the Azure queue |
+| Live smoke | - | not shipped on this line |
+
+```
+dotnet test --solution TabTabGo.Messaging.sln -c Release --coverlet --coverlet-output-format cobertura --results-directory coverage
+python3 scripts/coverage-gate.py coverage     # line 85 / branch 75 on src/
+python3 scripts/mutation-check.py             # mutation table, on a scratch clone of HEAD (never the working tree)
+```
 
 ## 8. Building and releasing
 
-- `global.json` pins the SDK line; `Directory.Build.props` holds the version (`VersionPrefix`) and metadata;
-  `Directory.Packages.props` holds all package versions (Central Package Management).
-- `TabTabGo.Core` is resolved from the bounded range `[8.0.1, 9.0.0)`. Until Core 8.0.1 is on nuget.org, build against a
-  local pack:
-
-  ```
-  python3 tabtabgo/scripts/pack-core-local.py --line v8
-  dotnet build TabTabGo.Messaging.sln -p:TabTabGoCoreVersion=8.0.1-local.<sha> \
-    --source https://api.nuget.org/v3/index.json --source <workspace>/tabtabgo/.local-nuget
-  ```
-
-  A package that depends on a `-local` Core is refused by `release.yml`.
-- **Pre-tag condition for v8.0.0:** after `TabTabGo.Core` 8.0.1 is on nuget.org, generate and commit
-  `packages.lock.json` for every project with `dotnet restore -p:RestorePackagesWithLockFile=true` (a plain restore never
-  creates the first lock file, because the lock file is only used once it exists). `release.yml` requires them and
-  restores in locked mode with no unlocked fallback; `ci.yml` locks as soon as they exist.
-- **Stable publishing fails closed.** The `publish-stable` job runs only when the repository variable
-  `STABLE_PUBLISH_MODE` is exactly `environment` (public repository, `nuget-stable` environment with a required
-  reviewer). Otherwise the only stable path is the `workflow_dispatch` run of `release.yml` (input `tag`), which must run
-  from `refs/heads/master`, as a first attempt by an actor in `RELEASE_APPROVERS`. Recommended owner settings: a tag
-  protection ruleset for `v*` and a ruleset that blocks branches named `v*`. Other variables: `NUGET_USER`,
-  `USE_TRUSTED_PUBLISHING`. **Owner action:** delete the `NUGET_KEY` secret after the first successful trusted publish.
-- `ci.yml` validates pull requests (never publishes, no secrets). `release.yml` runs on a `v*` tag, checks the tag
-  against the release branch, the TFM, `VersionPrefix` and `global.json`, builds, tests, packs and inspects the 12
-  packages, then publishes (pre-releases automatically, stable releases after approval).
+- `global.json` pins the SDK (10.0.401, `latestPatch`) and selects the Microsoft.Testing.Platform runner for `dotnet test`;
+  `Directory.Build.props` holds the version (`VersionPrefix` / `VersionSuffix`) and metadata; `Directory.Packages.props` holds all
+  package versions (Central Package Management).
+- `TabTabGo.Core` is resolved from the bounded range `[10.0.0, 11.0.0)`. Until Core 10.0.0 is on nuget.org, build against the local
+  pack: `python3 scripts/local-core.py` writes the git-ignored `nuget.local.config`; then
+  `export TabTabGoCoreVersion=10.0.0-local.<sha>` and `dotnet restore --configfile nuget.local.config`.
+- **Lock files** are committed and restore is always `--locked-mode` (CI and release). Until Core 10.0.0 is published they record the
+  locally packed Core, so CI restore fails closed (expected) and `release.yml` refuses a lock file that mentions `-local`
+  (`require_lock_files.py`). After publishing Core run `python3 scripts/refresh-locks.py` and commit.
+- `dotnet tool restore` installs the pinned ApiCompat tool (`.config/dotnet-tools.json`, exact version, no roll-forward).
+  `python3 scripts/apicompat.py` compares the built assemblies with the previous line (8.0.1) in assembly mode:
+  `--baseline-dir <folder with 8.0.1 nupkgs packed from the v8 tip>` locally; on CI it downloads 8.0.1 from nuget.org and checks
+  the SHA-256 values pinned in the script (`BASELINE_SHA256`, to be filled in when 8.0.1 is published; empty refuses to run).
+- `ci.yml` validates pull requests (never publishes, no secrets). `release.yml` runs on a `v*` tag: the guard checks the tag
+  (ASCII digits, no leading zeros) against the release branch, the TFM, `VersionPrefix[-VersionSuffix]` (the full tag version) and
+  `global.json`; it builds with warnings as errors, runs apicompat, the tiers, the coverage gate and the audit (no allow-list), packs and
+  inspects the 12 packages, then publishes after `check_not_published.py` (a version already on nuget.org fails the re-run);
+  pre-releases automatically, stable releases through the protected environment or the dispatch fallback. Publishing uses trusted
+  publishing; every action is pinned by SHA. Nothing is pushed, tagged or published from a developer machine.
+- **Stable publishing fails closed**: the `publish-stable` job needs `STABLE_PUBLISH_MODE` = `environment` (public repository,
+  `nuget-stable` environment with a required reviewer); otherwise the only stable path is the `workflow_dispatch` run from `master` or
+  `releases/v*` by an actor in `RELEASE_APPROVERS` (first attempt only).
 
 ## 9. License
 

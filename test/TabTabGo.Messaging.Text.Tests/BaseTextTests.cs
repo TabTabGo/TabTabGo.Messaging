@@ -161,6 +161,18 @@ public class BaseTextTests : OfflineTest
     }
 
     [Fact]
+    public async Task SendMessage_FailureWithAnotherException_LogsOnlyTheTypeName()
+    {
+        var log = new CapturingLogger<BaseTextMessagingClient>();
+        var client = new TestTextClient(logger: log) { Behaviour = () => throw new InvalidOperationException("host-internal-name rejected the code") };
+
+        await Assert.ThrowsAsync<MessageException>(() => client.SendMessage(Text()));
+
+        Assert.Contains("InvalidOperationException", log.Text);
+        Assert.DoesNotContain("host-internal-name", log.Text);
+    }
+
+    [Fact]
     public async Task Broadcast_Sends_AndRecordsWhenSaved()
     {
         var service = new RecordingMessageService<TextMessage>();

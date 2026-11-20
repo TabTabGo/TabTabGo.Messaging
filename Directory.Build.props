@@ -8,8 +8,8 @@
     <!-- v10: nullable annotations everywhere; every nullable warning is an error (spec 6.5). -->
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- CS1591 (missing XML comment) stays a visible warning: documenting every public member is tracked debt, not a build break. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);CS1591;CS1570;CS1572;CS1573;CS1574;CS1584;CS1587;CS1658</WarningsNotAsErrors>
+    <!-- CS1591 (missing XML comment) is an error: every public type and member is documented. The other XML-doc rules stay warnings. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);CS1570;CS1572;CS1573;CS1574;CS1584;CS1587;CS1658</WarningsNotAsErrors>
   </PropertyGroup>
 
   <PropertyGroup Label="Version (ADR 0001)">

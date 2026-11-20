@@ -28,15 +28,16 @@ message.Recipients = new List<Recipient> { new Recipient { Email = "someone@exam
 
 ## Errors
 
-`MessageException` derives from `TabTabGo.Core.Exceptions.ApiException`. `Code` is an alias of `ErrorCode`. On v8 the
-HTTP status stays 500.
+`MessageException` derives from `TabTabGo.Core.Exceptions.ApiException`. `Code` is an alias of `ErrorCode`. The HTTP status follows the
+code (400, 404, 502, 503; 500 otherwise); `MessagingErrorCodes` lists the codes. `Message` is generic; the redacted provider text is in `Detail`.
 
 ## Limitations
 
-- On v8 the models are unchanged from 6.x (they do not inherit Core's `Entity`; that arrives on v10).
-- `Senders` / `Recipients` getters return a new list; assign the property to change participants.
+- `Message`, `Participant` and `MessageFile` are Core `Entity` types: `ExtraProperties` is the only extension bag (flattened by both JSON engines); `Properties` is an obsolete alias.
+- `Senders` / `Recipients` getters return a new list: assign the property (it replaces every participant of that type) or use `AddSender` / `AddRecipient`.
 
 ## Changelog
 
+- **10.0.0** - net10.0; `TabTabGo.Core` `[10.0.0, 11.0.0)`; see the solution README (section 4) for the migration table of this release.
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.

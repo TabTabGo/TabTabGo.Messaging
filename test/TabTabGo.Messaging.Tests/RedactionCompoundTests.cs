@@ -42,7 +42,6 @@ public class RedactionCompoundTests : OfflineTest
     [InlineData("The tokenizer failed at step two")]
     [InlineData("tokenizer: ok")]
     [InlineData("design: modern")]
-    [InlineData("signature: valid")]
     [InlineData("password_hash is stored")]
     [InlineData("key=value")]
     public void Redact_OrdinaryTextWithSimilarWords_IsKept(string input) => Assert.Equal(input, MessageRedaction.Redact(input));

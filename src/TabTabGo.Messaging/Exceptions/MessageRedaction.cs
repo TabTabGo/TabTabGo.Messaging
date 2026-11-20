@@ -22,19 +22,28 @@ internal static class MessageRedaction
         new(@"\bSG\.[\w\-]{8,}\.[\w\-]{8,}", RegexOptions.Compiled, Timeout),
     };
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
-    private const string Keys = @"api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|secret";
-    // A quoted value, with escaped quotes inside it.
-    private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'";
+    // Credential names. A key is a whole identifier (letters, digits, '_' and '-') that ENDS in one of these words, so
+    // compound names (client_secret, clientSecret, Client-Secret, refresh_token, db_password, x-api-key, AccountKey,
+    // SharedAccessKey) are covered, while "tokenizer" and "design" are not. "sig" (shared-access signatures) counts only
+    // as a whole segment: "sig" or "<something>-sig" / "<something>_sig".
+    private const string Names = @"api[_-]?key|access[_-]?key|account[_-]?key|shared[_-]?access[_-]?key|secret[_-]?access[_-]?key|private[_-]?key|token|secret|password|passwd|pwd";
+    private const string Key = @"(?:[\w\-]*?(?:" + Names + @")|(?:[\w\-]*[_\-])?sig)";
+    // A quoted value, with escaped quotes inside it; an unterminated quote cannot be bounded, so it masks to the end of the line.
+    private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|""[^\r\n]*|'[^\r\n]*";
     // JSON context ("key": value, 'key'=value): an unquoted value is a literal, so it ends at a comma or white space, and the closing
     // brackets that follow it are kept; anything else inside it is part of the value.
     private static readonly Regex JsonKeyValue = new(
-        @"(?i)(?<prefix>([""'])\b(" + Keys + @")\b\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>(?<q>[""'])" + Key + @"\k<q>\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
     // contains '}', ']', ')', '>' or '&' is masked whole (when in doubt, more is masked).
     private static readonly Regex PlainKeyValue = new(
-        @"(?i)(?<prefix>\b(" + Keys + @")\b\s*[=:]\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
-    // Basic credentials (base64 containing a digit, '=', '+' or '/', so the word "Basic" in ordinary text is left alone).
-    private static readonly Regex BasicAuth = new(@"(?i)\bBasic\s+(?=[A-Za-z0-9+/]*[0-9=+/])[A-Za-z0-9+/]{8,}=*", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>(?<![\w\-])" + Key + @"\s*[=:]\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
+    // Authorization: Basic <anything up to a separator>: masked whatever the token looks like.
+    private static readonly Regex AuthorizationBasic = new(@"(?i)\bAuthorization\s*[:=]\s*Basic\s+[^\s,;""']+", RegexOptions.Compiled, Timeout);
+    // A bare "Basic <token>": a token that looks like base64 (a digit, '=', '+', '/' or an upper-case letter after the first
+    // character) is masked, so the word "Basic" followed by an ordinary word is left alone.
+    private static readonly Regex BasicAuth = new(@"(?i)\bBasic\s+[A-Za-z0-9+/]{8,}=*", RegexOptions.Compiled, Timeout);
+    private static readonly Regex Base64Looking = new(@"[0-9=+/]|(?<=.)[A-Z]", RegexOptions.Compiled, Timeout);
     private static readonly Regex Email = new(@"[^\s@<>""',;]+@[^\s@<>""',;]+", RegexOptions.Compiled, Timeout);
     // Privacy first: any run of four or more digits (with any separators between them) is replaced. A small allowlist
     // keeps only "HTTP/1.1 503" and short dotted versions such as 8.0.400. A "code" rule is deliberately absent: "Your verification code: 482913" must not survive; provider error codes travel in ErrorCode. Each repetition
@@ -68,7 +77,8 @@ internal static class MessageRedaction
             var masked = ExpoToken.Replace(capped, "ExponentPushToken[redacted]");
             masked = SecretPatterns[0].Replace(masked, "Bearer [secret]");
             masked = SecretPatterns[1].Replace(masked, "[secret]");
-            masked = BasicAuth.Replace(masked, "Basic [secret]");
+            masked = AuthorizationBasic.Replace(masked, "Authorization: Basic [secret]");
+            masked = BasicAuth.Replace(masked, m => Base64Looking.IsMatch(m.Value.Substring(m.Value.LastIndexOfAny(new[] { ' ', '\t' }) + 1)) ? "Basic [secret]" : m.Value);
             masked = JsonKeyValue.Replace(masked, MaskValue);
             masked = PlainKeyValue.Replace(masked, MaskValue);
             var clean = Number.Replace(Email.Replace(masked, "[email]"), m => m.Groups["keep"].Success ? m.Value : "[number]");

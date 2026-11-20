@@ -21,6 +21,12 @@ public static class MessagingErrorCodes
     /// <summary>The requested IMAP folder does not exist.</summary>
     public const string ImapFolderNotFound = "MESSAGING_IMAP_FOLDER_NOT_FOUND";
 
+    /// <summary>The IMAP server could not be reached.</summary>
+    public const string ImapConnectFailed = "MESSAGING_IMAP_CONNECT_FAILED";
+
+    /// <summary>The IMAP login was refused.</summary>
+    public const string ImapLoginFailed = "MESSAGING_IMAP_LOGIN_FAILED";
+
     /// <summary>A message could not be added to a queue.</summary>
     public const string QueueSendFailed = "MESSAGING_QUEUE_SEND_FAILED";
 }

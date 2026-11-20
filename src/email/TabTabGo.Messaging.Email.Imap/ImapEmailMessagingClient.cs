@@ -20,7 +20,7 @@ using MessagePriority = TabTabGo.Messaging.Enums.MessagePriority;
 
 namespace TabTabGo.Messaging.Email.Imap
 {
-    public class ImapEmailMessagingClient : Email.BaseEmailMessagingClient
+    public class ImapEmailMessagingClient : Email.BaseEmailMessagingClient, IDisposable, IAsyncDisposable
     {
         private ImapClient imapClient;
         private EmailConfiguration config;
@@ -35,6 +35,18 @@ namespace TabTabGo.Messaging.Email.Imap
                 ServerCertificateValidationCallback = this.CertificateValidator
             };
         }
+        public ImapEmailMessagingClient(IOptions<EmailConfiguration> configuration, ILogger<ImapEmailMessagingClient> logger,
+            IMessageService<Models.EmailMessage>? messageService, IImapClientFactory clientFactory)
+            : this(configuration, logger, messageService)
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
         public async Task<List<ImapEmailMessage>> GetMessages(string folderName, bool downloadAttachments = true,
             int limit = 0, bool reverseOrder = true)
         {

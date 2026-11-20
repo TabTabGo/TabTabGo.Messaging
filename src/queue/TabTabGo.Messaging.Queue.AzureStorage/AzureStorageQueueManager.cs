@@ -42,6 +42,9 @@ public class AzureStorageQueueManager : QueueManager
         _queueClientFactory = serviceClient.GetQueueClient;
     }
 
+    /// <summary>Creates the manager over a host-built client.</summary>
+    public static AzureStorageQueueManager Create(QueueServiceClient serviceClient, ILogger<AzureStorageQueueManager> logger) => throw new NotImplementedException();
+
     /// <summary>Test seam: lets unit tests supply a fake <see cref="QueueClient"/> (InternalsVisibleTo).</summary>
     internal AzureStorageQueueManager(IOptions<AzureStorageConfiguration> configuration, ILogger<AzureStorageQueueManager> logger,
         Func<string, string, QueueClient> queueClientFactory)

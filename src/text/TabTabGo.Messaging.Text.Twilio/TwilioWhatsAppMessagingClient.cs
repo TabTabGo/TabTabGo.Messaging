@@ -28,6 +28,11 @@ public class TwilioWhatsAppMessagingClient : BaseTextMessagingClient
         _options = options.Value;
     }
 
+    internal TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
+        IMessageService<TextMessage>? messageService, Func<TwilioConfiguration, ITwilioRestClient> restClientFactory) : this(options, logger, messageService)
+    {
+    }
+
     /// <summary>Test seam (InternalsVisibleTo): a fake REST client replaces the real one.</summary>
     internal TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
         IMessageService<TextMessage>? messageService, ITwilioRestClient restClient) : this(options, logger, messageService)

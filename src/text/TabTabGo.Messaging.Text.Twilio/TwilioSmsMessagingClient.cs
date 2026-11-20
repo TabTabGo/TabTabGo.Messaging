@@ -30,7 +30,12 @@ namespace TabTabGo.Messaging.Text.Twilio
             _options = options.Value;
         }
 
-        /// <summary>Test seam (InternalsVisibleTo): a fake REST client replaces the process-global Twilio client.</summary>
+        internal TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
+        IMessageService<TextMessage>? messageService, Func<TwilioConfiguration, ITwilioRestClient> restClientFactory) : this(options, logger, messageService)
+    {
+    }
+
+    /// <summary>Test seam (InternalsVisibleTo): a fake REST client replaces the process-global Twilio client.</summary>
         internal TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
             IMessageService<TextMessage>? messageService, ITwilioRestClient restClient) : this(options, logger, messageService)
         {

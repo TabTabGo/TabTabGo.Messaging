@@ -22,7 +22,14 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
 
         public SmartSmsGatewayMessagingClient(IOptions<SmartSmsGatewayConfiguration> options,
             ILogger<SmartSmsGatewayMessagingClient> logger,
-            IMessageService<TextMessage>? messageService = null)
+            IMessageService<TextMessage>? messageService)
+            : this(options, logger, messageService, () => new HttpClient())
+        {
+        }
+
+        public SmartSmsGatewayMessagingClient(IOptions<SmartSmsGatewayConfiguration> options,
+            ILogger<SmartSmsGatewayMessagingClient> logger, IMessageService<TextMessage>? messageService = null,
+            IHttpClientFactory? httpClientFactory = null)
             : this(options, logger, messageService, () => new HttpClient())
         {
         }

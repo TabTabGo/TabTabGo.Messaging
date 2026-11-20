@@ -205,7 +205,7 @@ public class Backport801NotificationTests : OfflineTest
 
         Assert.True(await Manager(Provider(_ => true), service).Broadcast(ToDevices(device), saveMessage: true));
 
-        Assert.Equal(new[] { MessageEvent.Sent }, service.Events);
+        Assert.Equal(new[] { MessageEvent.Draft, MessageEvent.Sent }, service.Events);
         Assert.True(((MessageResult)device.Properties["NotificationResult"]).Succeeded);
     }
 
@@ -224,7 +224,7 @@ public class Backport801NotificationTests : OfflineTest
 
         await Assert.ThrowsAsync<MessageException>(() => Manager(Provider(_ => false), service).Notify(new MobileParticipant { Token = "t" }, "b", "t"));
 
-        Assert.Equal(new[] { MessageEvent.Sent, MessageEvent.Fail }, service.Events);
+        Assert.Equal(new[] { MessageEvent.Draft, MessageEvent.Fail }, service.Events);
     }
 
     [Fact]
@@ -249,8 +249,8 @@ public class Backport801NotificationTests : OfflineTest
     }
 
     [Fact]
-    public async Task UpdateMessage_IsNotImplemented_OnV8() =>
-        await Assert.ThrowsAsync<NotImplementedException>(() => Manager(Provider(_ => true)).UpdateMessage(Guid.NewGuid(), Message()));
+    public async Task UpdateMessage_IsNotSupported() =>
+        await Assert.ThrowsAsync<NotSupportedException>(() => Manager(Provider(_ => true)).UpdateMessage(Guid.NewGuid(), Message()));
 
     // ---- Broadcast(string, string): decision B -------------------------------------------------------------------------
 

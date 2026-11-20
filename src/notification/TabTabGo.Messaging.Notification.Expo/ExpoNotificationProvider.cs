@@ -1,368 +1,222 @@
-using System;
-using System.Linq;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
-using Newtonsoft.Json.Linq;
-
+using System.Globalization;
 using Microsoft.Extensions.Options;
-using System.Net.Http;
+using Newtonsoft.Json.Linq;
+using TabTabGo.Messaging.Enums;
 using TabTabGo.Messaging.Exceptions;
 using TabTabGo.Messaging.Models;
 
-namespace TabTabGo.Messaging.Notification.Expo
+namespace TabTabGo.Messaging.Notification.Expo;
+
+/// <summary>
+/// Expo push provider. Messages go out in batches of <see cref="ExpoConfiguration.MaxMessageSendPerRequest"/> through the named
+/// <see cref="HttpClient"/> <see cref="HttpClientName"/> (a shared client for the process when no factory is registered). Every
+/// device gets exactly one result, in the order the devices were given; a failed batch (transport, HTTP status, unreadable body,
+/// fewer tickets than messages) fails every device of that batch. The caller's message and its properties are never modified.
+/// </summary>
+public class ExpoNotificationProvider : INotificationProvider
 {
-    public class ExpoNotificationProvider : INotificationProvider
+    /// <summary>Name of the <see cref="HttpClient"/> requested from <see cref="IHttpClientFactory"/>.</summary>
+    public const string HttpClientName = "TabTabGo.Messaging.Notification.Expo";
+
+    private static readonly HttpClient SharedHttpClient = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) });
+
+    private static readonly string[] ReservedKeys = { "category", "subtitle", "sound", "badge", "channelId", "expiration", "ttl" };
+
+    private readonly ExpoConfiguration _configuration;
+    private readonly Func<HttpClient> _httpClient;
+
+    /// <inheritdoc />
+    public string Provider => "Expo";
+
+    /// <summary>Creates the provider with the shared HTTP client.</summary>
+    public ExpoNotificationProvider(IOptions<ExpoConfiguration> configuration) : this(configuration, () => SharedHttpClient)
     {
-        private readonly ExpoConfiguration _configuration;
-        private readonly Func<HttpClient> _httpClientFactory;
+    }
 
-        public string Provider => "Expo";
+    /// <summary>Creates the provider over the named <see cref="HttpClient"/> of <paramref name="httpClientFactory"/>.</summary>
+    public ExpoNotificationProvider(IOptions<ExpoConfiguration> configuration, IHttpClientFactory httpClientFactory)
+        : this(configuration, () => httpClientFactory.CreateClient(HttpClientName))
+    {
+    }
 
-        public ExpoNotificationProvider(
-            IOptions<ExpoConfiguration> configuration
-        ) : this(configuration, () => new HttpClient())
+    /// <summary>Test seam (InternalsVisibleTo): supplies the HTTP transport.</summary>
+    internal ExpoNotificationProvider(IOptions<ExpoConfiguration> configuration, Func<HttpClient> httpClientFactory)
+    {
+        _configuration = configuration.Value;
+        _httpClient = httpClientFactory;
+    }
+
+    /// <inheritdoc />
+    public async Task<IDictionary<MobileParticipant, MessageResult>> PushNotification(
+        IEnumerable<MobileParticipant> users, NotificationMessage message,
+        CancellationToken cancellationToken = default(CancellationToken))
+    {
+        var config = _configuration;
+        var template = MapExpoMessage(message, config);
+        // MSG-61: one list, in the caller's order, drives both the messages sent and the pairing of results with devices.
+        var devices = users.ToList();
+        var expoMessages = devices.Select(device => WithToken(template, device.Token!)).ToList();
+        var batchSize = Math.Max(1, config.MaxMessageSendPerRequest);
+        var results = new List<MessageResult>();
+        for (var offset = 0; offset < expoMessages.Count; offset += batchSize)
         {
+            var batch = expoMessages.Skip(offset).Take(batchSize).ToList();
+            results.AddRange(await PushBatch(batch, config, cancellationToken).ConfigureAwait(false));
         }
 
-        public ExpoNotificationProvider(IOptions<ExpoConfiguration> configuration, IHttpClientFactory httpClientFactory)
-            : this(configuration, () => new HttpClient())
+        // MSG-31: Participant equality includes the device token, but the dictionary compares by reference so two entries of
+        // one device list can never collide (the signature is unchanged).
+        var byDevice = new Dictionary<MobileParticipant, MessageResult>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < devices.Count; i++)
         {
+            byDevice[devices[i]] = results[i];
         }
 
-        /// <summary>Test seam (InternalsVisibleTo): supplies the HTTP transport.</summary>
-        internal ExpoNotificationProvider(IOptions<ExpoConfiguration> configuration, Func<HttpClient> httpClientFactory)
+        return byDevice;
+    }
+
+    private async Task<IReadOnlyList<MessageResult>> PushBatch(IList<JObject> messages, ExpoConfiguration config, CancellationToken cancellationToken)
+    {
+        var results = new List<MessageResult>();
+        HttpResponseMessage? response = null;
+        try
         {
-            _configuration = configuration.Value;
-            _httpClientFactory = httpClientFactory;
+            var client = _httpClient();
+            using var content = new StringContent(new JArray(messages).ToString(), System.Text.Encoding.UTF8, "application/json");
+            response = await client.PostAsync(config.PushUrl, content, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // MSG-61: a transport failure fails every message of the batch, so later results stay aligned.
+            return Failed(messages.Count, "Expo request failed", ex, "EXPO_REQUEST_FAILED");
         }
 
-        public async Task<IDictionary<MobileParticipant, MessageResult>> PushNotification(
-            IEnumerable<MobileParticipant> users, NotificationMessage message,
-            CancellationToken cancellationToken = default(CancellationToken))
+        using (response)
         {
-            var config = _configuration;
-
-            var expoMessage = MapExpoMessage(message, config);
-            // MSG-61: one ordered list drives both the messages sent and the pairing of results with users.
-            var orderedUsers = users.OrderBy(ud => ud.DisplayName).ToList();
-            var expoMessages = orderedUsers.Select(ud => GetExpoMessage(ud.Token!, expoMessage)).ToList();
-            int total = expoMessages.Count;
-            int numberBatches = (int) Math.Ceiling((decimal) total / config.MaxMessageSendPerRequest);
-            var results = new List<MessageResult>();
-            for (int i = 0; i < numberBatches; i++)
+            if (!response.IsSuccessStatusCode)
             {
-                var messages = expoMessages.Skip(i * config.MaxMessageSendPerRequest)
-                    .Take(config.MaxMessageSendPerRequest).ToList();
-                results.AddRange(await PushNotification(messages, config, cancellationToken));
-            }
-            //TODO handle the message error 
-            // Should add to queue to get message status 
-
-            //TODO find better way to join message sent and user
-            // MSG-31: Participant.Equals ignores the device token, so two devices of one user are "equal";
-            // the dictionary compares by reference (the signature is unchanged).
-            var userMessageResult = new Dictionary<MobileParticipant, MessageResult>(ReferenceEqualityComparer.Instance);
-            for (int i = 0; i < orderedUsers.Count; i++)
-            {
-                if (i < results.Count)
-                {
-                    userMessageResult[orderedUsers[i]] = results[i];
-                }
-            }
-
-            return userMessageResult;
-        }
-
-        private async Task<IEnumerable<MessageResult>> PushNotification(IList<JObject> messages,
-            ExpoConfiguration config, CancellationToken cancellationToken)
-        {
-            HttpResponseMessage? response = null;
-            var results = new List<MessageResult>();
-            using (var client = _httpClientFactory())
-            {
-                //client.Headers.Add("accept", "application/json");
-                //client.Headers.Add("accept-encoding", "gzip, deflate");
-                //client.Headers.Add("Content-Type", "application/json");
-                var body = JArray.FromObject(messages);
-                try
-                {
-                    response = await client.PostAsync(config.PushUrl,
-                        new StringContent(body.ToString(), System.Text.Encoding.UTF8, "application/json"));
-                }
-                catch (Exception ex)
-                {
-                    // MSG-61: a transport failure fails every message of the batch, so later results stay aligned.
-                    results.AddRange(messages.Select(_ => new MessageResult {Exception = MessageException.Sanitize(ex), Succeeded = false}));
-                }
+                // MSG-64: the status decides, whatever the body says.
+                return Failed(messages.Count, $"Expo answered HTTP {(int)response.StatusCode}", null, "EXPO_HTTP_ERROR");
             }
 
-            if (response != null)
             try
             {
-                //if(response.StatusCode == HttpStatusCode.OK || response.StatusCode == HttpStatusCode.Created || response.StatusCode == HttpStatusCode.Accepted)
+                var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                var json = JObject.Parse(body);
+                foreach (var error in json["errors"] ?? new JArray())
                 {
-                    var content = await response.Content.ReadAsStringAsync();
-                    var json = JObject.Parse(content);
-                    if (json["errors"] != null)
-                    {
-                        foreach (var error in json["errors"]!)
-                        {
-                            results.Add(new MessageResult
-                            {
-                                Exception = new MessageException(message: error["message"]!.ToString(),
-                                    code: error["code"]!.ToString()),
-                                Succeeded = false
-                            });
-                        }
-                    }
+                    results.Add(Failure(error["message"]?.ToString() ?? "Expo reported an error", error["code"]?.ToString()));
+                }
 
-                    if (json["data"] != null)
-                    {
-                        foreach (var item in json["data"]!)
-                        {
-                            if (item["status"]!.ToString() == "ok")
-                            {
-                                results.Add(new MessageResult
-                                    {IdentifierToken = item["id"]!.ToString(), Succeeded = true});
-                            }
-                            else
-                            {
-                                results.Add(new MessageResult
-                                {
-                                    Exception = new MessageException(message: item["message"]!.ToString(),
-                                        code: item["details"]?["error"]?.ToString()),
-                                    Succeeded = false
-                                });
-                            }
-                        }
-                    }
+                foreach (var item in json["data"] ?? new JArray())
+                {
+                    results.Add(item["status"]?.ToString() == "ok"
+                        ? new MessageResult { IdentifierToken = item["id"]?.ToString(), Succeeded = true }
+                        : Failure(item["message"]?.ToString() ?? "Expo reported an error", item["details"]?["error"]?.ToString()));
                 }
             }
-            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or NullReferenceException or InvalidCastException)
+            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or InvalidCastException)
             {
                 // A gateway page (HTML) or an unexpected shape: no partial result is trustworthy.
-                results.Clear();
-                results.Add(new MessageResult { Succeeded = false, Exception = new MessageException("Expo response could not be read", ex, "EXPO_BAD_RESPONSE") });
+                return Failed(messages.Count, "Expo response could not be read", ex, "EXPO_BAD_RESPONSE");
             }
-
-            // MSG-61: exactly one result per message, whatever Expo answered (a request-level {"errors":[...]} body
-            // carries fewer entries than messages and would shift every later batch).
-            if (results.Count != messages.Count)
-            {
-                var firstError = results.FirstOrDefault(r => r.Exception != null)?.Exception;
-                var detail = results.Count == 0 ? "Expo returned no result" : $"Expo returned {results.Count} result(s) for {messages.Count} message(s)";
-                return messages.Select(_ => new MessageResult { Succeeded = false, Exception = new MessageException(detail, firstError, "EXPO_BAD_RESPONSE") }).ToList();
-            }
-
-            return results;
         }
 
-        private JObject GetExpoMessage(string token, JObject message)
+        // MSG-61: exactly one result per message, whatever Expo answered (a request-level {"errors":[...]} body carries fewer
+        // entries than messages and would shift every later batch).
+        if (results.Count != messages.Count)
         {
-            dynamic expoMessage = message.DeepClone();
-            expoMessage.to = token;
-            return expoMessage;
+            var firstError = results.FirstOrDefault(r => r.Exception != null)?.Exception;
+            var detail = results.Count == 0 ? "Expo returned no result" : $"Expo returned {results.Count} result(s) for {messages.Count} message(s)";
+            return Failed(messages.Count, detail, firstError, "EXPO_BAD_RESPONSE");
         }
 
-        /// <summary>
-        ///   {
-        ///     /**
-        ///     * An Expo push token specifying the recipient of this message.
-        ///     */
-        ///    to: string,
-        ///    
-        ///    /**
-        ///     * A JSON object delivered to your app. It may be up to about 4KiB; the total
-        ///     * notification payload sent to Apple and Google must be at most 4KiB or else
-        ///     * you will get a "Message Too Big" error.
-        ///     */
-        ///    data?: Object,
-        ///    
-        ///    /**
-        ///     * The title to display in the notification. Devices often display this in
-        ///     * bold above the notification body. Only the title might be displayed on
-        ///     * devices with smaller screens like Apple Watch.
-        ///     */
-        ///    title?: string,
-        ///    
-        ///    /**
-        ///     * The message to display in the notification
-        ///     */
-        ///    body?: string,
-        ///    
-        ///    /**
-        ///     * Time to Live: the number of seconds for which the message may be kept
-        ///     * around for redelivery if it hasn't been delivered yet. Defaults to
-        ///     * `undefined` in order to use the respective defaults of each provider.
-        ///     * These are 0 for iOS/APNs and 2419200 (4 weeks) for Android/FCM.
-        ///     *
-        ///     * On Android, we make a best effort to deliver messages with zero TTL
-        ///     * immediately and do not throttle them.
-        ///     *
-        ///     * However, note that setting TTL to a low value (e.g. zero) can prevent
-        ///     * normal-priority notifications from ever reaching Android devices that are
-        ///     * in doze mode. In order to guarantee that a notification will be delivered,
-        ///     * TTL must be long enough for the device to wake from doze mode.
-        ///     *
-        ///     * This field takes precedence over `expiration` when both are specified.
-        ///     */
-        ///    ttl?: number,
-        ///    
-        ///    /**
-        ///     * A timestamp since the UNIX epoch specifying when the message expires. This
-        ///     * has the same effect as the `ttl` field and is just an absolute timestamp
-        ///     * instead of a relative time.
-        ///     */
-        ///    expiration?: number,
-        ///    
-        ///    /**
-        ///     * The delivery priority of the message. Specify "default" or omit this field
-        ///     * to use the default priority on each platform, which is "normal" on Android
-        ///     * and "high" on iOS.
-        ///     *
-        ///     * On Android, normal-priority messages won't open network connections on
-        ///     * sleeping devices and their delivery may be delayed to conserve the battery.
-        ///     * High-priority messages are delivered immediately if possible and may wake
-        ///     * sleeping devices to open network connections, consuming energy.
-        ///     *
-        ///     * On iOS, normal-priority messages are sent at a time that takes into account
-        ///     * power considerations for the device, and may be grouped and delivered in
-        ///     * bursts. They are throttled and may not be delivered by Apple. High-priority
-        ///     * messages are sent immediately. Normal priority corresponds to APNs priority
-        ///     * level 5 and high priority to 10.
-        ///     */
-        ///    priority?: 'default' | 'normal' | 'high',
-        ///    
-        ///    // iOS-specific fields
-        ///    
-        ///    /**
-        ///     * The subtitle to display in the notification below the title
-        ///     */
-        ///    subtitle?: string,
-        ///    
-        ///    /**
-        ///     * A sound to play when the recipient receives this notification. Specify
-        ///     * "default" to play the device's default notification sound, or omit this
-        ///     * field to play no sound.
-        ///     *
-        ///     * Note that on apps that target Android 8.0+ (if using `expo build`, built
-        ///     * in June 2018 or later), this setting will have no effect on Android.
-        ///     * Instead, use `channelId` and a channel with the desired setting.
-        ///     */
-        ///    sound?: 'default' | null,
-        ///    
-        ///    /**
-        ///     * Number to display in the badge on the app icon. Specify zero to clear the
-        ///     * badge.
-        ///     */
-        ///    badge?: number,
-        ///    
-        ///    /**
-        ///     * ID of the Notification Category through which to display this notification.
-        ///     * 
-        ///     * To send a notification with category to the Expo client, prefix the string
-        ///     * with the experience ID (`@user/experienceId:yourCategoryId`). For standalone/ejected
-        ///     * applications, use plain `yourCategoryId`.
-        ///     */
-        ///    _category?: string
-        ///    
-        ///    // Android-specific fields
-        ///    
-        ///    /**
-        ///     * ID of the Notification Channel through which to display this notification
-        ///     * on Android devices. If an ID is specified but the corresponding channel
-        ///     * does not exist on the device (i.e. has not yet been created by your app),
-        ///     * the notification will not be displayed to the user.
-        ///     *
-        ///     * If left null, a "Default" channel will be used, and Expo will create the
-        ///     * channel on the device if it does not yet exist. However, use caution, as
-        ///     * the "Default" channel is user-facing and you may not be able to fully
-        ///     * delete it.
-        ///     */
-        ///    channelId?: string
-        ///   }
-        /// </summary>
-        /// <param name="message"></param>
-        /// <param name="config"></param>
-        /// <returns></returns>
-        internal static JObject MapExpoMessage(NotificationMessage message, ExpoConfiguration config)
+        return results;
+    }
+
+    private static MessageResult Failure(string message, string? code) => new()
+    {
+        Succeeded = false,
+        ErrorCode = code,
+        ErrorMessage = "The notification could not be delivered.",
+        Exception = new MessageException(message, code),
+    };
+
+    private static List<MessageResult> Failed(int count, string detail, Exception? cause, string code) =>
+        Enumerable.Range(0, count).Select(_ => new MessageResult
         {
-            dynamic expoMsg = new JObject();
+            Succeeded = false,
+            ErrorCode = code,
+            ErrorMessage = "The notification could not be delivered.",
+            Exception = new MessageException(detail, MessageException.Sanitize(cause), code),
+        }).ToList();
 
-            expoMsg.title = message.Subject;
-            expoMsg.priority = message.Priority.ToString().ToLower();
-            expoMsg.body = message.Body;
+    private static JObject WithToken(JObject template, string token)
+    {
+        var clone = (JObject)template.DeepClone();
+        clone["to"] = token;
+        return clone;
+    }
 
-            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("category"))
+    /// <summary>
+    /// Builds the Expo message (https://docs.expo.dev/push-notifications/sending-notifications/): title, body, priority
+    /// (<c>default</c> / <c>normal</c> / <c>high</c>), <c>ttl</c> or <c>expiration</c> (a <c>ttl</c> wins at Expo, so the default
+    /// <c>ttl</c> is left out when the message carries its own <c>expiration</c>), numeric <c>badge</c>, <c>sound</c>,
+    /// <c>subtitle</c>, <c>_category</c>, <c>channelId</c>, and a <c>data</c> object with the remaining properties, the file names
+    /// and a <c>message</c> block. The message's properties are only read.
+    /// </summary>
+    internal static JObject MapExpoMessage(NotificationMessage message, ExpoConfiguration config)
+    {
+        var properties = message.ExtraProperties ?? new Dictionary<string, object?>(); // a caller may have assigned null through the obsolete alias
+        string? Text(string key) => properties.TryGetValue(key, out var value) ? Convert.ToString(value, CultureInfo.InvariantCulture) : null;
+        long? Number(string key) => long.TryParse(Text(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+
+        var expo = new JObject
+        {
+            ["title"] = message.Subject,
+            ["priority"] = message.Priority switch
             {
-                expoMsg._category = message.ExtraProperties["category"]?.ToString();
-                message.ExtraProperties.Remove("category");
-            }
+                MessagePriority.High => "high",
+                MessagePriority.Low => "normal",
+                _ => "default",
+            },
+            ["body"] = message.Body,
+        };
 
-            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("subtitle"))
-            {
-                expoMsg.subtitle = message.ExtraProperties["subtitle"]?.ToString();
-                message.ExtraProperties.Remove("subtitle");
-            }
+        if (Text("category") is { } category) expo["_category"] = category;
+        if (Text("subtitle") is { } subtitle) expo["subtitle"] = subtitle;
+        if (Text("sound") is { } sound) expo["sound"] = sound;
+        if (Number("badge") is { } badge) expo["badge"] = badge;
+        if (Text("channelId") is { } channelId) expo["channelId"] = channelId;
 
-            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("sound"))
-            {
-                expoMsg.sound = message.ExtraProperties["sound"]?.ToString();
-                message.ExtraProperties.Remove("sound");
-            }
-
-            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("badge"))
-            {
-                expoMsg.badge = message.ExtraProperties["badge"]?.ToString();
-                message.ExtraProperties.Remove("badge");
-            }
-
-            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("channelId"))
-            {
-                expoMsg.channelId = message.ExtraProperties["channelId"]?.ToString();
-                message.ExtraProperties.Remove("channelId");
-            }
-
-            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("expiration"))
-            {
-                expoMsg.ttl = int.Parse(message.ExtraProperties["expiration"]!.ToString()!);
-                message.ExtraProperties.Remove("expiration");
-            }
-            else
-            {
-                expoMsg.ttl = config.DefaultExpiration;
-            }
-
-            if (message.ExtraProperties != null && message.ExtraProperties.ContainsKey("ttl"))
-            {
-                expoMsg.ttl = int.Parse(message.ExtraProperties["ttl"]!.ToString()!);
-                message.ExtraProperties.Remove("ttl");
-            }
-            else
-            {
-                expoMsg.ttl = config.DefaultTtl;
-            }
-
-            if (expoMsg.data == null)
-            {
-                expoMsg.data = new JObject();
-            }
-
-            if (message.ExtraProperties != null && message.ExtraProperties.Any())
-            {
-                expoMsg.data = JObject.FromObject(message.ExtraProperties); // MSG-60: a dictionary is not a JToken
-            }
-
-            if (message.Files != null && message.Files.Any())
-            {
-                expoMsg.data.files = JArray.FromObject(message.Files.Select(f => f.FileName).ToArray());
-            }
-
-            // Add title and message 
-            expoMsg.data.message = JObject.FromObject(new {title = message.Subject, body = message.Body});
-
-            return expoMsg;
+        var ttl = Number("ttl");
+        var expiration = Number("expiration");
+        if (ttl != null)
+        {
+            expo["ttl"] = ttl;
         }
+        else if (expiration == null && config.DefaultTtl != null)
+        {
+            expo["ttl"] = config.DefaultTtl;
+        }
+
+        if (expiration != null) expo["expiration"] = expiration;
+        else if (config.DefaultExpiration != null) expo["expiration"] = config.DefaultExpiration;
+
+        // The data the app receives: every property that is not an Expo field, the file names and the message block.
+        var data = new JObject();
+        foreach (var item in properties.Where(p => !ReservedKeys.Contains(p.Key, StringComparer.Ordinal)))
+        {
+            data[item.Key] = item.Value == null ? JValue.CreateNull() : JToken.FromObject(item.Value);
+        }
+
+        if (message.Files is { Count: > 0 })
+        {
+            data["files"] = JArray.FromObject(message.Files.Select(f => f.FileName).ToArray());
+        }
+
+        data["message"] = JObject.FromObject(new { title = message.Subject, body = message.Body });
+        expo["data"] = data;
+        return expo;
     }
 }

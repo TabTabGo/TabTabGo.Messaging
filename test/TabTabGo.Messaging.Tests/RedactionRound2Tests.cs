@@ -40,6 +40,18 @@ public class RedactionRound2Tests
         new object[] { "camel key names", string.Concat(Enumerable.Repeat("aKey", 20_000)) + "=x" },
         new object[] { "cut expo token", "ExponentPushToken[" + new string('a', 100_000) },
         new object[] { "cut sg key", "SG." + new string('a', 100_000) },
+        new object[] { "authorization unknown scheme, many tokens", "Authorization: " + string.Concat(Enumerable.Repeat("aa1 ", 30_000)) },
+        new object[] { "authorization unknown scheme, repeated headers", string.Concat(Enumerable.Repeat("Authorization: Foo ab1 ", 10_000)) },
+        new object[] { "authorization long tokens", "Authorization: " + new string('a', 60_000) + " " + new string('b', 60_000) },
+        new object[] { "authorization mixed case symbol", "Authorization: x " + string.Concat(Enumerable.Repeat("aB-", 40_000)) },
+        new object[] { "attribute scanner, repeated openers", string.Concat(Enumerable.Repeat("<a ", 30_000)) },
+        new object[] { "attribute scanner, quote openers", string.Concat(Enumerable.Repeat("<a x=\"", 20_000)) },
+        new object[] { "attribute scanner, unterminated quote", "<add key=\"ApiKey\" value=\"" + new string('a', 50_000) },
+        new object[] { "attribute scanner, 50k quotes", "<a " + string.Concat(Enumerable.Repeat("\"", 50_000)) },
+        new object[] { "attribute scanner, alternating quotes", "<add key=\"ApiKey\" " + string.Concat(Enumerable.Repeat("\"'", 25_000)) },
+        new object[] { "attribute scanner, many value attributes", "<add key=\"ApiKey\" " + string.Concat(Enumerable.Repeat("value=\"x\" ", 10_000)) },
+        new object[] { "attribute scanner, unquoted values", "<add key=\"ApiKey\" " + string.Concat(Enumerable.Repeat("value=x ", 20_000)) },
+        new object[] { "attribute scanner, tag never closed", "<add key=\"ApiKey\" value=\"x\" " + new string('a', 60_000) },
         new object[] { "key names", string.Concat(Enumerable.Repeat("secret_", 20_000)) + "key=x" },
     };
 

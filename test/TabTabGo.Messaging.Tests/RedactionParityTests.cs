@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 80 cases).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 83 cases).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -74,6 +74,10 @@ public class RedactionParityTests
         ("{\\\"token_count\\\":5,\\\"name\\\":\\\"bob\\\"}", "{\\\"token_count\\\":5,\\\"name\\\":\\\"bob\\\"}"),
         ("{\\\"\\\\u0070assword\\\":\\\"X\\\"}", "{\\\"\\\\u[number]assword\\\":\\\"[secret]\\\"}"),
         ("{\"\\\\u0070assword\":\"V\"}", "{\"\\\\u[number]assword\":\"[secret]\"}"),
+        // Embedded JSON: a secret holding a quote, ending in a backslash, holding an escaped newline: nothing of it survives.
+        ("{\\\"password\\\":\\\"p\\\\\\\"w\\\",\\\"n\\\":1}", "{\\\"password\\\":\\\"[secret]\\\",\\\"n\\\":1}"),
+        ("{\\\"password\\\":\\\"x\\\\\\\\\\\",\\\"n\\\":1}", "{\\\"password\\\":\\\"[secret]\\\",\\\"n\\\":1}"),
+        ("{\\\"password\\\":\\\"a\\\\nb\\\\\\\"c\\\\\\\\\\\",\\\"n\\\":1}", "{\\\"password\\\":\\\"[secret]\\\",\\\"n\\\":1}"),
         // A four-digit escape in a key is rewritten by the digit-run rule (cosmetic: the value is still masked).
         ("{\"\\u0074oken\":\"p1\"}", "{\"\\u[number]oken\":\"[secret]\"}"),
         ("key SG.abcdefghij.klmnopqrstu", "key [secret]"),
@@ -100,5 +104,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsEightyCases() => Assert.Equal(80, Cases.Length);
+    public void TheCorpusHasTheArchitectsEightyThreeCases() => Assert.Equal(83, Cases.Length);
 }

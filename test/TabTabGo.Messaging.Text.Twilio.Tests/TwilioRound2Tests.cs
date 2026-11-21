@@ -15,6 +15,13 @@ namespace TabTabGo.Messaging.Text.Twilio.Tests;
 /// <summary>Round-2 fixes of the Twilio clients: one shared HTTP transport, a WhatsApp sender option, a logger of its own.</summary>
 public class TwilioRound2Tests : OfflineTest
 {
+    private static System.Net.Http.HttpClient Underlying(TwilioRestClient client)
+    {
+        var field = typeof(SystemNetHttpClient).GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+            .First(f => f.FieldType == typeof(System.Net.Http.HttpClient));
+        return (System.Net.Http.HttpClient)field.GetValue(client.HttpClient)!;
+    }
+
     private static void Configure(TwilioConfiguration o)
     {
         o.AccountsId = "ACtest1";
@@ -38,9 +45,13 @@ public class TwilioRound2Tests : OfflineTest
         var wa1 = (TwilioRestClient)first.ServiceProvider.GetRequiredService<TwilioWhatsAppMessagingClient>().RestClient;
 
         Assert.NotSame(sms1, sms2);
-        Assert.Same(sms1.HttpClient, sms2.HttpClient);
-        Assert.Same(sms1.HttpClient, wa1.HttpClient);
-        Assert.Same(TwilioRestClientFactory.SharedTransport, sms1.HttpClient);
+        // One pooled System.Net.Http.HttpClient for the process...
+        Assert.Same(TwilioRestClientFactory.SharedClient, Underlying(sms1));
+        Assert.Same(Underlying(sms1), Underlying(sms2));
+        Assert.Same(Underlying(sms1), Underlying(wa1));
+        // ...but never one Twilio wrapper: it keeps LastRequest / LastResponse (credentials, number, body).
+        Assert.NotSame(sms1.HttpClient, sms2.HttpClient);
+        Assert.NotSame(sms1.HttpClient, wa1.HttpClient);
     }
 
     [Fact]
@@ -51,7 +62,8 @@ public class TwilioRound2Tests : OfflineTest
         var a = (TwilioRestClient)new TwilioSmsMessagingClient(options, NullLogger<TwilioSmsMessagingClient>.Instance).RestClient;
         var b = (TwilioRestClient)new TwilioWhatsAppMessagingClient(options, NullLogger<TwilioSmsMessagingClient>.Instance).RestClient;
 
-        Assert.Same(a.HttpClient, b.HttpClient);
+        Assert.Same(Underlying(a), Underlying(b));
+        Assert.NotSame(a.HttpClient, b.HttpClient);
     }
 
     private static (Mock<ITwilioRestClient> Client, List<Request> Seen) Rest()

@@ -37,13 +37,16 @@ internal static class MessageRedaction
     // subscription_key, Ocp-Apim-Subscription-Key, x-functions-key), a camelCase name ending in Key (SubscriptionKey; the case-sensitive group
     // keeps monkey and turkey), the concatenated lower-case spellings (subscriptionkey, ocpapimsubscriptionkey, masterkey, primarykey, secondarykey,
     // serverkey, xfunctionskey; apikey, accesskey, secretkey and the rest of the list above already take an optional separator), and _signature / -signature with an optional number (X-Amz-Signature, oauth_signature, X-Hub-Signature-256).
-    private const string Keys = @"[\w-]*(?:api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|secret[_-]?key|shared[_-]?key|signing[_-]?key|auth[_-]?key|encryption[_-]?key|token|secret|password|passwd|pwd|subscriptionkey|masterkey|primarykey|secondarykey|serverkey|functionskey|[_-]key|[_-]signature(?:[_-]\d+)?)|(?-i:[\w-]*[a-z]Key)|sig|signature|pass|key|[\w-]*[_-]sig";
+    private const string Keys = @"[\w-]*(?:api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|secret[_-]?key|shared[_-]?key|signing[_-]?key|auth[_-]?key|encryption[_-]?key|token|secret|password|passwd|pwd|passphrase|pass[_-]?phrase|passcode|subscriptionkey|masterkey|primarykey|secondarykey|serverkey|functionskey|[_-]key|[_-]signature(?:[_-]\d+)?)|(?-i:[\w-]*[a-z]Key)|sig|signature|pass|key|[\w-]*[_-]sig";
+    // The same names with a dotted or colon-separated prefix (spring.mail.password, Smtp:Password, a.b.secret_key), for the quoted-key and XML forms where
+    // the key is delimited by quotes or angle brackets.
+    private static readonly string KeysDotted = Keys.Replace(@"[\w-]*", @"[\w.:-]*");
     // A quoted value, with escaped quotes inside it; or an unterminated quote, which masks to the end of the line.
     private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|[""'][^\r\n]*";
     // JSON context ("key": value, 'key'=value): an unquoted value is a literal, so it ends at a comma or white space, and the closing
     // brackets that follow it are kept; anything else inside it is part of the value.
     private static readonly Regex JsonKeyValue = new(
-        @"(?i)(?<prefix>([""'])(" + Keys + @")\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>([""'])(" + KeysDotted + @")\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     // A JSON key written with \uXXXX escapes ("t\u006fken"): the key is decoded and tested against the same credential-name
     // expression, so an escape cannot hide a credential name. The expression matches the key and its separator only; the value is read
     // (ValueAtQuoted) only when the decoded key is a credential name, so a key that decodes to another name consumes nothing and the
@@ -59,40 +62,164 @@ internal static class MessageRedaction
     // inside its value or after it. The value is the escaped-quote string up to its closing \", an unterminated one up to the end of the
     // line, or an unquoted literal. Inside the value a backslash run is read as the escaping of the inner JSON, so a secret holding a
     // quote (\\\" : three backslashes and a quote) or ending in a backslash (\\\\ : four) does not end the match early; any other shape
-    // that cannot be read leaves the value unterminated, which masks to the end of the line (fail closed for a credential key).
+    // that cannot be read leaves the value unterminated, which masks to the end of the line when no later quote is on it; a later quote (usually the next
+    // key's opening quote) ends the value there, so the pair after a malformed credential value can leak (documented residual).
     // Each key is matched once and the scan moves past it, so the scan is linear in the number of keys (no rescan per depth).
     private static readonly Regex EscapedQuoteKey = new(
-        @"(?i)(?<prefix>\\""(?<key>(?:" + Keys + @")|[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)+)\\""\s*[=:]\s*)", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>\\""(?<key>(?:" + KeysDotted + @")|[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)+)\\""\s*[=:]\s*)", RegexOptions.Compiled, Timeout);
     private static readonly Regex ValueAtEscapedQuote = new(
         @"\G(?<value>\\""(?:[^\\\r\n]|\\\\\\""|\\\\\\\\|\\\\[^\\\r\n""]|\\[^\\\r\n""])*\\""|\\""[^\r\n]*|(?!\\)[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     private static readonly Regex UnicodeEscape = new(@"\\{1,2}u([0-9a-fA-F]{4})", RegexOptions.Compiled, Timeout);
-    private static readonly Regex CredentialName = new(@"(?i)^(?:" + Keys + @")$", RegexOptions.Compiled, Timeout);
-    // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
+    private static readonly Regex CredentialName = new(@"(?i)^(?:" + KeysDotted + @")$", RegexOptions.Compiled, Timeout);
+    // key=value, key: value (form, query, log text): the name may follow an encoded separator (...%26sig%3Dx: after %26 a plain \b would not fire). An unquoted value is everything up to the next white space, so a credential that
     // contains '}', ']', ')', '>' or '&' is masked whole (when in doubt, more is masked).
     private static readonly Regex PlainKeyValue = new(
-        @"(?i)(?<prefix>(?<![\w-])(" + Keys + @")\s*(?:[=:]|%3[AD])\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>(?:(?<![\w-])|(?<=%[0-9A-Fa-f]{2}))(" + Keys + @")\s*(?:[=:]|%3[AD])\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
     // "Authorization: Basic <token>": whatever token follows is masked, whether or not it looks like base64 (a header is a credential
     // by construction). The bare-word rule below is the one that needs the base64 look.
     private static readonly Regex AuthorizationBasic = new(@"(?i)\bAuthorization\s*[:=]\s*Basic\s+[^\s,;""']+", RegexOptions.Compiled, Timeout);
-    // "Authorization: <scheme> <credentials>": a scheme whose credentials are a list (Digest, AWS4-HMAC-SHA256, OAuth, Hawk) is masked to the
-    // end of the line; a single-token scheme (Token, Negotiate, NTLM, ApiKey, App, SSWS, Key, Bot, JWT, GenieKey, X-Api-Key, ...) masks its token.
-    // Any other value is an unknown scheme or prose: the first token is masked, and so is the token right after it (same line) unless that
-    // token is, whole, one of a short list of common English words (required, header, missing, invalid, ...): then the line is prose
-    // ("Authorization: required header missing; request id ...") and only the first token is masked. Fail closed on doubt: any other second
-    // token (a digit, an opaque string, a word not in the list, a word with punctuation) is masked with the first. Nothing beyond the second
-    // token is looked at. The scheme word of a known scheme stays. A Basic / Bearer
-    // value that the rules above already masked is left as it is.
+    // "Authorization: <value>" (also a quoted JSON key, "Authorization":"Token x": then the value ends at a quote). The value is read token by token
+    // (MaskAuthorization); a token that ends in a comma ends a challenge / credential of a list. A scheme whose credentials are a list (Digest,
+    // AWS4-HMAC-SHA256, OAuth, Hawk, SharedKey) masks the rest of the value; a single-token scheme (Token, Api-Key, Key, Bot, JWT, GoogleLogin, AWS,
+    // Basic, ..., with an optional colon after it) masks its token; any other first token is masked together with the one after it unless that one is,
+    // whole, a common English word (required, header, missing, ...; nothing credential-like). Later tokens of a challenge are masked when they look
+    // opaque (a digit but not only digits, an upper-case letter after the first character together with a lower-case one, or 20 or more
+    // base64 / hex-ish characters). Plain prose stays ("Authorization: required header missing; request id abc-def failed ...").
     private static readonly Regex AuthorizationAny = new(
-        @"(?i)(?<prefix>\bAuthorization\s*[:=](?>\s*))(?!(?:Basic|Bearer)\s\[secret\])(?:(?<keep>(?:Digest|AWS4-HMAC-SHA256|OAuth|Hawk|SharedKeyLite|SharedKey|MAC)[ \t]+)(?<value>[^\r\n]+)"
-        + @"|(?<keep>(?:Token|Negotiate|NTLM|ApiKey|Splunk|App|SSWS|Key|Klaviyo-API-Key|Bot|Bearer-Token|JWT|GenieKey|X-Api-Key|AWS|GoogleLogin)[ \t]+)(?<value>\S+)"
-        + @"|(?<value>\S+(?:[ \t]+(?!(?:required|header|missing|invalid|expired|denied|failed|not|is|was|scheme|token|credentials|provided|unsupported|malformed|unauthorized|forbidden|rejected|unknown|bad|wrong|no|none|null|empty|supplied|expected|needed|must|should|please|see|for|with|the|a|an|and|or|request)(?!\S))\S+)?))",
-        RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>\bAuthorization[""']?\s*[:=](?>\s*)(?<q>[""'])?)(?<value>(?(q)[^""'\r\n]+|[^\r\n]+))", RegexOptions.Compiled, Timeout);
+
+    private static readonly HashSet<string> SingleTokenSchemes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Token", "Negotiate", "NTLM", "ApiKey", "Api-Key", "Splunk", "App", "SSWS", "Key", "Klaviyo-API-Key", "Bot", "Bearer-Token", "JWT", "GenieKey",
+        "X-Api-Key", "AWS", "GoogleLogin", "Zoho-oauthtoken", "Bearer", "Basic",
+    };
+
+    private static readonly HashSet<string> ListSchemes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Digest", "AWS4-HMAC-SHA256", "OAuth", "Hawk", "SharedKeyLite", "SharedKey", "MAC",
+    };
+
+    private static readonly HashSet<string> ProseWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "required", "header", "missing", "invalid", "expired", "denied", "failed", "not", "is", "was", "provided", "unsupported", "malformed",
+        "unauthorized", "forbidden", "rejected", "unknown", "bad", "wrong", "no", "none", "null", "empty", "supplied", "expected", "needed", "must",
+        "should", "please", "see", "for", "with", "the", "a", "an", "and", "or", "request",
+    };
+
+    private static bool LooksOpaque(string token)
+    {
+        var digits = false;
+        var onlyDigits = true;
+        var lower = false;
+        var upperAfterFirst = false;
+        var encodedLooking = true;
+        for (var i = 0; i < token.Length; i++)
+        {
+            var c = token[i];
+            if (char.IsDigit(c))
+            {
+                digits = true;
+            }
+            else
+            {
+                onlyDigits = false;
+            }
+
+            lower |= char.IsLower(c);
+            upperAfterFirst |= i > 0 && char.IsUpper(c);
+            encodedLooking &= char.IsLetterOrDigit(c) || c == '+' || c == '/' || c == '=' || c == '.' || c == '_' || c == '~' || c == '-';
+        }
+
+        // A token of only digits is left to the number rule ("error code 21211" appears as "[number]").
+        return !onlyDigits && (digits || (lower && upperAfterFirst) || (token.Length >= 20 && encodedLooking));
+    }
+
+    private static string MaskAuthorization(Match m)
+    {
+        var value = m.Groups["value"].Value;
+        var result = new StringBuilder(m.Groups["prefix"].Value);
+        var segmentToken = 0; // index of the token inside the current challenge / credential
+        var kind = 0; // 0 unknown scheme, 1 single-token scheme, 2 list scheme
+        var previousMasked = false;
+        var previousComma = false;
+        var position = 0;
+        while (position < value.Length)
+        {
+            var spaceStart = position;
+            while (position < value.Length && (value[position] == ' ' || value[position] == '\t'))
+            {
+                position++;
+            }
+
+            var space = value.Substring(spaceStart, position - spaceStart);
+            var tokenStart = position;
+            while (position < value.Length && value[position] != ' ' && value[position] != '\t')
+            {
+                position++;
+            }
+
+            if (position == tokenStart)
+            {
+                result.Append(space);
+                break;
+            }
+
+            var token = value.Substring(tokenStart, position - tokenStart);
+            var comma = kind != 2 && token.EndsWith(",", StringComparison.Ordinal);
+            var core = comma ? token.Substring(0, token.Length - 1) : token;
+            bool mask;
+            if (segmentToken == 0)
+            {
+                var scheme = core.TrimEnd(':');
+                kind = SingleTokenSchemes.Contains(scheme) ? 1 : ListSchemes.Contains(scheme) ? 2 : 0;
+                mask = kind == 0 && core != "[secret]";
+            }
+            else if (segmentToken == 1)
+            {
+                mask = kind != 0 || !ProseWords.Contains(core);
+            }
+            else
+            {
+                mask = kind == 2 || LooksOpaque(core);
+            }
+
+            // Text that earlier rules already masked ("Bearer [secret]") stays one "[secret]".
+            mask |= core.StartsWith("[secret]", StringComparison.Ordinal);
+            if (!mask)
+            {
+                result.Append(space).Append(token);
+            }
+            else if (!previousMasked || previousComma)
+            {
+                result.Append(space).Append("[secret]").Append(comma ? "," : string.Empty);
+            }
+            else if (comma)
+            {
+                result.Append(',');
+            }
+
+            previousMasked = mask;
+            previousComma = comma;
+            if (comma)
+            {
+                segmentToken = 0;
+                kind = 0;
+            }
+            else
+            {
+                segmentToken++;
+            }
+        }
+
+        return result.ToString();
+    }
+
     // XML / SOAP element form: <Password>x</Password>, <ApiKey attr="1">x</ApiKey>, any letter case, white space (also new lines) around
     // the value, an entity-encoded value (&#x68;unter2: the text up to the next tag is masked whole). A CDATA section is masked with its
     // wrapper, to the closing ]]> (the first one: a "]]" inside the data does not end it) or, when it is never closed, to the end of the
     // input. The lazy scan visits each character once, so it is linear, and a match consumes what it scanned.
     private static readonly Regex XmlElement = new(
-        @"(?i)(?<prefix><(?:[\w.-]+:)?(?:" + Keys + @")(?:\s[^<>]*)?>\s*)(?<value><!\[CDATA\[[\s\S]*?(?:\]\]>|\z)|[^<\s][^<]*)", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix><(?:" + KeysDotted + @")(?:\s[^<>]*)?(?<!/)>\s*)(?<value><!\[CDATA\[[\s\S]*?(?:\]\]>|\z)|[^<\s][^<]*)", RegexOptions.Compiled, Timeout);
     // Attribute-style pairs: <add key="ApiKey" value="x"/>, <param name="password" value="x"/>. When a key / name attribute of a tag holds
     // a credential name, the value attribute of the same tag is masked, in either order. The tag is read by a small scanner that follows the
     // quoting (a '>' inside "..." or '...' does not end the tag; an unquoted value ends at white space or '>'), once from left to right, so it is
@@ -124,8 +251,41 @@ internal static class MessageRedaction
         return end < 0 ? text.Length : end;
     }
 
+    // The end of a quoted run that starts at `from`: the closing quote, or, when the quote is never closed, the end of the line or a '<' that
+    // starts a new tag (a name character, '/', '!' or '?' after it). The run stops there and is unterminated, so an unclosed quote can never hide
+    // the tag after it.
+    private static int QuoteRunEnd(string text, int from, char quote, out bool closed)
+    {
+        var i = from;
+        while (i < text.Length)
+        {
+            var c = text[i];
+            if (c == quote)
+            {
+                closed = true;
+                return i;
+            }
+
+            if (c == '\r' || c == '\n')
+            {
+                break;
+            }
+
+            if (c == '<' && i + 1 < text.Length && (char.IsLetterOrDigit(text[i + 1]) || text[i + 1] == '_' || text[i + 1] == ':' || text[i + 1] == '.'
+                || text[i + 1] == '-' || text[i + 1] == '/' || text[i + 1] == '!' || text[i + 1] == '?'))
+            {
+                break;
+            }
+
+            i++;
+        }
+
+        closed = false;
+        return i;
+    }
+
     // Reads the attributes of one tag from `i` (just after the tag name) and returns the position after the tag: after '>', at a '<' that
-    // starts the next tag, or at the end of the text / line when a quote is never closed.
+    // starts the next tag, or where an unterminated quoted run stopped (see QuoteRunEnd).
     private static int ScanTag(string text, int i, List<XmlAttr> attributes)
     {
         while (i < text.Length)
@@ -149,16 +309,15 @@ internal static class MessageRedaction
 
             if (c == '"' || c == '\'')
             {
-                // A stray quoted run: skipped as a whole, so a '>' inside it does not end the tag.
-                var strayClose = text.IndexOf(c, i + 1);
-                if (strayClose < 0)
+                // A stray quoted run: skipped as a whole, so a '>' inside it does not end the tag; unterminated, it ends where QuoteRunEnd stops.
+                var strayEnd = QuoteRunEnd(text, i + 1, c, out var strayClosed);
+                if (!strayClosed)
                 {
-                    var eol = EndOfLine(text, i + 1);
-                    attributes.Add(new XmlAttr(string.Empty, i + 1, eol - (i + 1), true));
-                    return eol;
+                    attributes.Add(new XmlAttr(string.Empty, i + 1, strayEnd - (i + 1), true));
+                    return strayEnd;
                 }
 
-                i = strayClose + 1;
+                i = strayEnd + 1;
                 continue;
             }
 
@@ -200,12 +359,11 @@ internal static class MessageRedaction
             var quote = text[j];
             if (quote == '"' || quote == '\'')
             {
-                var close = text.IndexOf(quote, j + 1);
-                if (close < 0)
+                var close = QuoteRunEnd(text, j + 1, quote, out var closed);
+                if (!closed)
                 {
-                    var eol = EndOfLine(text, j + 1);
-                    attributes.Add(new XmlAttr(name, j + 1, eol - (j + 1), true));
-                    return eol;
+                    attributes.Add(new XmlAttr(name, j + 1, close - (j + 1), true));
+                    return close;
                 }
 
                 attributes.Add(new XmlAttr(name, j + 1, close - j - 1, false));
@@ -232,33 +390,17 @@ internal static class MessageRedaction
         return text.Length;
     }
 
-    private static bool HoldsCredentialName(string text, List<XmlAttr> attributes)
-    {
-        foreach (var attribute in attributes)
-        {
-            if (attribute.ValueLength <= 0 || (!attribute.Name.Equals("key", StringComparison.OrdinalIgnoreCase) && !attribute.Name.Equals("name", StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
-            // AppSettings:ApiKey, Settings.Password: the last segment names the setting.
-            var setting = text.Substring(attribute.ValueStart, attribute.ValueLength);
-            if (CredentialName.IsMatch(setting.Substring(setting.LastIndexOfAny(new[] { ':', '.', '/' }) + 1)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static bool IsSettingTag(string tagStart) =>
         tagStart.Equals("<setting", StringComparison.OrdinalIgnoreCase) || tagStart.Equals("<add", StringComparison.OrdinalIgnoreCase)
-        || tagStart.Equals("<param", StringComparison.OrdinalIgnoreCase) || tagStart.Equals("<property", StringComparison.OrdinalIgnoreCase);
+        || tagStart.Equals("<param", StringComparison.OrdinalIgnoreCase) || tagStart.Equals("<property", StringComparison.OrdinalIgnoreCase)
+        || tagStart.Equals("<entry", StringComparison.OrdinalIgnoreCase);
 
-    // The text content of a <value> element that starts at `from` (white space allowed before it): a CDATA section to its closing ]]> (or the
-    // end of the input), plain text up to the next '<'. childEnd == childStart when there is no such element.
-    private static int ValueChildContent(string text, int from, out int childEnd)
+    private static string LastSegment(string name) => name.Substring(name.LastIndexOfAny(new[] { ':', '.', '/' }) + 1);
+
+    // The text content that follows a setting's start tag, from `from`: a <value> child (white space allowed before it: its content, a CDATA
+    // section to its closing ]]> or the end of the input, or plain text up to the next '<'), or plain text up to the next '<'.
+    // childEnd == childStart when there is nothing to mask.
+    private static int SettingContent(string text, int from, out int childEnd)
     {
         childEnd = from;
         var v = from;
@@ -267,31 +409,65 @@ internal static class MessageRedaction
             v++;
         }
 
-        if (string.Compare(text, v, "<value", 0, 6, StringComparison.OrdinalIgnoreCase) != 0 || v + 6 >= text.Length
-            || (text[v + 6] != '>' && !char.IsWhiteSpace(text[v + 6])))
+        if (string.Compare(text, v, "<value", 0, 6, StringComparison.OrdinalIgnoreCase) == 0 && v + 6 < text.Length
+            && (text[v + 6] == '>' || char.IsWhiteSpace(text[v + 6])))
         {
-            return from;
+            var close = text.IndexOf('>', v + 6);
+            if (close < 0)
+            {
+                return from;
+            }
+
+            var contentStart = close + 1;
+            if (string.Compare(text, contentStart, "<![CDATA[", 0, 9, StringComparison.OrdinalIgnoreCase) == 0)
+            {
+                var end = text.IndexOf("]]>", contentStart, StringComparison.Ordinal);
+                childEnd = end < 0 ? text.Length : end + 3;
+            }
+            else
+            {
+                var end = text.IndexOf('<', contentStart);
+                childEnd = end < 0 ? text.Length : end;
+            }
+
+            return contentStart;
         }
 
-        var close = text.IndexOf('>', v + 6);
-        if (close < 0)
+        if (v < text.Length && text[v] != '<')
         {
-            return from;
-        }
-
-        var contentStart = close + 1;
-        if (string.Compare(text, contentStart, "<![CDATA[", 0, 9, StringComparison.OrdinalIgnoreCase) == 0)
-        {
-            var end = text.IndexOf("]]>", contentStart, StringComparison.Ordinal);
-            childEnd = end < 0 ? text.Length : end + 3;
-        }
-        else
-        {
-            var end = text.IndexOf('<', contentStart);
+            var end = text.IndexOf('<', v);
             childEnd = end < 0 ? text.Length : end;
+            return v;
         }
 
-        return contentStart;
+        return from;
+    }
+
+    // A tag holds a credential when its name is a credential name (<Password value="x"/>, <ns:ApiKey ns:value="x"/>), or when a key / name / k / id
+    // attribute names one (the last segment counts: AppSettings:ApiKey; "Authorization" is a credential header name).
+    private static bool HoldsCredentialName(string text, string tagName, List<XmlAttr> attributes)
+    {
+        if (CredentialName.IsMatch(tagName))
+        {
+            return true;
+        }
+
+        foreach (var attribute in attributes)
+        {
+            if (attribute.ValueLength <= 0 || (!attribute.Name.Equals("key", StringComparison.OrdinalIgnoreCase) && !attribute.Name.Equals("name", StringComparison.OrdinalIgnoreCase)
+                && !attribute.Name.Equals("k", StringComparison.OrdinalIgnoreCase) && !attribute.Name.Equals("id", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var setting = LastSegment(text.Substring(attribute.ValueStart, attribute.ValueLength));
+            if (CredentialName.IsMatch(setting) || setting.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string MaskAttributePairs(string input)
@@ -312,26 +488,31 @@ internal static class MessageRedaction
 
             attributes.Clear();
             pending.Clear();
-            position = ScanTag(input, start.Index + start.Length, attributes);
-            if (!HoldsCredentialName(input, attributes))
+            var tagEnd = ScanTag(input, start.Index + start.Length, attributes);
+            if (!HoldsCredentialName(input, start.Value.Substring(1), attributes))
             {
+                // Resume just after "<name", never after the tag: a tag nested in or following this one (an unclosed quote above it, a '>' inside a
+                // value) is always looked at. The regions scanned are disjoint (a quoted run stops at the next tag), so this stays linear.
+                position = start.Index + start.Length;
                 continue;
             }
 
+            position = tagEnd;
             foreach (var attribute in attributes)
             {
-                // The value attribute, and any attribute whose quote was never closed (the value could not be located: mask to the end of the line).
-                if (attribute.ValueLength > 0 && (attribute.Unterminated || attribute.Name.Equals("value", StringComparison.OrdinalIgnoreCase)))
+                // The value / v attribute, and any attribute whose quote was never closed (the value could not be located: mask to where the run stopped).
+                if (attribute.ValueLength > 0 && (attribute.Unterminated || LastSegment(attribute.Name).Equals("value", StringComparison.OrdinalIgnoreCase)
+                    || LastSegment(attribute.Name).Equals("v", StringComparison.OrdinalIgnoreCase)))
                 {
                     pending.Add((attribute.ValueStart, attribute.ValueLength));
                 }
             }
 
-            // .NET user.config: <setting name="client_secret"><value>x</value></setting>: the content of the <value> child that follows is masked.
-            if (IsSettingTag(start.Value) && position >= 2 && input[position - 2] != '/')
+            // <setting name="client_secret"><value>x</value></setting>, <entry key="password">x</entry>: the text content that follows is masked.
+            if (IsSettingTag(start.Value) && position >= 2 && input[position - 1] == '>' && input[position - 2] != '/' && !CredentialName.IsMatch(start.Value.Substring(1)))
             {
-                var childStart = ValueChildContent(input, position, out var childEnd);
-                if (childEnd > childStart)
+                var childStart = SettingContent(input, position, out var childEnd);
+                if (childEnd > childStart && input.Substring(childStart, childEnd - childStart).Trim().Length > 0)
                 {
                     pending.Add((childStart, childEnd - childStart));
                     position = childEnd;
@@ -357,7 +538,7 @@ internal static class MessageRedaction
     private static readonly Regex BasicAuth = new(@"(?i)\bBasic\s+[A-Za-z0-9+/]{8,}=*", RegexOptions.Compiled, Timeout);
     private static readonly Regex Base64Looking = new(@"[0-9=+/]|(?<=.)[A-Z]", RegexOptions.Compiled, Timeout);
     // Also the URL-encoded form (john.doe%40example.com, mailto%3Ajohn%40example.com): %40 is an '@'.
-    private static readonly Regex Email = new(@"[^\s@<>""',;]+(?:@|%40)[^\s@<>""',;]+", RegexOptions.Compiled, Timeout);
+    private static readonly Regex Email = new(@"(?<![^\s@<>""',;])[^\s@<>""',;]+(?:@|%40)[^\s@<>""',;]+", RegexOptions.Compiled, Timeout);
     // A dotted quad is an IPv4 address (10.0.5.12, 52.14.7.8): masked whatever its digit count, before the version allowlist below.
     private static readonly Regex IPv4 = new(@"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)", RegexOptions.Compiled, Timeout);
     // Privacy first: any run of four or more digits (with any separators between them) is replaced. A small allowlist
@@ -436,7 +617,7 @@ internal static class MessageRedaction
             masked = SecretPatterns[0].Replace(masked, "Bearer [secret]");
             masked = SecretPatterns[1].Replace(masked, "[secret]");
             masked = AuthorizationBasic.Replace(masked, "Authorization: Basic [secret]");
-            masked = AuthorizationAny.Replace(masked, m => m.Groups["prefix"].Value + m.Groups["keep"].Value + "[secret]");
+            masked = AuthorizationAny.Replace(masked, MaskAuthorization);
             masked = MacSignature.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
             masked = XmlElement.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
             masked = MaskAttributePairs(masked);

@@ -60,6 +60,17 @@ public class RedactionRound2Tests
         new object[] { "sg run to the end", "SG." + string.Concat(Enumerable.Repeat("a.", 50_000)) },
         new object[] { "concatenated names", string.Concat(Enumerable.Repeat("subscriptionke", 20_000)) + "=x" },
         new object[] { "concatenated names, dashed", string.Concat(Enumerable.Repeat("master-primarykey-", 20_000)) + "=x" },
+        new object[] { "scanner: 50k tag openers with quotes", string.Concat(Enumerable.Repeat("<a x=\"", 50_000)) },
+        new object[] { "scanner: 50k lone quotes", string.Concat(Enumerable.Repeat("\"", 50_000)) },
+        new object[] { "scanner: tag then 50k lone quotes", "<a x=1 " + string.Concat(Enumerable.Repeat("\"", 50_000)) },
+        new object[] { "scanner: alternating quote kinds", "<a x=" + string.Concat(Enumerable.Repeat("\"'", 50_000)) },
+        new object[] { "scanner: 100k angle brackets", new string('<', 100_000) },
+        new object[] { "scanner: credential openers with open quotes", string.Concat(Enumerable.Repeat("<add key=\"ApiKey\" value=\"", 10_000)) },
+        new object[] { "scanner: nested tags without credentials", string.Concat(Enumerable.Repeat("<a b=\"c\" ", 20_000)) },
+        new object[] { "authorization: many tokens after prose", "Authorization: Foo invalid " + string.Concat(Enumerable.Repeat("word ", 20_000)) },
+        new object[] { "authorization: many opaque tokens", "Authorization: Foo invalid " + string.Concat(Enumerable.Repeat("ab1 ", 30_000)) },
+        new object[] { "authorization: quoted key openers", string.Concat(Enumerable.Repeat("\"Authorization\":\"x ", 10_000)) },
+        new object[] { "encoded separators", string.Concat(Enumerable.Repeat("%26sig%3D", 30_000)) },
         new object[] { "key names", string.Concat(Enumerable.Repeat("secret_", 20_000)) + "key=x" },
     };
 
@@ -105,6 +116,38 @@ public class RedactionRound2Tests
             Assert.DoesNotContain("Q", result);
             Assert.DoesNotContain("W", result);
         }
+    }
+
+    // No code path is quadratic: a 4,000-character input of one long word must neither time out (the "[redacted]" fallback) nor take long.
+    [Theory]
+    [InlineData("word in a tag")]
+    [InlineData("tag name only")]
+    [InlineData("accented letters")]
+    [InlineData("credential tag, long word")]
+    [InlineData("long word")]
+    [InlineData("long dotted word")]
+    [InlineData("long hyphenated word")]
+    [InlineData("many colons")]
+    public void Redact_FourThousandCharactersOfOneWord_IsFastAndNotRedactedAway(string shape)
+    {
+        var input = shape switch
+        {
+            "word in a tag" => "<a " + new string('b', 3000) + ">",
+            "tag name only" => "<p " + new string('x', 3990),
+            "accented letters" => new string('é', 3900),
+            "credential tag, long word" => "<add key=\"ApiKey\" " + new string('b', 3900),
+            "long word" => new string('a', 4000),
+            "long dotted word" => string.Concat(Enumerable.Repeat("a.", 2000)),
+            "long hyphenated word" => string.Concat(Enumerable.Repeat("a-", 2000)),
+            _ => string.Concat(Enumerable.Repeat("a:", 2000)),
+        };
+        MessageRedaction.Redact(input); // warm
+
+        var watch = Stopwatch.StartNew();
+        var result = MessageRedaction.Redact(input);
+
+        Assert.True(watch.ElapsedMilliseconds < 100, $"{shape}: {watch.ElapsedMilliseconds} ms");
+        Assert.NotEqual("[redacted]", result);
     }
 
     [Fact]

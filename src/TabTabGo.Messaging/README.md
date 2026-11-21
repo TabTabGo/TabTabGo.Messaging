@@ -42,3 +42,6 @@ HTTP status stays 500.
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
   Log privacy and masking: logs and `MessageException` text carry no message body, number, address or subject, and secrets (credential
   names, `Authorization: Basic`, `Bearer`, Expo push tokens, SendGrid keys) are masked (solution README, section 6).
+  The filter is best effort and not complete: it does not mask secrets under other names, JSON embedded two or more levels deep,
+  array elements after the first, quoted Bearer tokens, keys that contain a space or `\/` escapes. Treat `Detail` as an internal
+  diagnostic (solution README, section 6).

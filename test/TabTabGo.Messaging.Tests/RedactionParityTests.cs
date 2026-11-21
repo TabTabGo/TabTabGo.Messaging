@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 83 cases).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 87 cases).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -78,6 +78,11 @@ public class RedactionParityTests
         ("{\\\"password\\\":\\\"p\\\\\\\"w\\\",\\\"n\\\":1}", "{\\\"password\\\":\\\"[secret]\\\",\\\"n\\\":1}"),
         ("{\\\"password\\\":\\\"x\\\\\\\\\\\",\\\"n\\\":1}", "{\\\"password\\\":\\\"[secret]\\\",\\\"n\\\":1}"),
         ("{\\\"password\\\":\\\"a\\\\nb\\\\\\\"c\\\\\\\\\\\",\\\"n\\\":1}", "{\\\"password\\\":\\\"[secret]\\\",\\\"n\\\":1}"),
+        // A plain (non-credential) key never swallows its value: a credential nested in it, or following a quote the value cannot close, is still masked.
+        ("{\\\"error\\\":{\\\"password\\\":\\\"Qx7aa\\\"}}", "{\\\"error\\\":{\\\"password\\\":\\\"[secret]\\\"}}"),
+        ("{\\\"a\\\":1,\\\"data\\\":{\\\"x\\\":{\\\"client_secret\\\":\\\"Qx7aa\\\"}}}", "{\\\"a\\\":1,\\\"data\\\":{\\\"x\\\":{\\\"client_secret\\\":\\\"[secret]\\\"}}}"),
+        ("{\\\"note\\\":\\\"x\\\\\\\"y\\\",\\\"password\\\":\\\"p\\\"}", "{\\\"note\\\":\\\"x\\\\\\\"y\\\",\\\"password\\\":\\\"[secret]\\\"}"),
+        ("{\\\"note\\\":\\\"abc, \\\"password\\\":\\\"p\\\"}", "{\\\"note\\\":\\\"abc, \\\"password\\\":\\\"[secret]\\\"}"),
         // A four-digit escape in a key is rewritten by the digit-run rule (cosmetic: the value is still masked).
         ("{\"\\u0074oken\":\"p1\"}", "{\"\\u[number]oken\":\"[secret]\"}"),
         ("key SG.abcdefghij.klmnopqrstu", "key [secret]"),
@@ -104,5 +109,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsEightyThreeCases() => Assert.Equal(83, Cases.Length);
+    public void TheCorpusHasTheArchitectsEightySevenCases() => Assert.Equal(87, Cases.Length);
 }

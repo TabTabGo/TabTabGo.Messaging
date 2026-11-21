@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 79 of the round-2 and 3 fixes).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 117 of the round-2 to 4 fixes).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -197,6 +197,46 @@ public class RedactionParityTests
         ("Authorization: required header missing; request id abc-def failed", "Authorization: [secret] header missing; request id abc-def failed"),
         ("Authorization: Negotiate YIIabc", "Authorization: Negotiate [secret]"),
         ("Authorization: AWS4-HMAC-SHA256 Credential=AKIA/x, SignedHeaders=host, Signature=ab12", "Authorization: AWS4-HMAC-SHA256 [secret]"),
+        // Round 4: an unknown Authorization scheme masks the credential after it; prose keeps its words.
+        ("Authorization: Foo abc123secret", "Authorization: [secret]"),
+        ("Authorization: Foo dGhpc2lzYXRlc3RvZmJhc2U2NA==", "Authorization: [secret]"),
+        ("Authorization: Foo abcdefghijklmnopqr", "Authorization: [secret]"),
+        ("Authorization: Foo deadbeefdeadbeef", "Authorization: [secret]"),
+        ("Authorization: Foo bar baz", "Authorization: [secret] baz"),
+        ("Authorization: Foo required", "Authorization: [secret] required"),
+        ("Authorization: Foo Header failed", "Authorization: [secret] Header failed"),
+        ("Authorization: Foo invalid credentials provided", "Authorization: [secret] invalid credentials provided"),
+        ("Authorization: Foo the scheme is unsupported", "Authorization: [secret] the scheme is unsupported"),
+        ("Authorization: Foo requiredxyz", "Authorization: [secret]"),
+        ("Authorization: Foo header;", "Authorization: [secret]"),
+        ("Authorization: Foo Required1", "Authorization: [secret]"),
+        ("Authorization: AWS AKIAEXAMPLE:ab", "Authorization: AWS [secret]"),
+        ("Authorization: GoogleLogin auth=ab", "Authorization: GoogleLogin [secret]"),
+        ("Authorization: Foo \t  abc123secret", "Authorization: [secret]"),
+        ("Authorization: Foo     abc123secret", "Authorization: [secret]"),
+        ("authorization: TOKEN abc123", "authorization: TOKEN [secret]"),
+        ("AUTHORIZATION: foo abc123", "AUTHORIZATION: [secret]"),
+        ("Authorization: Foo 123abc", "Authorization: [secret]"),
+        ("Authorization: Foo Ab!Cd", "Authorization: [secret]"),
+        ("Authorization: Foo", "Authorization: [secret]"),
+        ("Authorization: Foo\nabc123 next", "Authorization: [secret]\nabc123 next"),
+        ("Authorization: SSWS 00abcDEF", "Authorization: SSWS [secret]"),
+        ("Authorization: GenieKey abc", "Authorization: GenieKey [secret]"),
+        ("Authorization: Klaviyo-API-Key pk_abc", "Authorization: Klaviyo-API-Key [secret]"),
+        ("Authorization: Bot abc", "Authorization: Bot [secret]"),
+        ("Authorization: X-Api-Key abc", "Authorization: X-Api-Key [secret]"),
+        ("Authorization: required header missing; request id abc-def failed with error code 21211", "Authorization: [secret] header missing; request id abc-def failed with error code [number]"),
+        // Round 4: attribute values with quoting the first scanner got wrong.
+        ("<add key=\"ApiKey\" value=\"a>b\"/>", "<add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("<add key=\"ApiKey\" value='x>y'/>", "<add key=\"[secret]\" value='[secret]'/>"),
+        ("<add key=\"ApiKey\" value=abc123/>", "<add key=\"[secret]\" value=[secret]/>"),
+        ("<add key=\"ApiKey\" value=\"abc", "<add key=\"[secret]\" value=\"[secret]"),
+        ("<add value=\"abc>def\" key=\"ApiKey\"/>", "<add value=\"[secret]\" key=\"[secret]\"/>"),
+        ("<add value='abc>def' key='ApiKey'/>", "<add value='[secret]' key='[secret]'/>"),
+        ("<param name='password' value='abc>d'/>", "<param name='password' value='[secret]'/>"),
+        ("<param name=password value=abc/>", "<param name=password value=[secret]/>"),
+        ("<add key=\"ApiKey\" other=\"abc", "<add key=\"[secret]\" other=\"[secret]"),
+        ("<add key=\"Timeout\" value=\"a>b\"/>", "<add key=\"[secret]\" value=\"a>b\"/>"),
         ("The MAC signature found in the HTTP request 'AbC+dEf/gh=' is not the same as any computed signature", "The MAC signature found in the HTTP request '[secret]' is not the same as any computed signature"),
     };
 
@@ -206,5 +246,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(175, Cases.Length);
+    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(213, Cases.Length);
 }

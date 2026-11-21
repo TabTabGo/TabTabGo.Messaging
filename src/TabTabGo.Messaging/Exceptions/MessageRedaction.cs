@@ -73,11 +73,18 @@ internal static class MessageRedaction
     // by construction). The bare-word rule below is the one that needs the base64 look.
     private static readonly Regex AuthorizationBasic = new(@"(?i)\bAuthorization\s*[:=]\s*Basic\s+[^\s,;""']+", RegexOptions.Compiled, Timeout);
     // "Authorization: <scheme> <credentials>": a scheme whose credentials are a list (Digest, AWS4-HMAC-SHA256, OAuth, Hawk) is masked to the
-    // end of the line; a single-token scheme (Token, Negotiate, NTLM, ApiKey) masks its token; any other value masks its first token only, so
-    // the rest of a sentence ("Authorization: required header missing; request id ...") survives. The scheme word stays. A Basic / Bearer value
-    // that the rules above already masked is left as it is.
+    // end of the line; a single-token scheme (Token, Negotiate, NTLM, ApiKey, App, SSWS, Key, Bot, JWT, GenieKey, X-Api-Key, ...) masks its token.
+    // Any other value is an unknown scheme or prose: the first token is masked, and so is the token right after it (same line) unless that
+    // token is, whole, one of a short list of common English words (required, header, missing, invalid, ...): then the line is prose
+    // ("Authorization: required header missing; request id ...") and only the first token is masked. Fail closed on doubt: any other second
+    // token (a digit, an opaque string, a word not in the list, a word with punctuation) is masked with the first. Nothing beyond the second
+    // token is looked at. The scheme word of a known scheme stays. A Basic / Bearer
+    // value that the rules above already masked is left as it is.
     private static readonly Regex AuthorizationAny = new(
-        @"(?i)(?<prefix>\bAuthorization\s*[:=](?>\s*))(?!(?:Basic|Bearer)\s\[secret\])(?:(?<keep>(?:Digest|AWS4-HMAC-SHA256|OAuth|Hawk|SharedKeyLite|SharedKey|MAC)\s+)(?<value>[^\r\n]+)|(?<keep>(?:Token|Negotiate|NTLM|ApiKey|Splunk)\s+)(?<value>\S+)|(?<value>\S+))", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>\bAuthorization\s*[:=](?>\s*))(?!(?:Basic|Bearer)\s\[secret\])(?:(?<keep>(?:Digest|AWS4-HMAC-SHA256|OAuth|Hawk|SharedKeyLite|SharedKey|MAC)[ \t]+)(?<value>[^\r\n]+)"
+        + @"|(?<keep>(?:Token|Negotiate|NTLM|ApiKey|Splunk|App|SSWS|Key|Klaviyo-API-Key|Bot|Bearer-Token|JWT|GenieKey|X-Api-Key|AWS|GoogleLogin)[ \t]+)(?<value>\S+)"
+        + @"|(?<value>\S+(?:[ \t]+(?!(?:required|header|missing|invalid|expired|denied|failed|not|is|was|scheme|token|credentials|provided|unsupported|malformed|unauthorized|forbidden|rejected|unknown|bad|wrong|no|none|null|empty|supplied|expected|needed|must|should|please|see|for|with|the|a|an|and|or|request)(?!\S))\S+)?))",
+        RegexOptions.Compiled, Timeout);
     // XML / SOAP element form: <Password>x</Password>, <ApiKey attr="1">x</ApiKey>, any letter case, white space (also new lines) around
     // the value, an entity-encoded value (&#x68;unter2: the text up to the next tag is masked whole). A CDATA section is masked with its
     // wrapper, to the closing ]]> (the first one: a "]]" inside the data does not end it) or, when it is never closed, to the end of the
@@ -85,42 +92,201 @@ internal static class MessageRedaction
     private static readonly Regex XmlElement = new(
         @"(?i)(?<prefix><(?:[\w.-]+:)?(?:" + Keys + @")(?:\s[^<>]*)?>\s*)(?<value><!\[CDATA\[[\s\S]*?(?:\]\]>|\z)|[^<\s][^<]*)", RegexOptions.Compiled, Timeout);
     // Attribute-style pairs: <add key="ApiKey" value="x"/>, <param name="password" value="x"/>. When a key / name attribute of a tag holds
-    // a credential name, the value attribute of the same tag is masked, in either order. The tag is matched once (it cannot contain '<' or
-    // '>'), then its attributes are read once each, so the scan is linear; a quote that is never closed ends at the end of the tag.
-    private static readonly Regex XmlTag = new(@"<[\w:.-]+\s[^<>]*>", RegexOptions.Compiled, Timeout);
-    private static readonly Regex XmlAttribute = new(@"(?<name>[\w:.-]+)\s*=\s*(?:""(?<v>[^""]*)""|'(?<v>[^']*)')", RegexOptions.Compiled, Timeout);
+    // a credential name, the value attribute of the same tag is masked, in either order. The tag is read by a small scanner that follows the
+    // quoting (a '>' inside "..." or '...' does not end the tag; an unquoted value ends at white space or '>'), once from left to right, so it is
+    // linear: it resumes after the end it found. Fail closed: an attribute whose quote is never closed is masked to the end of the line.
+    private static readonly Regex XmlTagStart = new(@"<[\w:.-]+(?=\s)", RegexOptions.Compiled, Timeout);
 
-    private static string MaskAttributePairs(Match tag)
+    private readonly struct XmlAttr
     {
-        var text = tag.Value;
-        var holdsCredentialName = false;
-        foreach (Match attribute in XmlAttribute.Matches(text))
+        public XmlAttr(string name, int valueStart, int valueLength, bool unterminated)
         {
-            var name = attribute.Groups["name"].Value;
-            if (!name.Equals("key", StringComparison.OrdinalIgnoreCase) && !name.Equals("name", StringComparison.OrdinalIgnoreCase))
+            Name = name;
+            ValueStart = valueStart;
+            ValueLength = valueLength;
+            Unterminated = unterminated;
+        }
+
+        public string Name { get; }
+
+        public int ValueStart { get; }
+
+        public int ValueLength { get; }
+
+        public bool Unterminated { get; }
+    }
+
+    private static int EndOfLine(string text, int from)
+    {
+        var end = text.IndexOfAny(new[] { '\r', '\n' }, from);
+        return end < 0 ? text.Length : end;
+    }
+
+    // Reads the attributes of one tag from `i` (just after the tag name) and returns the position after the tag: after '>', at a '<' that
+    // starts the next tag, or at the end of the text / line when a quote is never closed.
+    private static int ScanTag(string text, int i, List<XmlAttr> attributes)
+    {
+        while (i < text.Length)
+        {
+            var c = text[i];
+            if (char.IsWhiteSpace(c) || c == '/')
+            {
+                i++;
+                continue;
+            }
+
+            if (c == '>')
+            {
+                return i + 1;
+            }
+
+            if (c == '<')
+            {
+                return i;
+            }
+
+            if (c == '"' || c == '\'')
+            {
+                // A stray quoted run: skipped as a whole, so a '>' inside it does not end the tag.
+                var strayClose = text.IndexOf(c, i + 1);
+                if (strayClose < 0)
+                {
+                    var eol = EndOfLine(text, i + 1);
+                    attributes.Add(new XmlAttr(string.Empty, i + 1, eol - (i + 1), true));
+                    return eol;
+                }
+
+                i = strayClose + 1;
+                continue;
+            }
+
+            var nameStart = i;
+            while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_' || text[i] == ':' || text[i] == '.' || text[i] == '-'))
+            {
+                i++;
+            }
+
+            if (i == nameStart)
+            {
+                i++;
+                continue;
+            }
+
+            var name = text.Substring(nameStart, i - nameStart);
+            var j = i;
+            while (j < text.Length && char.IsWhiteSpace(text[j]))
+            {
+                j++;
+            }
+
+            if (j >= text.Length || text[j] != '=')
+            {
+                continue;
+            }
+
+            j++;
+            while (j < text.Length && char.IsWhiteSpace(text[j]))
+            {
+                j++;
+            }
+
+            if (j >= text.Length)
+            {
+                return j;
+            }
+
+            var quote = text[j];
+            if (quote == '"' || quote == '\'')
+            {
+                var close = text.IndexOf(quote, j + 1);
+                if (close < 0)
+                {
+                    var eol = EndOfLine(text, j + 1);
+                    attributes.Add(new XmlAttr(name, j + 1, eol - (j + 1), true));
+                    return eol;
+                }
+
+                attributes.Add(new XmlAttr(name, j + 1, close - j - 1, false));
+                i = close + 1;
+                continue;
+            }
+
+            var k = j;
+            while (k < text.Length && !char.IsWhiteSpace(text[k]) && text[k] != '>' && text[k] != '<')
+            {
+                k++;
+            }
+
+            // value=abc/> : the '/' belongs to the tag, not to the value.
+            if (k - j > 1 && text[k - 1] == '/' && k < text.Length && text[k] == '>')
+            {
+                k--;
+            }
+
+            attributes.Add(new XmlAttr(name, j, k - j, false));
+            i = k;
+        }
+
+        return text.Length;
+    }
+
+    private static bool HoldsCredentialName(string text, List<XmlAttr> attributes)
+    {
+        foreach (var attribute in attributes)
+        {
+            if (attribute.ValueLength <= 0 || (!attribute.Name.Equals("key", StringComparison.OrdinalIgnoreCase) && !attribute.Name.Equals("name", StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
 
             // AppSettings:ApiKey, Settings.Password: the last segment names the setting.
-            var setting = attribute.Groups["v"].Value;
+            var setting = text.Substring(attribute.ValueStart, attribute.ValueLength);
             if (CredentialName.IsMatch(setting.Substring(setting.LastIndexOfAny(new[] { ':', '.', '/' }) + 1)))
             {
-                holdsCredentialName = true;
-                break;
+                return true;
             }
         }
 
-        return !holdsCredentialName ? text : XmlAttribute.Replace(text, a =>
+        return false;
+    }
+
+    private static string MaskAttributePairs(string input)
+    {
+        var result = new StringBuilder();
+        var masked = false;
+        var copied = 0;
+        var position = 0;
+        var attributes = new List<XmlAttr>();
+        while (position < input.Length)
         {
-            if (!a.Groups["name"].Value.Equals("value", StringComparison.OrdinalIgnoreCase))
+            var start = XmlTagStart.Match(input, position);
+            if (!start.Success)
             {
-                return a.Value;
+                break;
             }
 
-            var v = a.Groups["v"];
-            return a.Value.Substring(0, v.Index - a.Index) + "[secret]" + a.Value.Substring(v.Index - a.Index + v.Length);
-        });
+            attributes.Clear();
+            position = ScanTag(input, start.Index + start.Length, attributes);
+            if (!HoldsCredentialName(input, attributes))
+            {
+                continue;
+            }
+
+            foreach (var attribute in attributes)
+            {
+                // The value attribute, and any attribute whose quote was never closed (the value could not be located: mask to the end of the line).
+                if (attribute.ValueLength <= 0 || (!attribute.Unterminated && !attribute.Name.Equals("value", StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                masked = true;
+                result.Append(input, copied, attribute.ValueStart - copied).Append("[secret]");
+                copied = attribute.ValueStart + attribute.ValueLength;
+            }
+        }
+
+        return masked ? result.Append(input, copied, input.Length - copied).ToString() : input;
     }
 
     // Azure Storage: The MAC signature found in the HTTP request '<sig>' is not the same as any computed signature.
@@ -213,7 +379,7 @@ internal static class MessageRedaction
             masked = AuthorizationAny.Replace(masked, m => m.Groups["prefix"].Value + m.Groups["keep"].Value + "[secret]");
             masked = MacSignature.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
             masked = XmlElement.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
-            masked = XmlTag.Replace(masked, MaskAttributePairs);
+            masked = MaskAttributePairs(masked);
             masked = BasicAuth.Replace(masked, m => Base64Looking.IsMatch(m.Value.Substring(m.Value.LastIndexOfAny(new[] { ' ', '\t' }) + 1)) ? "Basic [secret]" : m.Value);
             // Only the value is replaced, so JSON keeps its shape ("password":"[secret]") and key=value keeps its separator.
             masked = JsonKeyValue.Replace(masked, MaskValue);

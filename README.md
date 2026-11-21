@@ -294,7 +294,13 @@ pattern-based filter for provider error text. It masks the shapes listed above a
   (`<add key="ApiKey" value="x"/>`, `<param name="password" value="x"/>`) the `value` attribute is masked, in either attribute order, when the `key` or
   `name` attribute holds a credential name. Tokens cut in half by the 4,000-character input cap (Expo token, `SG.` key) are masked as far as they go.
 - `Authorization:` masks the credentials of the scheme (`Token`, `Negotiate`, `NTLM`, `ApiKey`: the token; `Digest`, `AWS4-HMAC-SHA256`, `OAuth`, `Hawk`:
-  the rest of the line) and, for any other value, only its first token, so the rest of a sentence survives.
+  the rest of the line) and, for any other value (an unknown scheme, or prose), the first token and the token right after it, unless that second token is, whole, one of a short list of
+  common English words (`required`, `header`, `missing`, `invalid`, ...): then only the first token is masked and the rest of the sentence survives. Fail closed
+  on doubt: `Authorization: Foo requiredxyz` and `Authorization: Foo header;` are masked. A credential that is the third token or later of an unknown-scheme
+  value is not covered (`Authorization: Foo Bar secret123`).
+- Attribute pairs are read by a quote-aware scanner (a `>` inside a quoted value, unquoted values and unterminated quotes are handled; an unterminated quote is
+  masked to the end of the line). A tag whose quoting is malformed so that a quote swallows the `key` / `name` attribute itself
+  (`<add value="abc key="ApiKey"/>`) is not recognised as a credential pair.
 - **Known over-masking** (inherent to matching on key names; left as it is): `Invalid token: DeviceNotRegistered`, `The token: expired at the provider`,
   `Key: not provided`, `pass: invalid recipient`, `<add key="Timeout" value="30"/>` (the `key` attribute value is masked because `key` is a credential name).
 - **Not masked beyond the first value token:** `token = abc def` and `password: my secret pass` mask `abc` / `my`, not the words that follow; a passphrase

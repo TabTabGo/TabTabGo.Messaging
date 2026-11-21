@@ -40,3 +40,5 @@ HTTP status stays 500.
 
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
+  Log privacy and masking: logs and `MessageException` text carry no message body, number, address or subject, and secrets (credential
+  names, `Authorization: Basic`, `Bearer`, Expo push tokens, SendGrid keys) are masked (solution README, section 6).

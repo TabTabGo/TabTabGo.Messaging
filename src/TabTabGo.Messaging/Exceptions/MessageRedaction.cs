@@ -21,17 +21,21 @@ internal static class MessageRedaction
     private static readonly Regex[] SecretPatterns =
     {
         new(@"(?i)\bBearer(?:\s*[:=]\s*|\s+)[^\s,;""']+", RegexOptions.Compiled, Timeout),
-        new(@"\bSG\.[\w\-]{8,}\.[\w\-]{8,}", RegexOptions.Compiled, Timeout),
+        // The second alternative is a key cut by the input cap (anchored to the end of the input, so ordinary dotted names are left alone).
+        new(@"\bSG\.[\w\-]{8,}\.[\w\-]{8,}|\bSG\.[\w\-]{8,}(?:\.[\w\-]*)?\z", RegexOptions.Compiled, Timeout),
     };
-    private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
+    // The closing bracket is optional at the very end of the input: the input cap can cut the token in half.
+    private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*(?:\]|\z)", RegexOptions.Compiled, Timeout);
     // key=value, key: value, "key":"value" and 'key'='value', with a quoted value that may hold spaces.
     // THE credential-name expression (shared with the v8 line through RedactionParityTests). A name that ENDS in one of the words:
     // api key, access key (also shared / secret access key), account key, private key, secret / shared / signing / auth / encryption key
     // (client secret key too), token, secret, password, passwd, pwd, with any prefix (client_secret, refresh_token, clientSecret,
     // Client-Secret, AccountKey, SharedAccessKey, private_key: a plain \b does not fire after '_'). Plus sig / signature / pass / key as
     // whole names and <x>_sig / <x>-sig (a plain suffix match would hit "design", "monkey", "bypass"). Names that merely START with a
-    // word (tokenizer, token_count, password_hash, secretary) are not credentials.
-    private const string Keys = @"[\w-]*(?:api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|secret[_-]?key|shared[_-]?key|signing[_-]?key|auth[_-]?key|encryption[_-]?key|token|secret|password|passwd|pwd)|sig|signature|pass|key|[\w-]*[_-]sig";
+    // word (tokenizer, token_count, password_hash, secretary) are not credentials. Also any name ending in _key / -key (master_key,
+    // subscription_key, Ocp-Apim-Subscription-Key, x-functions-key), a camelCase name ending in Key (SubscriptionKey; the case-sensitive group
+    // keeps monkey and turkey), and _signature / -signature with an optional number (X-Amz-Signature, oauth_signature, X-Hub-Signature-256).
+    private const string Keys = @"[\w-]*(?:api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|secret[_-]?key|shared[_-]?key|signing[_-]?key|auth[_-]?key|encryption[_-]?key|token|secret|password|passwd|pwd|[_-]key|[_-]signature(?:[_-]\d+)?)|(?-i:[\w-]*[a-z]Key)|sig|signature|pass|key|[\w-]*[_-]sig";
     // A quoted value, with escaped quotes inside it; or an unterminated quote, which masks to the end of the line.
     private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|[""'][^\r\n]*";
     // JSON context ("key": value, 'key'=value): an unquoted value is a literal, so it ends at a comma or white space, and the closing
@@ -68,16 +72,57 @@ internal static class MessageRedaction
     // "Authorization: Basic <token>": whatever token follows is masked, whether or not it looks like base64 (a header is a credential
     // by construction). The bare-word rule below is the one that needs the base64 look.
     private static readonly Regex AuthorizationBasic = new(@"(?i)\bAuthorization\s*[:=]\s*Basic\s+[^\s,;""']+", RegexOptions.Compiled, Timeout);
-    // "Authorization: <any other scheme> ...": Token, Digest, Negotiate, a bare token: the whole value (to the end of the line, a Digest
-    // header holds spaces and commas) is masked. A Basic / Bearer value that the rules above already masked is left as it is.
+    // "Authorization: <scheme> <credentials>": a scheme whose credentials are a list (Digest, AWS4-HMAC-SHA256, OAuth, Hawk) is masked to the
+    // end of the line; a single-token scheme (Token, Negotiate, NTLM, ApiKey) masks its token; any other value masks its first token only, so
+    // the rest of a sentence ("Authorization: required header missing; request id ...") survives. The scheme word stays. A Basic / Bearer value
+    // that the rules above already masked is left as it is.
     private static readonly Regex AuthorizationAny = new(
-        @"(?i)(?<prefix>\bAuthorization\s*[:=](?>\s*))(?!(?:Basic|Bearer)\s\[secret\])(?<value>[^\r\n]+)", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>\bAuthorization\s*[:=](?>\s*))(?!(?:Basic|Bearer)\s\[secret\])(?:(?<keep>(?:Digest|AWS4-HMAC-SHA256|OAuth|Hawk|SharedKeyLite|SharedKey|MAC)\s+)(?<value>[^\r\n]+)|(?<keep>(?:Token|Negotiate|NTLM|ApiKey|Splunk)\s+)(?<value>\S+)|(?<value>\S+))", RegexOptions.Compiled, Timeout);
     // XML / SOAP element form: <Password>x</Password>, <ApiKey attr="1">x</ApiKey>, any letter case, white space (also new lines) around
     // the value, an entity-encoded value (&#x68;unter2: the text up to the next tag is masked whole). A CDATA section is masked with its
     // wrapper, to the closing ]]> (the first one: a "]]" inside the data does not end it) or, when it is never closed, to the end of the
     // input. The lazy scan visits each character once, so it is linear, and a match consumes what it scanned.
     private static readonly Regex XmlElement = new(
-        @"(?i)(?<prefix><(?:" + Keys + @")(?:\s[^<>]*)?>\s*)(?<value><!\[CDATA\[[\s\S]*?(?:\]\]>|\z)|[^<\s][^<]*)", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix><(?:[\w.-]+:)?(?:" + Keys + @")(?:\s[^<>]*)?>\s*)(?<value><!\[CDATA\[[\s\S]*?(?:\]\]>|\z)|[^<\s][^<]*)", RegexOptions.Compiled, Timeout);
+    // Attribute-style pairs: <add key="ApiKey" value="x"/>, <param name="password" value="x"/>. When a key / name attribute of a tag holds
+    // a credential name, the value attribute of the same tag is masked, in either order. The tag is matched once (it cannot contain '<' or
+    // '>'), then its attributes are read once each, so the scan is linear; a quote that is never closed ends at the end of the tag.
+    private static readonly Regex XmlTag = new(@"<[\w:.-]+\s[^<>]*>", RegexOptions.Compiled, Timeout);
+    private static readonly Regex XmlAttribute = new(@"(?<name>[\w:.-]+)\s*=\s*(?:""(?<v>[^""]*)""|'(?<v>[^']*)')", RegexOptions.Compiled, Timeout);
+
+    private static string MaskAttributePairs(Match tag)
+    {
+        var text = tag.Value;
+        var holdsCredentialName = false;
+        foreach (Match attribute in XmlAttribute.Matches(text))
+        {
+            var name = attribute.Groups["name"].Value;
+            if (!name.Equals("key", StringComparison.OrdinalIgnoreCase) && !name.Equals("name", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // AppSettings:ApiKey, Settings.Password: the last segment names the setting.
+            var setting = attribute.Groups["v"].Value;
+            if (CredentialName.IsMatch(setting.Substring(setting.LastIndexOfAny(new[] { ':', '.', '/' }) + 1)))
+            {
+                holdsCredentialName = true;
+                break;
+            }
+        }
+
+        return !holdsCredentialName ? text : XmlAttribute.Replace(text, a =>
+        {
+            if (!a.Groups["name"].Value.Equals("value", StringComparison.OrdinalIgnoreCase))
+            {
+                return a.Value;
+            }
+
+            var v = a.Groups["v"];
+            return a.Value.Substring(0, v.Index - a.Index) + "[secret]" + a.Value.Substring(v.Index - a.Index + v.Length);
+        });
+    }
+
     // Azure Storage: The MAC signature found in the HTTP request '<sig>' is not the same as any computed signature.
     private static readonly Regex MacSignature = new(
         @"(?i)(?<prefix>MAC\s+signature\s+found\s+in\s+the\s+HTTP\s+request\s+['""]?)(?<value>[^'""\s]+)", RegexOptions.Compiled, Timeout);
@@ -165,9 +210,10 @@ internal static class MessageRedaction
             masked = SecretPatterns[0].Replace(masked, "Bearer [secret]");
             masked = SecretPatterns[1].Replace(masked, "[secret]");
             masked = AuthorizationBasic.Replace(masked, "Authorization: Basic [secret]");
-            masked = AuthorizationAny.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
+            masked = AuthorizationAny.Replace(masked, m => m.Groups["prefix"].Value + m.Groups["keep"].Value + "[secret]");
             masked = MacSignature.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
             masked = XmlElement.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
+            masked = XmlTag.Replace(masked, MaskAttributePairs);
             masked = BasicAuth.Replace(masked, m => Base64Looking.IsMatch(m.Value.Substring(m.Value.LastIndexOfAny(new[] { ' ', '\t' }) + 1)) ? "Basic [secret]" : m.Value);
             // Only the value is replaced, so JSON keeps its shape ("password":"[secret]") and key=value keeps its separator.
             masked = JsonKeyValue.Replace(masked, MaskValue);

@@ -204,7 +204,8 @@ pattern-based filter for provider error text. It masks the shapes listed above a
 - A quoted Bearer token (`Bearer "abc"`) is not masked; an unquoted one is.
 - A key that contains a space (`"my password"`) is not recognised as a credential name, and a `\/` escape inside a key or value
   is not decoded.
-- A pair that follows a malformed or unterminated escaped value on the same line may not be masked.
+- A pair that follows a malformed value of a credential key (a missing closing quote), or a string value that ends in a quoted credential name and a colon
+  (`"invalid 'token': "`), may not be masked; in plain JSON an unterminated value can also hide a pair at the start of the next line.
 - It does not detect message bodies; they are only shortened (200 characters). A regex timeout replaces the whole text with
   `[redacted]`.
 - XML: a credential element is masked when its content is text, an entity-encoded value or a CDATA section (to the first `]]>`, or to the end of
@@ -212,7 +213,8 @@ pattern-based filter for provider error text. It masks the shapes listed above a
   name that is itself escaped (`&lt;Password&gt;x&lt;/Password&gt;`, `&#x70;assword=x`), a credential element whose content is a child element or an XML
   comment (`<Password><Value>x</Value></Password>`), and a secret that contains `]]>` (an XML writer splits it into two CDATA sections; the part after the
   first one is not masked).
-- URL-encoding is decoded only for the key separator (`password%3Dx`, `token%3Ax`) and the e-mail `@` (`%40`); other encoded names or values are not.
+- URL-encoding is decoded only for the key separator (`password%3Dx`, `token%3Ax`), an encoded `&` before a key name (`...%26sig%3Dx`) and the e-mail `@` (`%40`);
+  other encoded names or values are not.
 - Addresses: IPv4 dotted quads are masked; IPv6 addresses and decimal or hexadecimal IPv4 spellings are not (hex groups that hold four digits in a row are
   masked as numbers by accident, not by rule). An `Authorization:` header masks the rest of its line; a header folded onto the next line is not covered.
 - Names added in round 3: any name ending in `_key` / `-key` (`master_key`, `subscription_key`, `Ocp-Apim-Subscription-Key`, `x-functions-key`), a camelCase name
@@ -221,8 +223,31 @@ pattern-based filter for provider error text. It masks the shapes listed above a
   (`<add key="ApiKey" value="x"/>`, `<param name="password" value="x"/>`) the `value` attribute is masked, in either attribute order, when the `key` or
   `name` attribute holds a credential name. Tokens cut in half by the 4,000-character input cap (Expo token, `SG.` key) are masked as far as they go.
 - `Authorization:` masks the credentials of the scheme (`Token`, `Negotiate`, `NTLM`, `ApiKey`: the token; `Digest`, `AWS4-HMAC-SHA256`, `OAuth`, `Hawk`:
-  the rest of the line) and, for any other value, only its first token, so the rest of a sentence survives.
-- **Known over-masking** (inherent to matching on key names; left as it is): `Invalid token: DeviceNotRegistered`, `The token: expired at the provider`,
+  the rest of the line) and, for any other value (an unknown scheme, or prose), the first token and the token right after it, unless that second token is, whole, one of a short list of
+  common English words (`required`, `header`, `missing`, `invalid`, ...): then only the first token is masked and the rest of the sentence survives. Fail closed
+  on doubt: `Authorization: Foo requiredxyz` and `Authorization: Foo header;` are masked. A credential that is the third token or later of an unknown-scheme
+  value is not covered (`Authorization: Foo Bar secret123`).
+- Attribute pairs are read by a quote-aware scanner (a `>` inside a quoted value, unquoted values and unterminated quotes are handled; an unterminated quote is
+  masked to the end of the line). A tag whose quoting is malformed so that a quote swallows the `key` / `name` attribute itself
+  (`<add value="abc key="ApiKey"/>`) is not recognised as a credential pair.
+- Concatenated lower-case names (`subscriptionkey`, `ocpapimsubscriptionkey`, `masterkey`, `primarykey`, `secondarykey`, `serverkey`, `xfunctionskey`) are masked;
+  `passport`, `sigma`, `keystore`, `monkey`, `keyboard` are kept. A `SG.` key that runs to the very end of the input (cut by the 200-character / 4,000-character
+  limits) is masked from its first character; `SG.Models.Foo` inside a sentence is kept, at the very end of the text it is masked too.
+- .NET `user.config` child values (`<setting name="client_secret"><value>x</value></setting>`, also `add`, `param`, `property`) are masked when the setting
+  name is a credential name and the `<value>` element directly follows the start tag.
+- Digit runs of four or more digits are masked everywhere, error codes included (`Twilio 21211` appears as `Twilio [number]`): provider error codes travel in
+  `MessageResult.ErrorCode` / `MessageException.ErrorCode`, never in the message text.
+- A quoted attribute value is read to its closing quote, to the end of the line, or to the next tag, whichever comes first, and an unterminated one is masked up to there
+  (fail closed): a value that runs over several lines is masked on its first line only. A JSON key `"Authorization"` with a scheme value is masked like the header.
+- `Authorization:` with an unknown scheme masks the first two tokens unless the second is a common English word, and any later opaque-looking token on the line; a
+  credential that is a plain lower-case word after a prose word is not recognised.
+- Names with a dotted or colon-separated prefix are masked in JSON keys, escaped JSON keys and XML elements (`"spring.mail.password"`, `"Smtp:Password"`,
+  `<Smtp.Password>`), and `passphrase`, `pass_phrase`, `passcode` are credential names. A credential-named element that carries its value as an attribute
+  (`<Password value="x"/>`, `<ns:ApiKey ns:value="x"/>`), the pairs `k` / `v` and `id` / `value`, a `Header name="Authorization"`, and the text content of
+  `<property name="...password">` and `<entry key="password">` are masked. A comma-separated list of `Authorization` challenges is masked challenge by
+  challenge.
+- **Known over-masking** (inherent to matching on key names; left as it is): diagnostic ids that end in `key` (`PartitionKey=orders RowKey=abc-9`, `Idempotency-Key: 8a1b already used`,
+  `duplicate_key: constraint violated`, `foreign_key=fk_orders_users failed`, `Public-Key: pinning failed`, `x-functions-key: please add it`), `Invalid token: DeviceNotRegistered`, `The token: expired at the provider`,
   `Key: not provided`, `pass: invalid recipient`, `<add key="Timeout" value="30"/>` (the `key` attribute value is masked because `key` is a credential name).
 - **Not masked beyond the first value token:** `token = abc def` and `password: my secret pass` mask `abc` / `my`, not the words that follow; a passphrase
   with spaces is not covered unless it is quoted.

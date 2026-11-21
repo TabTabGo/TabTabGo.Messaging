@@ -52,8 +52,9 @@ jobs:
         env:
           TFM: ${{ needs.guard.outputs.tfm }}
           CORE_RANGE: ${{ needs.guard.outputs.core_range }}
+          VERSION: ${{ needs.guard.outputs.version }}
           STABLE: ${{ needs.guard.outputs.prerelease == 'false' && '--stable' || '' }}
-        run: python3 .github/scripts/inspect_packages.py artifacts --expect 12 --tfm "$TFM" --core-range "$CORE_RANGE" $STABLE
+        run: python3 .github/scripts/inspect_packages.py artifacts --expect 12 --tfm "$TFM" --core-range "$CORE_RANGE" --version "$VERSION" $STABLE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ needs.guard.outputs.version }}
@@ -225,7 +226,8 @@ jobs:
         env:
           TFM: ${{ steps.guard.outputs.tfm }}
           CORE_RANGE: ${{ steps.guard.outputs.core_range }}
-        run: python3 "${RUNNER_TEMP}/trusted-scripts/inspect_packages.py" "${RUNNER_TEMP}/artifacts" --expect 12 --tfm "$TFM" --core-range "$CORE_RANGE" --stable
+          VERSION: ${{ steps.guard.outputs.version }}
+        run: python3 "${RUNNER_TEMP}/trusted-scripts/inspect_packages.py" "${RUNNER_TEMP}/artifacts" --expect 12 --tfm "$TFM" --core-range "$CORE_RANGE" --version "$VERSION" --stable
       - name: Refuse a version that is already on nuget.org (--skip-duplicate would make a re-run look green)
         env:
           VERSION: ${{ steps.guard.outputs.version }}

@@ -43,7 +43,10 @@ internal static class RedactionWarmup
         const string sample =
             "password=hunter2 {\"token\":\"t\",\"t\\u006fken\":\"t\"} {\\\"password\\\":\\\"p\\\",\\\"x\\\":{\\\"secret\\\":1}} " +
             "Bearer abc.def Authorization: Basic dXNlcjpwYXNz Basic dXNlcjpwYXNzd29yZA== SG.abcdefghij.klmnopqrstu " +
-            "ExponentPushToken[abc] bob@example.org +971 50 123 4567 HTTP/1.1 500 8.0.400";
+            "ExponentPushToken[abc] bob@example.org +971 50 123 4567 HTTP/1.1 500 8.0.400 " +
+            "Authorization: Foo invalid abc123 Authorization: Token x1, Digest r=\"y\" {\"Authorization\":\"Token x\"} ?a=1%26sig%3Dx " +
+            "<add key=\"ApiKey\" value=\"x\"/> <ns:Password Type=\"t\">p</ns:Password> <Password><![CDATA[p]]></Password> " +
+            "<setting name=\"client_secret\"><value>v</value></setting> <entry k=\"password\" v=\"x\"/> 10.0.5.12 12/34/56/78 SG.abcdefgh";
 
         // A call that hits the timeout returns "[redacted]" and leaves later expressions cold, so repeat until one completes.
         for (var i = 0; i < 20; i++)

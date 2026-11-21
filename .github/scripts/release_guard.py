@@ -63,8 +63,8 @@ def guard(tag: str, sha: str, root: Path, stable_only: bool, check_branch: bool 
         fail("this publish path accepts stable tags only")
 
     if check_branch:
-        subprocess.run(["git", "fetch", "--no-tags", "origin", "+refs/heads/releases/*:refs/remotes/origin/releases/*"],
-                       check=False)
+        # No `git fetch` here: the checkout has fetch-depth 0 (every branch and tag), and with persist-credentials off a fetch would fail
+        # silently on a private repository.
         out = subprocess.run(["git", "branch", "-r", "--contains", sha], capture_output=True, text=True).stdout
         pattern = re.compile(rf"^\s*origin/releases/v{major}\.{minor}\.x/.+$", re.M)
         if not pattern.search(out):

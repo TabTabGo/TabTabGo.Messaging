@@ -4,7 +4,8 @@
 Checks: exactly --expect .nupkg files with the section 3.1 ids (plus .snupkg); lib/<tfm> folder, README.md, license
 expression and repository URL in each; no dependency id starts with TTG.; the TabTabGo.Core range equals
 --core-range wherever a package declares it; --stable fails on any dependency lower bound containing '-' (this covers
-pre-release and -local Core).
+pre-release and -local Core). With --version, EVERY .nupkg and .snupkg in the folder must be named <id>.<version>.nupkg / .snupkg and carry
+that version in its nuspec: `dotnet nuget push "*.nupkg"` pushes every file of the folder, so a stray or mismatched file must fail here.
 """
 import argparse
 import re
@@ -28,7 +29,7 @@ def lower_bound(version_range: str) -> str:
     return v
 
 
-def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool) -> list:
+def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool, version: str = "") -> list:
     errors = []
     packages = sorted(folder.glob("*.nupkg"))
     if len(packages) != expect:
@@ -73,6 +74,35 @@ def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool) 
         errors.append("TabTabGo.Messaging does not declare a TabTabGo.Core dependency")
     if ids and ids != EXPECTED_IDS:
         errors.append(f"package ids differ: missing {sorted(EXPECTED_IDS - ids)}, unexpected {sorted(ids - EXPECTED_IDS)}")
+    if version:
+        errors.extend(version_errors(folder, version))
+    return errors
+
+
+def version_errors(folder: Path, version: str) -> list:
+    """Every package file of the folder: the name is <id>.<version>.nupkg|snupkg and the nuspec (when readable) says <version>."""
+    errors = []
+    for f in sorted(list(folder.glob("*.nupkg")) + list(folder.glob("*.snupkg"))):
+        suffix = ".snupkg" if f.name.endswith(".snupkg") else ".nupkg"
+        stem = f.name[: -len(suffix)]
+        pid = None
+        if zipfile.is_zipfile(f):
+            with zipfile.ZipFile(f) as z:
+                nuspec = next((n for n in z.namelist() if n.endswith(".nuspec")), None)
+                if nuspec:
+                    root = ET.fromstring(z.read(nuspec))
+                    ns = {"n": root.tag.split("}")[0].strip("{")}
+                    meta = root.find("n:metadata", ns)
+                    pid = meta.findtext("n:id", namespaces=ns)
+                    declared = meta.findtext("n:version", namespaces=ns)
+                    if declared != version:
+                        errors.append(f"{f.name}: nuspec version {declared} != {version}")
+        if pid is None:  # a symbol package that is not a readable zip: the id is what the name says
+            pid = stem[: -len(version) - 1] if stem.endswith("." + version) else stem
+        if f.name != f"{pid}.{version}{suffix}":
+            errors.append(f"{f.name}: file name is not {pid}.{version}{suffix}")
+        if pid not in EXPECTED_IDS:
+            errors.append(f"{f.name}: unexpected package id {pid}")
     return errors
 
 
@@ -83,8 +113,9 @@ def main() -> int:
     ap.add_argument("--tfm", default="net8.0")
     ap.add_argument("--core-range", default="[8.0.1, 9.0.0)")
     ap.add_argument("--stable", action="store_true")
+    ap.add_argument("--version", default="", help="the version every file in the folder must carry (name and nuspec)")
     a = ap.parse_args()
-    errors = inspect(Path(a.folder), a.expect, a.tfm, a.core_range, a.stable)
+    errors = inspect(Path(a.folder), a.expect, a.tfm, a.core_range, a.stable, a.version)
     for e in errors:
         print(f"::error::{e}")
     print("OK" if not errors else f"{len(errors)} problem(s)")

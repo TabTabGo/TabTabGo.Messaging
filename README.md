@@ -276,11 +276,20 @@ The text is cut to 200 characters.
 **Residual risk: the filter is best effort, not a guarantee, and it is not complete** (R39, R40). `MessageRedaction` is a
 pattern-based filter for provider error text. It masks the shapes listed above and nothing else:
 
-- It does **not** recognise secrets under other names (`credential`, `auth`, `session`, cookies, `X-Amz-Signature`); `key` and `pass` are masked as
+- **In short (owner summary).** The filter masks credentials by their NAMES and by a few well-known SHAPES (Bearer / Basic / `Authorization` headers, SendGrid keys, Expo push
+  tokens, XML element and attribute pairs). It does not recognise: secrets under names it does not know (`credential`, `auth`, `session`, cookies) or with no name at
+  all (a bare password in prose, the quoted password of an IMAP `LOGIN` line); a short letters-only single-case word after a common English word in an `Authorization`
+  header; the second and later elements of a JSON array under a credential key; a quoted Bearer token; an XML attribute pair whose quoting is broken so that a quote
+  swallows the key attribute; an XML credential element that starts on the same line as an `Authorization` header and has its value on the next line. It over-masks by
+  design: every run of four or more digits, the content of any `<key>` element, and ids whose names end in `key`; the text is cut to 200 characters.
+- An `Authorization:` header value runs to the end of its line: it swallows the start tag of a credential element that begins later on that line, so the value of that element,
+  when it is on the NEXT line, is not masked (`Authorization: ApiKey, <setting name="Password">` newline `<value>x</value>`: the value stays).
+
+- It does **not** recognise secrets under other names (`credential`, `auth`, `session`, cookies); `X-Amz-Signature` is masked, and `key` and `pass` are masked as
   whole names only, never as the end of another word (`monkey`, `bypass`), or a
   bare secret in prose with no name or prefix.
-- JSON is masked when it is plain or serialised **once** into a string. It is not masked when it is embedded two or more levels
-  deep (JSON in a string in a string).
+- JSON is masked when it is plain or serialised into a string at any depth (a quote preceded by any run of backslashes; tested at 1 to 1,023 backslashes, with
+  unequal runs, unicode-escaped keys and secrets that contain escaped quotes).
 - After a credential key whose value is an array (`"token":["a","b"]`), only the first element is masked; later elements can
   survive.
 - A quoted Bearer token (`Bearer "abc"`) is not masked; an unquoted one is.
@@ -289,7 +298,10 @@ pattern-based filter for provider error text. It masks the shapes listed above a
 - A pair that follows a malformed value of a credential key (a missing closing quote), or a string value that ends in a quoted credential name and a colon
   (`"invalid 'token': "`), may not be masked; in plain JSON an unterminated value can also hide a pair at the start of the next line.
 - It does not detect message bodies; they are only shortened (200 characters). A regex timeout replaces the whole text with
-  `[redacted]`.
+  `[redacted]`. The timeout is a 1 s backstop per expression, not a budget: the input is capped at 4,000 characters and every expression and scanner is linear
+  (worst warm 4,000-character probe: 2.6-3.3 ms; a cold first full call, which JIT-compiles every expression, up to about 190 ms; the static constructor of the
+  filter runs every expression once over a sample, so that cost is paid outside any deadline). A 200 ms deadline made the result depend on machine load
+  (observed load averages of 300-490).
 - XML: a credential element is masked when its content is text, an entity-encoded value or a CDATA section (to the first `]]>`, or to the end of
   the input when it is never closed; `<Password><![CDATA[x]]></Password>` and `<ApiKey> <![CDATA[x]]></ApiKey>` are masked). Not recognised: an element or key
   name that is itself escaped (`&lt;Password&gt;x&lt;/Password&gt;`, `&#x70;assword=x`), a credential element whose content is a child element or an XML
@@ -298,7 +310,16 @@ pattern-based filter for provider error text. It masks the shapes listed above a
 - URL-encoding is decoded only for the key separator (`password%3Dx`, `token%3Ax`), an encoded `&` before a key name (`...%26sig%3Dx`) and the e-mail `@` (`%40`);
   other encoded names or values are not.
 - Addresses: IPv4 dotted quads are masked; IPv6 addresses and decimal or hexadecimal IPv4 spellings are not (hex groups that hold four digits in a row are
-  masked as numbers by accident, not by rule). An `Authorization:` header masks the rest of its line; a header folded onto the next line is not covered.
+  masked as numbers by accident, not by rule). An `Authorization:` header masks the rest of its line; a credential on the next line is covered by the next-line rule below.
+- Next-line credentials (round 7, fail closed): when a scheme is the LAST thing on its line (`Bearer` and `Basic` anywhere; any other single-token scheme such as `Token`, `ApiKey`, `Bot`,
+  `NTLM` on a line that mentions `Authorization`; optional spaces or tabs and an optional `:` or `=` before the line break, LF or CRLF), the NEXT line is taken to be the credential and is masked
+  WHOLE, from its first non-blank character to the end of the line, or to the first `<` that starts a tag (the line break, the leading blanks and the markup stay). A chain of such lines masks each line after it. A next line is left to the other
+  rules, not consumed, only when it clearly starts a field: it is blank, or begins with `<` or `{`, or with a quoted JSON key (`"name":`, `\"name\"=`), or with `[` followed by `[`, `{`, a quote,
+  `]` or white space, or is a `name=value` or `name: value` pair (a name of letters, digits and `- _ .`; for `:` a space and a value must follow). Accepted residuals: a secret that itself has the
+  shape `name=value` or `SECRET: x` (a bare token followed by a colon and a space) counts as a field start; a secret that begins with `<` or `{`, or that follows a blank line, is a line of its own, and what follows a `<` and a letter inside a secret stays;
+  and the plain word `Bearer` or `Basic` at the end of a line in prose masks the line after it (over-masking, by design). The element `<Authorization>` / `<Proxy-Authorization>` is masked across lines to
+  its closing tag, or to the end of the input when there is none. In plain JSON an `Authorization` value ends at the first unescaped quote; when more text is glued after that quote, it is masked up to the
+  next separator.
 - Names added in round 3: any name ending in `_key` / `-key` (`master_key`, `subscription_key`, `Ocp-Apim-Subscription-Key`, `x-functions-key`), a camelCase name
   ending in `Key` (`SubscriptionKey`; `monkey`, `turkey`, `keyboard` are kept), `_signature` / `-signature` with an optional number (`X-Amz-Signature`,
   `oauth_signature`, `X-Hub-Signature-256`). Namespaced XML elements (`<wsse:Password>`, `<ns:ApiKey>`) are masked. In attribute-style pairs
@@ -307,8 +328,7 @@ pattern-based filter for provider error text. It masks the shapes listed above a
 - `Authorization:` masks the credentials of the scheme (`Token`, `Negotiate`, `NTLM`, `ApiKey`: the token; `Digest`, `AWS4-HMAC-SHA256`, `OAuth`, `Hawk`:
   the rest of the line) and, for any other value (an unknown scheme, or prose), the first token and the token right after it, unless that second token is, whole, one of a short list of
   common English words (`required`, `header`, `missing`, `invalid`, ...): then only the first token is masked and the rest of the sentence survives. Fail closed
-  on doubt: `Authorization: Foo requiredxyz` and `Authorization: Foo header;` are masked. A credential that is the third token or later of an unknown-scheme
-  value is not covered (`Authorization: Foo Bar secret123`).
+  on doubt: `Authorization: Foo requiredxyz` and `Authorization: Foo header;` are masked.
 - Attribute pairs are read by a quote-aware scanner (a `>` inside a quoted value, unquoted values and unterminated quotes are handled; an unterminated quote is
   masked to the end of the line). A tag whose quoting is malformed so that a quote swallows the `key` / `name` attribute itself
   (`<add value="abc key="ApiKey"/>`) is not recognised as a credential pair.
@@ -321,14 +341,45 @@ pattern-based filter for provider error text. It masks the shapes listed above a
   `MessageResult.ErrorCode` / `MessageException.ErrorCode`, never in the message text.
 - A quoted attribute value is read to its closing quote, to the end of the line, or to the next tag, whichever comes first, and an unterminated one is masked up to there
   (fail closed): a value that runs over several lines is masked on its first line only. A JSON key `"Authorization"` with a scheme value is masked like the header.
-- `Authorization:` with an unknown scheme masks the first two tokens unless the second is a common English word, and any later opaque-looking token on the line; a
-  credential that is a plain lower-case word after a prose word is not recognised.
+- `Authorization:` with an unknown scheme masks the first two tokens unless the second is a common English word, and any later opaque-looking token on the line.
+- Not recognised: a letters-only word of a single case, shorter than 20 characters, that is the third token or later of an unknown-scheme `Authorization` value whose
+  second token is a common English word (`Authorization: Foo invalid mysecretword`, `Authorization: Foo invalid ABCDEFGHIJKLMNOP`, `Authorization: invalid token mysecret`).
 - Names with a dotted or colon-separated prefix are masked in JSON keys, escaped JSON keys and XML elements (`"spring.mail.password"`, `"Smtp:Password"`,
   `<Smtp.Password>`), and `passphrase`, `pass_phrase`, `passcode` are credential names. A credential-named element that carries its value as an attribute
   (`<Password value="x"/>`, `<ns:ApiKey ns:value="x"/>`), the pairs `k` / `v` and `id` / `value`, a `Header name="Authorization"`, and the text content of
   `<property name="...password">` and `<entry key="password">` are masked. A comma-separated list of `Authorization` challenges is masked challenge by
   challenge.
-- **Known over-masking** (inherent to matching on key names; left as it is): diagnostic ids that end in `key` (`PartitionKey=orders RowKey=abc-9`, `Idempotency-Key: 8a1b already used`,
+- Not recognised (accepted, no code): Unicode curly quotes and the full-width colon as separators, zero-width characters inside a name, `<input type="password" value="x">`
+  and `<meta name="csrf-token" content="x">` (the credential word is the value of a `type` / `name` attribute and the secret is in another attribute),
+  `subscription_keyValue=x`, `PASSWORD[0]=x`, `[PASSWORD]=x`, backtick-quoted names, `client_secret.value=x`..
+- A quoted attribute value that contains `<` (a tag, a CDATA section, a comment) ends there, and the value is masked to the end of the line; text after it on
+  the line is masked too. After a comma in an `Authorization` value only the allow-listed header labels below keep their value; all other text after a comma is masked.
+- A second `Authorization` / `Proxy-Authorization` header on the same line is read as a header of its own.
+- Serialised JSON is read at any depth (a quote preceded by any run of backslashes; the runs before and after a key need not be equal), also for keys written with `\\uXXXX` escapes (any run of backslashes before the `u`; keys of up to 1,024 characters). Sibling `<key>` / `<name>` elements that name a credential, followed by `<value>` / `<string>`,
+  are masked, as is the content (text, CDATA sections, comments) of a credential-naming `setting` / `add` / `param` / `property` / `entry` / `header` and of its first
+  child element, up to the closing tag of the setting (comments and CDATA sections in front of a child, nested and namespaced children included; a start tag that is never closed is masked to the end of its line); an unclosed comment or CDATA section is masked to the end of the input. `Authorization: Token` with the credential on the next line is masked.
+- After a comma in an `Authorization` value, the value after a header label with a fixed shape is kept ONLY when it has that shape: `x-request-id`, `request-id`,
+  `x-correlation-id`, `correlation-id`, `trace-id`, `x-amzn-requestid`, `x-ms-request-id` (a canonical UUID or a hex id of at most 16 characters: a longer hex string could be a key), `retry-after` and
+  `content-length` (digits; `retry-after` also an HTTP date), `date` (an HTTP or ISO date), `content-type` (a registered top-level type, a subtype of at most 40 characters, optionally `charset` / `q` parameters; a `boundary` is not kept),
+  `traceparent` (the W3C form), `cf-ray` (`<16 hex>-<3 letters>`). Any other value after those labels (`x-request-id: SECRETvalue123`), free-text labels (`error`,
+  `message`, `status`, `server`, `host`, `user-agent`, `accept`), any other label and any other text after a comma (`retrying in 5s`, `Host: h`) go through the
+  normal rules and are masked; every token after a kept value goes through the normal rules too (a scheme keyword starts a new credential; an opaque token is masked: a digit but not only digits, mixed case, a run of 20 or more encoded-looking characters, or a
+  `name=value` token with 4 or more characters after the `=`). A letters-only word of one case after the kept value (`x-request-id: 5f3a secretword`) is not recognised. Digit runs in a kept date or ID are
+  still masked by the number rule. Authorization in serialised JSON is masked whole (the scheme word is not kept), and a value with a quote or escaped quote
+  inside it is masked to the exact closing quote or to the end of the line.
+- First-call latency: the static constructor of the filter builds and runs every expression once, which costs 240-800 ms on the first use of the type (paid once per
+  process by whichever caller reaches an error path first); every later call costs milliseconds. All expressions are culture-invariant (the result is the same under
+  tr-TR, az-Latn-AZ and ar-SA).
+- Accepted shapes: a raw `<` or an unescaped quote inside an XML value (invalid XML: the value is masked to the end of the line, text after it with it); `/>` inside
+  a quoted attribute inside a setting scan; ordinary text such as `page=12` in the third position of an `Authorization` value is masked (a `name=value` token with
+  4 or more characters after the `=` counts as opaque); a 16-character hex string or a UUID is kept in a request-id slot; realistic non-XML error text after a
+  comma that follows an `Authorization` value is mostly masked.
+- Bare secrets with no name in a transport line are not recognised: IMAP `LOGIN user@example.org "secret"` masks the address and leaves the quoted password. The libraries in
+  `src/` never attach a `ProtocolLogger`, and IMAP errors reach `MessageException.Detail` only through the exception text.
+- Measured cost of the digit rule: a run of 4 or more digits is replaced by `[number]` whatever the separator, so provider error codes and ids lose their digits (`Twilio error 21608`
+  appears as `Twilio error [number]`, `550 5.1.1` as `[number]`, the UUID segment `2b9e1c7d-0003-0021-...` as `2b9e1c7d-[number]...`). Provider error codes travel in
+  `MessageResult.ErrorCode` / `MessageException.ErrorCode`, not in the message text.
+- **Known over-masking** (inherent to matching on key names; left as it is): the content of any `<key>` element (`<item><key>color</key>...` appears as `<key>[secret]</key>`), diagnostic ids that end in `key` (`PartitionKey=orders RowKey=abc-9`, `Idempotency-Key: 8a1b already used`,
   `duplicate_key: constraint violated`, `foreign_key=fk_orders_users failed`, `Public-Key: pinning failed`, `x-functions-key: please add it`), `Invalid token: DeviceNotRegistered`, `The token: expired at the provider`,
   `Key: not provided`, `pass: invalid recipient`, `<add key="Timeout" value="30"/>` (the `key` attribute value is masked because `key` is a credential name).
 - **Not masked beyond the first value token:** `token = abc def` and `password: my secret pass` mask `abc` / `my`, not the words that follow; a passphrase

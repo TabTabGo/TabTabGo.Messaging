@@ -14,11 +14,12 @@ internal static class MessageRedaction
 
     private const int MaxInput = 4000;
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(200);
-    // Secrets are masked before anything else: bearer tokens, SendGrid keys, Expo push tokens and key=value / key: value
-    // pairs whose key names a credential (api key, token, password, secret).
+    // Bearer tokens and SendGrid keys. A Bearer token is everything up to white space, a comma, a semicolon or a quote, whatever
+    // characters it holds, so no tail of it survives; the separator may be white space, ':' or '=', with or without white space after it.
+    // (Expo push tokens, JSON / key=value pairs whose key names a credential and the rest are masked by the expressions below.)
     private static readonly Regex[] SecretPatterns =
     {
-        new(@"(?i)\bBearer(?:\s*:)?\s+[A-Za-z0-9\-._~+/]+=*", RegexOptions.Compiled, Timeout),
+        new(@"(?i)\bBearer(?:\s*[:=]\s*|\s+)[^\s,;""']+", RegexOptions.Compiled, Timeout),
         new(@"\bSG\.[\w\-]{8,}\.[\w\-]{8,}", RegexOptions.Compiled, Timeout),
     };
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
@@ -35,14 +36,19 @@ internal static class MessageRedaction
     // brackets that follow it are kept; anything else inside it is part of the value.
     private static readonly Regex JsonKeyValue = new(
         @"(?i)(?<prefix>([""'])(" + Keys + @")\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
-    // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
-    // contains '}', ']', ')', '>' or '&' is masked whole (when in doubt, more is masked).
     // A JSON key written with \uXXXX escapes ("t\u006fken"): the key is decoded and tested against the same credential-name
     // expression, so an escape cannot hide a credential name. Only keys that contain an escape reach the evaluator.
     private static readonly Regex JsonEscapedKeyValue = new(
-        @"(?i)(?<prefix>([""'])(?<key>[\w-]*(?:\\u[0-9a-f]{4}[\w-]*)+)\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
-    private static readonly Regex UnicodeEscape = new(@"\\u([0-9a-fA-F]{4})", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>([""'])(?<key>[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)+)\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+    // The same, for JSON that was serialised into a string: the quotes around the key and the value are escaped (\"key\":\"value\"),
+    // and a \uXXXX escape in the key is escaped again (\\u0070). The key is decoded and tested like the one above; the value is the
+    // escaped-quote string up to its closing \", an unterminated one up to the end of the line, or an unquoted literal.
+    private static readonly Regex EscapedQuoteKeyValue = new(
+        @"(?i)(?<prefix>\\""(?<key>[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)*)\\""\s*[=:]\s*)(?<value>\\""(?:[^\\\r\n]|\\(?!""))*\\""|\\""[^\r\n]*|(?!\\)[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+    private static readonly Regex UnicodeEscape = new(@"\\{1,2}u([0-9a-fA-F]{4})", RegexOptions.Compiled, Timeout);
     private static readonly Regex CredentialName = new(@"(?i)^(?:" + Keys + @")$", RegexOptions.Compiled, Timeout);
+    // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
+    // contains '}', ']', ')', '>' or '&' is masked whole (when in doubt, more is masked).
     private static readonly Regex PlainKeyValue = new(
         @"(?i)(?<prefix>(?<![\w-])(" + Keys + @")\s*[=:]\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
     // "Authorization: Basic <token>": whatever token follows is masked, whether or not it looks like base64 (a header is a credential
@@ -70,6 +76,7 @@ internal static class MessageRedaction
     {
         '"' => "\"[secret]\"",
         '\'' => "'[secret]'",
+        '\\' => "\\\"[secret]\\\"",
         _ => "[secret]",
     });
 
@@ -95,6 +102,7 @@ internal static class MessageRedaction
             // Only the value is replaced, so JSON keeps its shape ("password":"[secret]") and key=value keeps its separator.
             masked = JsonKeyValue.Replace(masked, MaskValue);
             masked = JsonEscapedKeyValue.Replace(masked, MaskEscapedKeyValue);
+            masked = EscapedQuoteKeyValue.Replace(masked, MaskEscapedKeyValue);
             masked = PlainKeyValue.Replace(masked, MaskValue);
             var clean = Number.Replace(Email.Replace(masked, "[email]"), m => m.Groups["keep"].Success ? m.Value : "[number]");
             return clean.Length <= MaxLength ? clean : clean.Substring(0, MaxLength) + "...";

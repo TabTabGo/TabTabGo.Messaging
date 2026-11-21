@@ -37,7 +37,7 @@ internal static class MessageRedaction
         @"(?i)(?<prefix>([""'])(" + Keys + @")\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
     // contains '}', ']', ')', '>' or '&' is masked whole (when in doubt, more is masked).
-    // A JSON key written with \uXXXX escapes ("pass\u0077ord"): the key is decoded and tested against the same credential-name
+    // A JSON key written with \uXXXX escapes ("t\u006fken"): the key is decoded and tested against the same credential-name
     // expression, so an escape cannot hide a credential name. Only keys that contain an escape reach the evaluator.
     private static readonly Regex JsonEscapedKeyValue = new(
         @"(?i)(?<prefix>([""'])(?<key>[\w-]*(?:\\u[0-9a-f]{4}[\w-]*)+)\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);

@@ -63,7 +63,7 @@ public class RedactionParityTests
         ("Basic dXNlcjpwYXNzd29yZA==", "Basic [secret]"),
         ("Bearer eyJhbGciOi.x.y", "Bearer [secret]"),
         ("Bearer: eyJhbGciOi.x.y", "Bearer [secret]"),
-        ("{\"pass\\u0077ord\":\"p1\",\"n\":1}", "{\"pass\\u0077ord\":\"[secret]\",\"n\":1}"),
+        ("{\"t\\u006fken\":\"p1\",\"n\":1}", "{\"t\\u006fken\":\"[secret]\",\"n\":1}"),
         ("{\"to\\u006ben_count\":5}", "{\"to\\u006ben_count\":5}"),
         ("key SG.abcdefghij.klmnopqrstu", "key [secret]"),
         ("ExponentPushToken[xxxxYYYY] DeviceNotRegistered", "ExponentPushToken[redacted] DeviceNotRegistered"),

@@ -52,6 +52,14 @@ public class RedactionRound2Tests
         new object[] { "attribute scanner, many value attributes", "<add key=\"ApiKey\" " + string.Concat(Enumerable.Repeat("value=\"x\" ", 10_000)) },
         new object[] { "attribute scanner, unquoted values", "<add key=\"ApiKey\" " + string.Concat(Enumerable.Repeat("value=x ", 20_000)) },
         new object[] { "attribute scanner, tag never closed", "<add key=\"ApiKey\" value=\"x\" " + new string('a', 60_000) },
+        new object[] { "setting value openers", string.Concat(Enumerable.Repeat("<setting name=\"client_secret\"><value>", 20_000)) },
+        new object[] { "setting unterminated cdata", string.Concat(Enumerable.Repeat("<setting name=\"password\"><value><![CDATA[", 10_000)) },
+        new object[] { "setting holders without values", string.Concat(Enumerable.Repeat("<setting name=\"password\">", 20_000)) },
+        new object[] { "setting value never closed", "<setting name=\"password\"><value " + new string('a', 60_000) },
+        new object[] { "sg runs", string.Concat(Enumerable.Repeat("SG.aaaaaaaaaaaa ", 20_000)) },
+        new object[] { "sg run to the end", "SG." + string.Concat(Enumerable.Repeat("a.", 50_000)) },
+        new object[] { "concatenated names", string.Concat(Enumerable.Repeat("subscriptionke", 20_000)) + "=x" },
+        new object[] { "concatenated names, dashed", string.Concat(Enumerable.Repeat("master-primarykey-", 20_000)) + "=x" },
         new object[] { "key names", string.Concat(Enumerable.Repeat("secret_", 20_000)) + "key=x" },
     };
 
@@ -83,6 +91,20 @@ public class RedactionRound2Tests
         var result = MessageRedaction.Redact(text);
 
         Assert.DoesNotContain("QzXq", result);
+    }
+
+    // An SG. key cut at ANY offset by the end of the input leaves none of its characters.
+    [Fact]
+    public void Redact_SgKeyCutAtEveryOffset_LeavesNothingOfIt()
+    {
+        const string key = "SG.QQQQQQQQQQQQQQ.WWWWWWWWWWWW";
+        for (var length = 4; length <= key.Length; length++)
+        {
+            var result = MessageRedaction.Redact("key " + key.Substring(0, length));
+
+            Assert.DoesNotContain("Q", result);
+            Assert.DoesNotContain("W", result);
+        }
     }
 
     [Fact]

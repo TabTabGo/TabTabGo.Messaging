@@ -21,8 +21,9 @@ internal static class MessageRedaction
     private static readonly Regex[] SecretPatterns =
     {
         new(@"(?i)\bBearer(?:\s*[:=]\s*|\s+)[^\s,;""']+", RegexOptions.Compiled, Timeout),
-        // The second alternative is a key cut by the input cap (anchored to the end of the input, so ordinary dotted names are left alone).
-        new(@"\bSG\.[\w\-]{8,}\.[\w\-]{8,}|\bSG\.[\w\-]{8,}(?:\.[\w\-]*)?\z", RegexOptions.Compiled, Timeout),
+        // The second alternative is a key cut by the input cap: SG. and any 1+ key characters up to the end of the input (anchored there, so
+        // ordinary dotted names inside the text, SG.Models.Foo followed by a space or punctuation, are left alone).
+        new(@"\bSG\.[\w\-]{8,}\.[\w\-]{8,}|\bSG\.[\w.\-]+\z", RegexOptions.Compiled, Timeout),
     };
     // The closing bracket is optional at the very end of the input: the input cap can cut the token in half.
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*(?:\]|\z)", RegexOptions.Compiled, Timeout);
@@ -34,8 +35,9 @@ internal static class MessageRedaction
     // whole names and <x>_sig / <x>-sig (a plain suffix match would hit "design", "monkey", "bypass"). Names that merely START with a
     // word (tokenizer, token_count, password_hash, secretary) are not credentials. Also any name ending in _key / -key (master_key,
     // subscription_key, Ocp-Apim-Subscription-Key, x-functions-key), a camelCase name ending in Key (SubscriptionKey; the case-sensitive group
-    // keeps monkey and turkey), and _signature / -signature with an optional number (X-Amz-Signature, oauth_signature, X-Hub-Signature-256).
-    private const string Keys = @"[\w-]*(?:api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|secret[_-]?key|shared[_-]?key|signing[_-]?key|auth[_-]?key|encryption[_-]?key|token|secret|password|passwd|pwd|[_-]key|[_-]signature(?:[_-]\d+)?)|(?-i:[\w-]*[a-z]Key)|sig|signature|pass|key|[\w-]*[_-]sig";
+    // keeps monkey and turkey), the concatenated lower-case spellings (subscriptionkey, ocpapimsubscriptionkey, masterkey, primarykey, secondarykey,
+    // serverkey, xfunctionskey; apikey, accesskey, secretkey and the rest of the list above already take an optional separator), and _signature / -signature with an optional number (X-Amz-Signature, oauth_signature, X-Hub-Signature-256).
+    private const string Keys = @"[\w-]*(?:api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|secret[_-]?key|shared[_-]?key|signing[_-]?key|auth[_-]?key|encryption[_-]?key|token|secret|password|passwd|pwd|subscriptionkey|masterkey|primarykey|secondarykey|serverkey|functionskey|[_-]key|[_-]signature(?:[_-]\d+)?)|(?-i:[\w-]*[a-z]Key)|sig|signature|pass|key|[\w-]*[_-]sig";
     // A quoted value, with escaped quotes inside it; or an unterminated quote, which masks to the end of the line.
     private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|[""'][^\r\n]*";
     // JSON context ("key": value, 'key'=value): an unquoted value is a literal, so it ends at a comma or white space, and the closing
@@ -250,6 +252,48 @@ internal static class MessageRedaction
         return false;
     }
 
+    private static bool IsSettingTag(string tagStart) =>
+        tagStart.Equals("<setting", StringComparison.OrdinalIgnoreCase) || tagStart.Equals("<add", StringComparison.OrdinalIgnoreCase)
+        || tagStart.Equals("<param", StringComparison.OrdinalIgnoreCase) || tagStart.Equals("<property", StringComparison.OrdinalIgnoreCase);
+
+    // The text content of a <value> element that starts at `from` (white space allowed before it): a CDATA section to its closing ]]> (or the
+    // end of the input), plain text up to the next '<'. childEnd == childStart when there is no such element.
+    private static int ValueChildContent(string text, int from, out int childEnd)
+    {
+        childEnd = from;
+        var v = from;
+        while (v < text.Length && char.IsWhiteSpace(text[v]))
+        {
+            v++;
+        }
+
+        if (string.Compare(text, v, "<value", 0, 6, StringComparison.OrdinalIgnoreCase) != 0 || v + 6 >= text.Length
+            || (text[v + 6] != '>' && !char.IsWhiteSpace(text[v + 6])))
+        {
+            return from;
+        }
+
+        var close = text.IndexOf('>', v + 6);
+        if (close < 0)
+        {
+            return from;
+        }
+
+        var contentStart = close + 1;
+        if (string.Compare(text, contentStart, "<![CDATA[", 0, 9, StringComparison.OrdinalIgnoreCase) == 0)
+        {
+            var end = text.IndexOf("]]>", contentStart, StringComparison.Ordinal);
+            childEnd = end < 0 ? text.Length : end + 3;
+        }
+        else
+        {
+            var end = text.IndexOf('<', contentStart);
+            childEnd = end < 0 ? text.Length : end;
+        }
+
+        return contentStart;
+    }
+
     private static string MaskAttributePairs(string input)
     {
         var result = new StringBuilder();
@@ -257,6 +301,7 @@ internal static class MessageRedaction
         var copied = 0;
         var position = 0;
         var attributes = new List<XmlAttr>();
+        var pending = new List<(int Start, int Length)>();
         while (position < input.Length)
         {
             var start = XmlTagStart.Match(input, position);
@@ -266,6 +311,7 @@ internal static class MessageRedaction
             }
 
             attributes.Clear();
+            pending.Clear();
             position = ScanTag(input, start.Index + start.Length, attributes);
             if (!HoldsCredentialName(input, attributes))
             {
@@ -275,14 +321,28 @@ internal static class MessageRedaction
             foreach (var attribute in attributes)
             {
                 // The value attribute, and any attribute whose quote was never closed (the value could not be located: mask to the end of the line).
-                if (attribute.ValueLength <= 0 || (!attribute.Unterminated && !attribute.Name.Equals("value", StringComparison.OrdinalIgnoreCase)))
+                if (attribute.ValueLength > 0 && (attribute.Unterminated || attribute.Name.Equals("value", StringComparison.OrdinalIgnoreCase)))
                 {
-                    continue;
+                    pending.Add((attribute.ValueStart, attribute.ValueLength));
                 }
+            }
 
+            // .NET user.config: <setting name="client_secret"><value>x</value></setting>: the content of the <value> child that follows is masked.
+            if (IsSettingTag(start.Value) && position >= 2 && input[position - 2] != '/')
+            {
+                var childStart = ValueChildContent(input, position, out var childEnd);
+                if (childEnd > childStart)
+                {
+                    pending.Add((childStart, childEnd - childStart));
+                    position = childEnd;
+                }
+            }
+
+            foreach (var (maskStart, maskLength) in pending)
+            {
                 masked = true;
-                result.Append(input, copied, attribute.ValueStart - copied).Append("[secret]");
-                copied = attribute.ValueStart + attribute.ValueLength;
+                result.Append(input, copied, maskStart - copied).Append("[secret]");
+                copied = maskStart + maskLength;
             }
         }
 

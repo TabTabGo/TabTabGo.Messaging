@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace TabTabGo.Messaging.Exceptions;
@@ -37,20 +38,26 @@ internal static class MessageRedaction
     private static readonly Regex JsonKeyValue = new(
         @"(?i)(?<prefix>([""'])(" + Keys + @")\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     // A JSON key written with \uXXXX escapes ("t\u006fken"): the key is decoded and tested against the same credential-name
-    // expression, so an escape cannot hide a credential name. Only keys that contain an escape reach the evaluator.
-    private static readonly Regex JsonEscapedKeyValue = new(
-        @"(?i)(?<prefix>([""'])(?<key>[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)+)\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+    // expression, so an escape cannot hide a credential name. The expression matches the key and its separator only; the value is read
+    // (ValueAtQuoted) only when the decoded key is a credential name, so a key that decodes to another name consumes nothing and the
+    // scan goes on inside its value, where a nested credential pair is found like any other.
+    private static readonly Regex JsonEscapedKey = new(
+        @"(?i)(?<prefix>([""'])(?<key>[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)+)\1\s*[=:]\s*)", RegexOptions.Compiled, Timeout);
+    private static readonly Regex ValueAtQuoted = new(
+        @"\G(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     // The same, for JSON that was serialised into a string: the quotes around the key and the value are escaped (\"key\":\"value\"),
     // and a \uXXXX escape in the key is escaped again (\\u0070). The key is either one credential name (Keys) or a name that contains a
-    // \uXXXX escape, which is decoded and tested like the one above. A plain key that is not a credential name does not match at all,
-    // so it cannot consume the value, or a credential pair inside it or after it. The value is the escaped-quote string up to its
-    // closing \", an unterminated one up to the end of the line, or an unquoted literal. Inside the value a backslash run is read as the
-    // escaping of the inner JSON, so a secret holding a quote (\\\" : three backslashes and a quote) or ending in a backslash (\\\\ : four)
-    // does not end the match early; any other shape that cannot be read leaves the value unterminated, which masks to the end of the
-    // line (fail closed for a credential key). The value of a \u-escaped key that decodes to another name is scanned again, so a
-    // credential pair nested in it is still masked. The alternatives cannot overlap, so the scan is linear.
-    private static readonly Regex EscapedQuoteKeyValue = new(
-        @"(?i)(?<prefix>\\""(?<key>(?:" + Keys + @")|[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)+)\\""\s*[=:]\s*)(?<value>\\""(?:[^\\\r\n]|\\\\\\""|\\\\\\\\|\\\\[^\\\r\n""]|\\[^\\\r\n""])*\\""|\\""[^\r\n]*|(?!\\)[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+    // \uXXXX escape, which is decoded and tested like the one above. Only the key and separator are matched here; MaskKeyedValues reads
+    // the value, only for a credential key. A key that is not a credential name consumes nothing, so it cannot hide a credential pair
+    // inside its value or after it. The value is the escaped-quote string up to its closing \", an unterminated one up to the end of the
+    // line, or an unquoted literal. Inside the value a backslash run is read as the escaping of the inner JSON, so a secret holding a
+    // quote (\\\" : three backslashes and a quote) or ending in a backslash (\\\\ : four) does not end the match early; any other shape
+    // that cannot be read leaves the value unterminated, which masks to the end of the line (fail closed for a credential key).
+    // Each key is matched once and the scan moves past it, so the scan is linear in the number of keys (no rescan per depth).
+    private static readonly Regex EscapedQuoteKey = new(
+        @"(?i)(?<prefix>\\""(?<key>(?:" + Keys + @")|[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)+)\\""\s*[=:]\s*)", RegexOptions.Compiled, Timeout);
+    private static readonly Regex ValueAtEscapedQuote = new(
+        @"\G(?<value>\\""(?:[^\\\r\n]|\\\\\\""|\\\\\\\\|\\\\[^\\\r\n""]|\\[^\\\r\n""])*\\""|\\""[^\r\n]*|(?!\\)[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     private static readonly Regex UnicodeEscape = new(@"\\{1,2}u([0-9a-fA-F]{4})", RegexOptions.Compiled, Timeout);
     private static readonly Regex CredentialName = new(@"(?i)^(?:" + Keys + @")$", RegexOptions.Compiled, Timeout);
     // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
@@ -72,21 +79,55 @@ internal static class MessageRedaction
         @"(?<keep>HTTP/\d\.\d\s\d{3}|\b\d{1,2}\.\d{1,2}\.\d{1,4}(?:\.\d{1,4})?\b)|(?<num>\+?\d(?:[\s\-().]*\d){3,})",
         RegexOptions.Compiled, Timeout);
 
-    private static string MaskEscapedKeyValue(Match m)
+    // Walks the key matches left to right. A credential key (after decoding \uXXXX escapes) has its value read and masked, and the scan
+    // resumes after the value; any other key is passed over (only its prefix is skipped), so what follows it is scanned too.
+    private static string MaskKeyedValues(string input, Regex keyPrefix, Regex valueAt)
     {
-        var key = UnicodeEscape.Replace(m.Groups["key"].Value, e => ((char)Convert.ToInt32(e.Groups[1].Value, 16)).ToString());
-        return CredentialName.IsMatch(key)
-            ? MaskValue(m)
-            : m.Groups["prefix"].Value + EscapedQuoteKeyValue.Replace(m.Groups["value"].Value, MaskEscapedKeyValue);
+        var result = new StringBuilder();
+        var masked = false;
+        var copied = 0;
+        var position = 0;
+        while (position < input.Length)
+        {
+            var key = keyPrefix.Match(input, position);
+            if (!key.Success)
+            {
+                break;
+            }
+
+            var valueStart = key.Index + key.Length;
+            position = valueStart;
+            if (!CredentialName.IsMatch(DecodeEscapes(key.Groups["key"].Value)))
+            {
+                continue;
+            }
+
+            var value = valueAt.Match(input, valueStart);
+            if (!value.Success)
+            {
+                continue;
+            }
+
+            masked = true;
+            result.Append(input, copied, valueStart - copied).Append(MaskedValue(value.Groups["value"].Value));
+            copied = position = value.Index + value.Length;
+        }
+
+        return masked ? result.Append(input, copied, input.Length - copied).ToString() : input;
     }
 
-    private static string MaskValue(Match m) => m.Groups["prefix"].Value + (m.Groups["value"].Value[0] switch
+    private static string DecodeEscapes(string key) =>
+        UnicodeEscape.Replace(key, e => ((char)Convert.ToInt32(e.Groups[1].Value, 16)).ToString());
+
+    private static string MaskValue(Match m) => m.Groups["prefix"].Value + MaskedValue(m.Groups["value"].Value);
+
+    private static string MaskedValue(string value) => value[0] switch
     {
         '"' => "\"[secret]\"",
         '\'' => "'[secret]'",
         '\\' => "\\\"[secret]\\\"",
         _ => "[secret]",
-    });
+    };
 
     /// <summary>Replaces e-mail addresses and digit runs of four or more digits (phone numbers, OTPs, ids) and truncates the text.</summary>
     /// <param name="text">The text to clean; may be null.</param>
@@ -109,8 +150,8 @@ internal static class MessageRedaction
             masked = BasicAuth.Replace(masked, m => Base64Looking.IsMatch(m.Value.Substring(m.Value.LastIndexOfAny(new[] { ' ', '\t' }) + 1)) ? "Basic [secret]" : m.Value);
             // Only the value is replaced, so JSON keeps its shape ("password":"[secret]") and key=value keeps its separator.
             masked = JsonKeyValue.Replace(masked, MaskValue);
-            masked = JsonEscapedKeyValue.Replace(masked, MaskEscapedKeyValue);
-            masked = EscapedQuoteKeyValue.Replace(masked, MaskEscapedKeyValue);
+            masked = MaskKeyedValues(masked, JsonEscapedKey, ValueAtQuoted);
+            masked = MaskKeyedValues(masked, EscapedQuoteKey, ValueAtEscapedQuote);
             masked = PlainKeyValue.Replace(masked, MaskValue);
             var clean = Number.Replace(Email.Replace(masked, "[email]"), m => m.Groups["keep"].Success ? m.Value : "[number]");
             return clean.Length <= MaxLength ? clean : clean.Substring(0, MaxLength) + "...";

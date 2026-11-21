@@ -18,7 +18,7 @@ internal static class MessageRedaction
     // pairs whose key names a credential (api key, token, password, secret).
     private static readonly Regex[] SecretPatterns =
     {
-        new(@"(?i)\bBearer\s+[A-Za-z0-9\-._~+/]+=*", RegexOptions.Compiled, Timeout),
+        new(@"(?i)\bBearer(?:\s*:)?\s+[A-Za-z0-9\-._~+/]+=*", RegexOptions.Compiled, Timeout),
         new(@"\bSG\.[\w\-]{8,}\.[\w\-]{8,}", RegexOptions.Compiled, Timeout),
     };
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
@@ -37,9 +37,16 @@ internal static class MessageRedaction
         @"(?i)(?<prefix>([""'])(" + Keys + @")\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
     // contains '}', ']', ')', '>' or '&' is masked whole (when in doubt, more is masked).
+    // A JSON key written with \uXXXX escapes ("t\u006fken"): the key is decoded and tested against the same credential-name
+    // expression, so an escape cannot hide a credential name. Only keys that contain an escape reach the evaluator.
+    private static readonly Regex JsonEscapedKeyValue = new(
+        @"(?i)(?<prefix>([""'])(?<key>[\w-]*(?:\\u[0-9a-f]{4}[\w-]*)+)\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+    private static readonly Regex UnicodeEscape = new(@"\\u([0-9a-fA-F]{4})", RegexOptions.Compiled, Timeout);
+    private static readonly Regex CredentialName = new(@"(?i)^(?:" + Keys + @")$", RegexOptions.Compiled, Timeout);
     private static readonly Regex PlainKeyValue = new(
         @"(?i)(?<prefix>(?<![\w-])(" + Keys + @")\s*[=:]\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
-    // Basic credentials (base64 containing a digit, '=', '+' or '/', so the word "Basic" in ordinary text is left alone).
+    // "Authorization: Basic <token>": whatever token follows is masked, whether or not it looks like base64 (a header is a credential
+    // by construction). The bare-word rule below is the one that needs the base64 look.
     private static readonly Regex AuthorizationBasic = new(@"(?i)\bAuthorization\s*[:=]\s*Basic\s+[^\s,;""']+", RegexOptions.Compiled, Timeout);
     // A bare "Basic <token>": a token that looks like base64 (a digit, '=', '+', '/' or an upper-case letter after the first
     // character) is masked, so the word "Basic" followed by an ordinary word is left alone.
@@ -52,6 +59,12 @@ internal static class MessageRedaction
     private static readonly Regex Number = new(
         @"(?<keep>HTTP/\d\.\d\s\d{3}|\b\d{1,2}\.\d{1,2}\.\d{1,4}(?:\.\d{1,4})?\b)|(?<num>\+?\d(?:[\s\-().]*\d){3,})",
         RegexOptions.Compiled, Timeout);
+
+    private static string MaskEscapedKeyValue(Match m)
+    {
+        var key = UnicodeEscape.Replace(m.Groups["key"].Value, e => ((char)Convert.ToInt32(e.Groups[1].Value, 16)).ToString());
+        return CredentialName.IsMatch(key) ? MaskValue(m) : m.Value;
+    }
 
     private static string MaskValue(Match m) => m.Groups["prefix"].Value + (m.Groups["value"].Value[0] switch
     {
@@ -81,6 +94,7 @@ internal static class MessageRedaction
             masked = BasicAuth.Replace(masked, m => Base64Looking.IsMatch(m.Value.Substring(m.Value.LastIndexOfAny(new[] { ' ', '\t' }) + 1)) ? "Basic [secret]" : m.Value);
             // Only the value is replaced, so JSON keeps its shape ("password":"[secret]") and key=value keeps its separator.
             masked = JsonKeyValue.Replace(masked, MaskValue);
+            masked = JsonEscapedKeyValue.Replace(masked, MaskEscapedKeyValue);
             masked = PlainKeyValue.Replace(masked, MaskValue);
             var clean = Number.Replace(Email.Replace(masked, "[email]"), m => m.Groups["keep"].Success ? m.Value : "[number]");
             return clean.Length <= MaxLength ? clean : clean.Substring(0, MaxLength) + "...";

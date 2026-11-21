@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using System.Net;
 using System.Net.Http;
 using System.Net.Mail;
@@ -74,7 +75,7 @@ public class SendGridClientTests : OfflineTest
     }
 
     [Fact]
-    public void Di_WithFactoryAndMessageService_ResolvesTheFourArgumentConstructor()
+    public async Task Di_WithFactoryAndMessageService_ResolvesTheFourArgumentConstructor()
     {
         var handler = new RecordedHttpMessageHandler().RespondFromFixture("sendgrid", "accepted-202");
         var services = new ServiceCollection();
@@ -86,7 +87,7 @@ public class SendGridClientTests : OfflineTest
         using var provider = services.BuildServiceProvider();
 
         var client = provider.CreateScope().ServiceProvider.GetRequiredService<SendGridEmailMessagingClient>();
-        var result = client.SendEmail(new MailAddress("from@example.test"), new[] { new MailAddress("to@example.test") }, null!, null!, "s", "b", false, null!).GetAwaiter().GetResult();
+        var result = await client.SendEmail(new MailAddress("from@example.test"), new[] { new MailAddress("to@example.test") }, null!, null!, "s", "b", false, null!);
 
         Assert.True(result.Succeeded);
         Assert.Single(handler.Requests);

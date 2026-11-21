@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 67 cases).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 70 cases).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -29,7 +29,7 @@ public class RedactionParityTests
         ("secret_access_key=s1", "secret_access_key=[secret]"),
         ("AWS_SECRET_ACCESS_KEY=s2", "AWS_SECRET_ACCESS_KEY=[secret]"),
         ("AccountKey=Zm9vYmFy==;EndpointSuffix=core.windows.net", "AccountKey=[secret]"),
-        ("DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=Zm9vYmFyYmF6cXV4==;EndpointSuffix=core.windows.net", "DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=[secret]"),
+        ("DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=Zm9vYmFyYmF6cXV4==;EndpointSuffix=core.windows.net", "DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=[secret]"), // gitleaks:allow
         ("SharedAccessKey=abc=;", "SharedAccessKey=[secret]"),
         ("SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=abcdef=", "SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=[secret]"),
         ("https://acct.queue.core.windows.net/q?sv=2021-08-06&sig=AbCdEf%2Bgh&se=2026", "https://acct.queue.core.windows.net/q?sv=[number]&sig=[secret]"),
@@ -62,6 +62,9 @@ public class RedactionParityTests
         ("Basic auth is not configured", "Basic auth is not configured"),
         ("Basic dXNlcjpwYXNzd29yZA==", "Basic [secret]"),
         ("Bearer eyJhbGciOi.x.y", "Bearer [secret]"),
+        ("Bearer: eyJhbGciOi.x.y", "Bearer [secret]"),
+        ("{\"t\\u006fken\":\"p1\",\"n\":1}", "{\"t\\u006fken\":\"[secret]\",\"n\":1}"),
+        ("{\"to\\u006ben_count\":5}", "{\"to\\u006ben_count\":5}"),
         ("key SG.abcdefghij.klmnopqrstu", "key [secret]"),
         ("ExponentPushToken[xxxxYYYY] DeviceNotRegistered", "ExponentPushToken[redacted] DeviceNotRegistered"),
         ("HTTP/1.1 500 Internal Server Error", "HTTP/1.1 500 Internal Server Error"),
@@ -86,5 +89,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsSixtySevenCases() => Assert.Equal(67, Cases.Length);
+    public void TheCorpusHasTheArchitectsSeventyCases() => Assert.Equal(70, Cases.Length);
 }

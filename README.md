@@ -149,8 +149,24 @@ Notes for 8.0.1 callers:
 - **Logs and exception text carry no message body, number, address or subject.** Twilio failures log Sid, error code and
   recipient count; `MessageException.Detail` is built from Sid, error code and Twilio's message, and the provider code is in
   `MessageException.Code` (`TWILIO_<code>`). The base text client logs only the exception type and code. IMAP debug logs
-  carry ids and counts. Secrets in exception text (Bearer and Basic credentials, `key=value` and JSON key/value pairs for
-  api key, token, password and secret, Expo push tokens, SendGrid keys) are masked.
+  carry ids and counts.
+- **Secrets in exception text and logs are masked** (`MessageRedaction`, ADR 0005). What is masked, and what you will see:
+  - Credential names, for `key=value`, `key: value`, `"key":"value"` and `'key'='value'`. A name that **ends in** one of: api key,
+    access key (also shared / secret access key), account key, private key, token, secret, password, passwd, pwd, with any prefix
+    (`client_secret`, `refresh_token`, `clientSecret`, `Client-Secret`, `AccountKey`, `SharedAccessKey`, `private_key`); plus
+    `sig` and `signature` as whole names and `<x>_sig` / `<x>-sig`. A name that only starts with a word (`tokenizer`,
+    `token_count`, `password_hash`, `secretary`) or merely contains `sig` (`design`) is not a credential.
+  - **A `<credential name>: <word>` phrase is masked even when the word is not a secret.** Ordinary prose such as
+    `signature: valid` or `Invalid token: expired` appears as `signature: [secret]` / `Invalid token: [secret]` in
+    `MessageException.Detail` and `ToString()`. This is intended (when in doubt, mask more); do not parse those texts.
+  - An unquoted value is masked up to the next white space; a quoted value (with escaped quotes) is masked inside its quotes;
+    **an unterminated quote is masked to the end of the line**. JSON keeps its shape (`"password":"[secret]"`).
+  - `Authorization: Basic <anything>` is always masked; a bare `Basic <token>` only when the token looks like base64 (so
+    `Basic auth is not configured` is left alone). `Bearer <token>` and `Bearer: <token>` are masked.
+  - A JSON key written with `\uXXXX` escapes (`"t\u006fken"`) is decoded before the name is checked.
+  - Expo push tokens (`ExponentPushToken[redacted]`) and SendGrid keys (`SG.x.y`) are masked.
+  - E-mail addresses and any run of four or more digits (phone numbers, one-time codes, ids) are replaced, and the text is cut
+    to 200 characters.
 - `BaseEmailMessagingClient.SendMessage` records the `Fail` status once and rethrows with the original stack.
 
 ## 4. Upgrading 8.x to 10.x
@@ -178,7 +194,7 @@ Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change
 | B10-16 | `MessageException` carries the HTTP status of its code: 400 `MESSAGING_NO_RECIPIENTS`, 404 `MESSAGING_IMAP_FOLDER_NOT_FOUND`, 502 `MESSAGING_EMAIL_SEND_FAILED`, `MESSAGING_TEXT_SEND_FAILED`, `NOTIFICATION_FAILED`, `MESSAGING_QUEUE_SEND_FAILED`, 503 `NOTIFICATION_PROVIDERS_NOT_FOUND`, `MESSAGING_TIMEOUT`; 500 otherwise | hosts using Core's middleware return these statuses |
 | B10-17 | the failed-email code is `MESSAGING_EMAIL_SEND_FAILED` (8.x: `SEND_MESSAGE_EMAIL_FAILED`) | callers that compare the code string |
 
-Changes found while implementing v10 that are **not in spec 6.4** (proposed as B10-18 to B10-22 for the architect):
+Changes found while implementing v10 that are **not in spec 6.4** (B10-18 to B10-22, accepted in spec section 6.4):
 
 | Id | Change | What to do |
 |---|---|---|
@@ -236,8 +252,18 @@ One contract for every channel (ADR 0005):
 Logs and exception text carry ids, counts, provider names, status and error codes, never a message body, subject, file content, phone
 number, email address, push token or queue payload. Free text that must be kept (provider errors, status lines) goes through
 `MessageRedaction`: addresses and runs of four or more digits are replaced (OTPs included); `HTTP/1.1 503`, SDK versions such as
-`8.0.400` and three-digit status codes survive; Bearer and Basic credentials, SendGrid keys, Expo push tokens and `key=value` /
-JSON credentials (api key, token, password, secret) are masked (the value only), and the text is cut to 200 characters.
+`8.0.400` and three-digit status codes survive. Secrets are masked (the value only):
+- `key=value`, `key: value` and JSON credentials whose name **ends in** api key, access key (also shared / secret access key), account key,
+  private key, token, secret, password, passwd or pwd, with any prefix (`client_secret`, `refresh_token`, `AccountKey`, `private_key`), plus
+  `sig`, `signature` and `<x>_sig` / `<x>-sig`; names that only start with a word (`tokenizer`, `token_count`, `password_hash`) are kept. A JSON
+  key written with `\uXXXX` escapes is decoded first.
+- A `<credential name>: <word>` phrase is masked even when the word is not a secret: `signature: valid` and `Invalid token: expired`
+  appear as `signature: [secret]` / `Invalid token: [secret]` in `Detail` and `ToString()`.
+- An unterminated quote is masked to the end of the line.
+- `Authorization: Basic <anything>`, a bare `Basic <base64-looking token>`, `Bearer <token>` and `Bearer: <token>`, SendGrid keys and Expo push
+  tokens.
+
+The text is cut to 200 characters.
 
 ## 7. Testing
 

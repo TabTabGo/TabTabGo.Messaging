@@ -146,27 +146,8 @@ Notes for 8.0.1 callers:
   results follow the order of the messages sent.
 - **`NotificationManager.Notify(..., save: false)`** now honours the flag (it was always saved); `Broadcast(NotificationMessage,
   saveMessage: false)` counts failures and throws when every push failed.
-- **Logs and exception text carry no message body, number, address or subject.** Twilio failures log Sid, error code and
-  recipient count; `MessageException.Detail` is built from Sid, error code and Twilio's message, and the provider code is in
-  `MessageException.Code` (`TWILIO_<code>`). The base text client logs only the exception type and code. IMAP debug logs
-  carry ids and counts.
-- **Secrets in exception text and logs are masked** (`MessageRedaction`, ADR 0005). What is masked, and what you will see:
-  - Credential names, for `key=value`, `key: value`, `"key":"value"` and `'key'='value'`. A name that **ends in** one of: api key,
-    access key (also shared / secret access key), account key, private key, token, secret, password, passwd, pwd, with any prefix
-    (`client_secret`, `refresh_token`, `clientSecret`, `Client-Secret`, `AccountKey`, `SharedAccessKey`, `private_key`); plus
-    `sig` and `signature` as whole names and `<x>_sig` / `<x>-sig`. A name that only starts with a word (`tokenizer`,
-    `token_count`, `password_hash`, `secretary`) or merely contains `sig` (`design`) is not a credential.
-  - **A `<credential name>: <word>` phrase is masked even when the word is not a secret.** Ordinary prose such as
-    `signature: valid` or `Invalid token: expired` appears as `signature: [secret]` / `Invalid token: [secret]` in
-    `MessageException.Detail` and `ToString()`. This is intended (when in doubt, mask more); do not parse those texts.
-  - An unquoted value is masked up to the next white space; a quoted value (with escaped quotes) is masked inside its quotes;
-    **an unterminated quote is masked to the end of the line**. JSON keeps its shape (`"password":"[secret]"`).
-  - `Authorization: Basic <anything>` is always masked; a bare `Basic <token>` only when the token looks like base64 (so
-    `Basic auth is not configured` is left alone). `Bearer <token>` and `Bearer: <token>` are masked.
-  - A JSON key written with `\uXXXX` escapes (`"t\u006fken"`) is decoded before the name is checked.
-  - Expo push tokens (`ExponentPushToken[redacted]`) and SendGrid keys (`SG.x.y`) are masked.
-  - E-mail addresses and any run of four or more digits (phone numbers, one-time codes, ids) are replaced, and the text is cut
-    to 200 characters.
+- Log privacy and masking (no message body, number, address or subject in logs and exception text; secrets masked) are
+  unchanged from 8.0.0: see section 6.
 - `BaseEmailMessagingClient.SendMessage` records the `Fail` status once and rethrows with the original stack.
 
 ## 4. Upgrading 8.x to 10.x
@@ -256,11 +237,12 @@ number, email address, push token or queue payload. Free text that must be kept 
 - `key=value`, `key: value` and JSON credentials whose name **ends in** api key, access key (also shared / secret access key), account key,
   private key, token, secret, password, passwd or pwd, with any prefix (`client_secret`, `refresh_token`, `AccountKey`, `private_key`), plus
   `sig`, `signature` and `<x>_sig` / `<x>-sig`; names that only start with a word (`tokenizer`, `token_count`, `password_hash`) are kept. A JSON
-  key written with `\uXXXX` escapes is decoded first.
+  key written with `\uXXXX` escapes (also escaped twice) is decoded first; JSON serialised into a string (`{\"password\":\"[secret]\"}`) keeps its
+  shape. A four-digit escape in a key is also rewritten by the digit rule (`"\u0074oken"` appears as `"\u[number]oken"`); the value is still masked.
 - A `<credential name>: <word>` phrase is masked even when the word is not a secret: `signature: valid` and `Invalid token: expired`
   appear as `signature: [secret]` / `Invalid token: [secret]` in `Detail` and `ToString()`.
 - An unterminated quote is masked to the end of the line.
-- `Authorization: Basic <anything>`, a bare `Basic <base64-looking token>`, `Bearer <token>` and `Bearer: <token>`, SendGrid keys and Expo push
+- `Authorization: Basic <anything>`, a bare `Basic <base64-looking token>`, `Bearer <token>`, `Bearer: <token>` and `Bearer=<token>` (up to the next white space, comma, semicolon or quote), SendGrid keys and Expo push
   tokens.
 
 The text is cut to 200 characters.

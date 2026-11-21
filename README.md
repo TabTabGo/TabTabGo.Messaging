@@ -280,6 +280,14 @@ pattern-based filter for provider error text. It masks the shapes listed above a
 - A pair that follows a malformed or unterminated escaped value on the same line may not be masked.
 - It does not detect message bodies; they are only shortened (200 characters). A regex timeout replaces the whole text with
   `[redacted]`.
+- XML: a credential element is masked when its content is text, an entity-encoded value or a CDATA section (to the first `]]>`, or to the end of
+  the input when it is never closed; `<Password><![CDATA[x]]></Password>` and `<ApiKey> <![CDATA[x]]></ApiKey>` are masked). Not recognised: an element or key
+  name that is itself escaped (`&lt;Password&gt;x&lt;/Password&gt;`, `&#x70;assword=x`), a credential element whose content is a child element or an XML
+  comment (`<Password><Value>x</Value></Password>`), and a secret that contains `]]>` (an XML writer splits it into two CDATA sections; the part after the
+  first one is not masked).
+- URL-encoding is decoded only for the key separator (`password%3Dx`, `token%3Ax`) and the e-mail `@` (`%40`); other encoded names or values are not.
+- Addresses: IPv4 dotted quads are masked; IPv6 addresses and decimal or hexadecimal IPv4 spellings are not (hex groups that hold four digits in a row are
+  masked as numbers by accident, not by rule). An `Authorization:` header masks the rest of its line; a header folded onto the next line is not covered.
 - It masks more than strictly needed: `<credential name>: <word>` and `Bearer <word>` are masked even in ordinary prose.
 
 Treat `MessageException.Detail` and `ToString()` as internal diagnostics. Never log raw provider payloads, or unsanitised

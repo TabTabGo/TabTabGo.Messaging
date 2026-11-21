@@ -21,6 +21,12 @@ public class RedactionRound2Tests
         new object[] { "mac signature", "MAC signature found in the HTTP request '" + new string('a', 100_000) },
         new object[] { "mac signature repeated", string.Concat(Enumerable.Repeat("MAC signature found in the HTTP request ", 5_000)) },
         new object[] { "pass and key names", string.Concat(Enumerable.Repeat("-pass", 20_000)) + "=x" },
+        new object[] { "unterminated cdata", "<Password><![CDATA[" + new string('a', 4_000) },
+        new object[] { "unterminated cdata, long", "<Password><![CDATA[" + new string('a', 100_000) },
+        new object[] { "many cdata openers", string.Concat(Enumerable.Repeat("<Password><![CDATA[", 20_000)) },
+        new object[] { "many closed cdata", string.Concat(Enumerable.Repeat("<Password><![CDATA[x]]>", 20_000)) },
+        new object[] { "cdata with brackets", "<ApiKey><![CDATA[" + string.Concat(Enumerable.Repeat("]]", 30_000)) },
+        new object[] { "url-encoded separators", string.Concat(Enumerable.Repeat("password%3", 20_000)) },
         new object[] { "key names", string.Concat(Enumerable.Repeat("secret_", 20_000)) + "key=x" },
     };
 
@@ -42,6 +48,9 @@ public class RedactionRound2Tests
     [InlineData("Authorization: Digest username=\"u\", nonce=\"n0nc3x\"", "n0nc3x")]
     [InlineData("a=1 key: kv9zz", "kv9zz")]
     [InlineData("john.doe%40example.com", "example")]
+    [InlineData("<Password><![CDATA[hunter2]]></Password>", "hunter2")]
+    [InlineData("<Password><![CDATA[hunter2", "hunter2")]
+    [InlineData("<ApiKey>\r\n  <![CDATA[a]]b]]>\r\n</ApiKey>", "a]]b")]
     public void Redact_NewShapes_LeaveNothingOfTheSecret(string input, string secret) =>
         Assert.DoesNotContain(secret, MessageRedaction.Redact(input));
 }

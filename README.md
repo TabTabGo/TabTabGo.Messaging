@@ -147,27 +147,8 @@ Notes for 8.0.1 callers:
   results follow the order of the messages sent.
 - **`NotificationManager.Notify(..., save: false)`** now honours the flag (it was always saved); `Broadcast(NotificationMessage,
   saveMessage: false)` counts failures and throws when every push failed.
-- **Logs and exception text carry no message body, number, address or subject.** Twilio failures log Sid, error code and
-  recipient count; `MessageException.Detail` is built from Sid, error code and Twilio's message, and the provider code is in
-  `MessageException.Code` (`TWILIO_<code>`). The base text client logs only the exception type and code. IMAP debug logs
-  carry ids and counts.
-- **Secrets in exception text and logs are masked** (`MessageRedaction`, ADR 0005). What is masked, and what you will see:
-  - Credential names, for `key=value`, `key: value`, `"key":"value"` and `'key'='value'`. A name that **ends in** one of: api key,
-    access key (also shared / secret access key), account key, private key, token, secret, password, passwd, pwd, with any prefix
-    (`client_secret`, `refresh_token`, `clientSecret`, `Client-Secret`, `AccountKey`, `SharedAccessKey`, `private_key`); plus
-    `sig` and `signature` as whole names and `<x>_sig` / `<x>-sig`. A name that only starts with a word (`tokenizer`,
-    `token_count`, `password_hash`, `secretary`) or merely contains `sig` (`design`) is not a credential.
-  - **A `<credential name>: <word>` phrase is masked even when the word is not a secret.** Ordinary prose such as
-    `signature: valid` or `Invalid token: expired` appears as `signature: [secret]` / `Invalid token: [secret]` in
-    `MessageException.Detail` and `ToString()`. This is intended (when in doubt, mask more); do not parse those texts.
-  - An unquoted value is masked up to the next white space; a quoted value (with escaped quotes) is masked inside its quotes;
-    **an unterminated quote is masked to the end of the line**. JSON keeps its shape (`"password":"[secret]"`).
-  - `Authorization: Basic <anything>` is always masked; a bare `Basic <token>` only when the token looks like base64 (so
-    `Basic auth is not configured` is left alone). `Bearer <token>` and `Bearer: <token>` are masked.
-  - A JSON key written with `\uXXXX` escapes (`"t\u006fken"`) is decoded before the name is checked.
-  - Expo push tokens (`ExponentPushToken[redacted]`) and SendGrid keys (`SG.x.y`) are masked.
-  - E-mail addresses and any run of four or more digits (phone numbers, one-time codes, ids) are replaced, and the text is cut
-    to 200 characters.
+- Log privacy and masking (no message body, number, address or subject in logs and exception text; secrets masked) are
+  unchanged from 8.0.0: see section 6.
 - `BaseEmailMessagingClient.SendMessage` records the `Fail` status once and rethrows with the original stack.
 
 ## 4. Upgrading 8.x to 10.x
@@ -182,9 +163,36 @@ retries) arrives on v10 (ADR 0005). Status codes per error code arrive on v10; o
 
 ## 6. Logging and redaction
 
-v8.0.0 keeps the 6.x logging. **From 8.0.1** message content, numbers, addresses and subjects are removed from logs and exception
-text, and secrets are masked (section 3, "Notes for 8.0.1 callers"). Message content and addresses are also removed from v10
-logs (FR-15).
+**Log privacy and masking apply from 8.0.0** (R11, R16, R24). `MessageException` runs its text through `MessageRedaction`
+(ADR 0005) and keeps the result in `Detail` and `ToString()`; nothing else carries provider text.
+
+- **Logs and exception text carry no message body, number, address or subject.** Twilio failures log Sid, error code and
+  recipient count; `MessageException.Detail` is built from Sid, error code and Twilio's message, and the provider code is in
+  `MessageException.Code` (`TWILIO_<code>`). The base text client logs only the exception type and code. IMAP debug logs
+  carry ids and counts.
+- **Secrets in exception text and logs are masked** (`MessageRedaction`). What is masked, and what you will see:
+  - Credential names, for `key=value`, `key: value`, `"key":"value"` and `'key'='value'`. A name that **ends in** one of: api key,
+    access key (also shared / secret access key), account key, private key, token, secret, password, passwd, pwd, with any prefix
+    (`client_secret`, `refresh_token`, `clientSecret`, `Client-Secret`, `AccountKey`, `SharedAccessKey`, `private_key`); plus
+    `sig` and `signature` as whole names and `<x>_sig` / `<x>-sig`. A name that only starts with a word (`tokenizer`,
+    `token_count`, `password_hash`, `secretary`) or merely contains `sig` (`design`) is not a credential.
+  - **A `<credential name>: <word>` phrase is masked even when the word is not a secret.** Ordinary prose such as
+    `signature: valid` or `Invalid token: expired` appears as `signature: [secret]` / `Invalid token: [secret]` in
+    `MessageException.Detail` and `ToString()`. This is intended (when in doubt, mask more); do not parse those texts.
+  - An unquoted value is masked up to the next white space; a quoted value (with escaped quotes) is masked inside its quotes;
+    **an unterminated quote is masked to the end of the line**. JSON keeps its shape (`"password":"[secret]"`), also when the
+    JSON was serialised into a string (`{\"password\":\"[secret]\"}`).
+  - `Authorization: Basic <anything>` is always masked; a bare `Basic <token>` only when the token looks like base64 (so
+    `Basic auth is not configured` is left alone). `Bearer <token>`, `Bearer: <token>` and `Bearer=<token>` are masked, up to
+    the next white space, comma, semicolon or quote.
+  - A JSON key written with `\uXXXX` escapes (`"t\u006fken"`, also escaped twice, `\\u006f`) is decoded before the name is checked.
+    Because digit runs are replaced too, a four-digit escape in a key is rewritten (`"\u0074oken"` appears as `"\u[number]oken"`);
+    the value is still masked.
+  - Expo push tokens (`ExponentPushToken[redacted]`) and SendGrid keys (`SG.x.y`) are masked.
+  - E-mail addresses and any run of four or more digits (phone numbers, one-time codes, ids) are replaced, and the text is cut
+    to 200 characters.
+
+The v10 line carries the same behaviour (FR-15).
 
 ## 7. Testing
 

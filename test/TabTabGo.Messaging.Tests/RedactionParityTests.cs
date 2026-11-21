@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 70 cases).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 80 cases).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -65,6 +65,17 @@ public class RedactionParityTests
         ("Bearer: eyJhbGciOi.x.y", "Bearer [secret]"),
         ("{\"t\\u006fken\":\"p1\",\"n\":1}", "{\"t\\u006fken\":\"[secret]\",\"n\":1}"),
         ("{\"to\\u006ben_count\":5}", "{\"to\\u006ben_count\":5}"),
+        ("Bearer:eyJhbGciOi.x.y", "Bearer [secret]"),
+        ("Bearer=eyJhbGciOi.x.y", "Bearer [secret]"),
+        ("Bearer abc!def", "Bearer [secret]"),
+        ("{\"auth\":\"Bearer abc!def\",\"n\":1}", "{\"auth\":\"Bearer [secret]\",\"n\":1}"),
+        ("{\\\"password\\\":\\\"X\\\"}", "{\\\"password\\\":\\\"[secret]\\\"}"),
+        ("{\\\"password\\\":\\\"a,b c\\\",\\\"n\\\":1}", "{\\\"password\\\":\\\"[secret]\\\",\\\"n\\\":1}"),
+        ("{\\\"token_count\\\":5,\\\"name\\\":\\\"bob\\\"}", "{\\\"token_count\\\":5,\\\"name\\\":\\\"bob\\\"}"),
+        ("{\\\"\\\\u0070assword\\\":\\\"X\\\"}", "{\\\"\\\\u[number]assword\\\":\\\"[secret]\\\"}"),
+        ("{\"\\\\u0070assword\":\"V\"}", "{\"\\\\u[number]assword\":\"[secret]\"}"),
+        // A four-digit escape in a key is rewritten by the digit-run rule (cosmetic: the value is still masked).
+        ("{\"\\u0074oken\":\"p1\"}", "{\"\\u[number]oken\":\"[secret]\"}"),
         ("key SG.abcdefghij.klmnopqrstu", "key [secret]"),
         ("ExponentPushToken[xxxxYYYY] DeviceNotRegistered", "ExponentPushToken[redacted] DeviceNotRegistered"),
         ("HTTP/1.1 500 Internal Server Error", "HTTP/1.1 500 Internal Server Error"),
@@ -89,5 +100,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsSeventyCases() => Assert.Equal(70, Cases.Length);
+    public void TheCorpusHasTheArchitectsEightyCases() => Assert.Equal(80, Cases.Length);
 }

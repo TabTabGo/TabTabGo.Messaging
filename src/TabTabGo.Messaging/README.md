@@ -40,8 +40,6 @@ HTTP status stays 500.
 
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
-- **8.0.1** - fixes MSG-11, MSG-12, MSG-27, MSG-31, MSG-32, MSG-43, MSG-53, MSG-55, MSG-60, MSG-61 (see the solution README). `MessageException`
-  text and logs no longer carry message bodies, numbers, addresses or subjects, and secrets are masked: credential names (api key,
-  access key, account key, private key, token, secret, password, passwd, pwd with any prefix; `sig`, `signature`, `<x>_sig`),
-  `Authorization: Basic`, `Bearer`, Expo push tokens and SendGrid keys. A `<credential name>: <word>` phrase such as
-  `signature: valid` is masked even when the word is not a secret; an unterminated quote is masked to the end of the line.
+  Log privacy and masking: logs and `MessageException` text carry no message body, number, address or subject, and secrets (credential
+  names, `Authorization: Basic`, `Bearer`, Expo push tokens, SendGrid keys) are masked (solution README, section 6).
+- **8.0.1** - fixes MSG-11, MSG-12, MSG-27, MSG-31, MSG-32, MSG-43, MSG-53, MSG-55, MSG-60, MSG-61 (see the solution README).

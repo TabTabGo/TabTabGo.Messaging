@@ -353,6 +353,40 @@ class WorkflowHygieneTests(unittest.TestCase):
                 if "actions/checkout@" in line:
                     self.assertIn("persist-credentials: false", "\n".join(lines[i:i + 6]), f"{name}:{i + 1}")
 
+    # The fields `gh run list --json` accepts (gh 2.x). An unknown field fails the call at run time ("Unknown JSON field"), which on the
+    # dispatch path means the stable publish can never run, so the field lists are checked here.
+    GH_RUN_LIST_FIELDS = {"attempt", "conclusion", "createdAt", "databaseId", "displayTitle", "event", "headBranch", "headSha", "name",
+                          "number", "startedAt", "status", "updatedAt", "url", "workflowDatabaseId", "workflowName"}
+
+    def test_gh_run_list_json_fields_are_all_known(self):
+        import re
+        for name in ("workflows/release.yml", "workflows/ci.yml", "actions/build-test/action.yml"):
+            text = (Path(__file__).parent.parent / name).read_text()
+            found = re.findall(r"--json\s+([A-Za-z,]+)", text)
+            for fields in found:
+                unknown = set(fields.split(",")) - self.GH_RUN_LIST_FIELDS
+                self.assertEqual(set(), unknown, f"{name}: {unknown}")
+            if name == "workflows/release.yml":
+                self.assertTrue(found, "the dispatch job lists runs with --json")
+
+    def test_dispatch_selects_the_tag_run_by_workflow_name_not_path(self):
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertNotIn("path", dispatch.split("--json")[1].split("\n")[0])
+        self.assertIn('.workflowName == \\"release\\"', dispatch)
+
+    def test_every_push_names_the_nuget_source(self):
+        for line in self.text.splitlines():
+            if "dotnet nuget push" in line:
+                self.assertIn("--source https://api.nuget.org/v3/index.json", line)
+
+    def test_dispatch_pushes_from_outside_the_workspace_with_the_trusted_sdk(self):
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertIn('--dir "${RUNNER_TEMP}/artifacts"', dispatch)
+        self.assertLess(dispatch.index('cd "${RUNNER_TEMP}/artifacts"'), dispatch.index("dotnet nuget push"))
+        self.assertNotIn("artifacts/*.nupkg", dispatch)
+        # setup-dotnet reads global.json: it must run on the dispatch ref, before the tag is checked out.
+        self.assertLess(dispatch.index("actions/setup-dotnet@"), dispatch.index("git checkout --detach"))
+
     def test_every_action_is_pinned_by_sha(self):
         import re
         for line in self.text.splitlines():

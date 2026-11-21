@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 117 of the round-2 to 4 fixes).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 134 of the round-2 to 4 fixes).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -237,6 +237,24 @@ public class RedactionParityTests
         ("<param name=password value=abc/>", "<param name=password value=[secret]/>"),
         ("<add key=\"ApiKey\" other=\"abc", "<add key=\"[secret]\" other=\"[secret]"),
         ("<add key=\"Timeout\" value=\"a>b\"/>", "<add key=\"[secret]\" value=\"a>b\"/>"),
+        // Round 4b: SG. key cut at the end of the input, concatenated lower-case names, user.config child values.
+        ("key SG.a", "key [secret]"),
+        ("key SG.abc.d", "key [secret]"),
+        ("failed in SG.Models.Foo and more", "failed in SG.Models.Foo and more"),
+        ("{\"subscriptionkey\":\"S3cr3tVal\"}", "{\"subscriptionkey\":\"[secret]\"}"),
+        ("ocpapimsubscriptionkey=abc", "ocpapimsubscriptionkey=[secret]"),
+        ("masterkey=abc", "masterkey=[secret]"),
+        ("secondarykey: abc", "secondarykey: [secret]"),
+        ("serverkey=abc", "serverkey=[secret]"),
+        ("xfunctionskey=abc", "xfunctionskey=[secret]"),
+        ("xapikey=abc", "xapikey=[secret]"),
+        ("passport=abc", "passport=abc"),
+        ("sigma=abc", "sigma=abc"),
+        ("keystore=abc", "keystore=abc"),
+        ("<setting name=\"client_secret\" serializeAs=\"String\"><value>abcSecretX</value></setting>", "<setting name=\"client_secret\" serializeAs=\"String\"><value>[secret]</value></setting>"),
+        ("<setting name=\"Password\"> <value><![CDATA[p>w]]></value></setting>", "<setting name=\"Password\"> <value>[secret]</value></setting>"),
+        ("<setting name=\"ApiKey\"><value><![CDATA[abc", "<setting name=\"ApiKey\"><value>[secret]"),
+        ("<setting name=\"Timeout\" serializeAs=\"String\"><value>30</value></setting>", "<setting name=\"Timeout\" serializeAs=\"String\"><value>30</value></setting>"),
         ("The MAC signature found in the HTTP request 'AbC+dEf/gh=' is not the same as any computed signature", "The MAC signature found in the HTTP request '[secret]' is not the same as any computed signature"),
     };
 
@@ -246,5 +264,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(213, Cases.Length);
+    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(230, Cases.Length);
 }

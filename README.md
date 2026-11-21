@@ -304,6 +304,13 @@ pattern-based filter for provider error text. It masks the shapes listed above a
 - Attribute pairs are read by a quote-aware scanner (a `>` inside a quoted value, unquoted values and unterminated quotes are handled; an unterminated quote is
   masked to the end of the line). A tag whose quoting is malformed so that a quote swallows the `key` / `name` attribute itself
   (`<add value="abc key="ApiKey"/>`) is not recognised as a credential pair.
+- Concatenated lower-case names (`subscriptionkey`, `ocpapimsubscriptionkey`, `masterkey`, `primarykey`, `secondarykey`, `serverkey`, `xfunctionskey`) are masked;
+  `passport`, `sigma`, `keystore`, `monkey`, `keyboard` are kept. A `SG.` key that runs to the very end of the input (cut by the 200-character / 4,000-character
+  limits) is masked from its first character; `SG.Models.Foo` inside a sentence is kept, at the very end of the text it is masked too.
+- .NET `user.config` child values (`<setting name="client_secret"><value>x</value></setting>`, also `add`, `param`, `property`) are masked when the setting
+  name is a credential name and the `<value>` element directly follows the start tag.
+- Digit runs of four or more digits are masked everywhere, error codes included (`Twilio 21211` appears as `Twilio [number]`): provider error codes travel in
+  `MessageResult.ErrorCode` / `MessageException.ErrorCode`, never in the message text.
 - **Known over-masking** (inherent to matching on key names; left as it is): `Invalid token: DeviceNotRegistered`, `The token: expired at the provider`,
   `Key: not provided`, `pass: invalid recipient`, `<add key="Timeout" value="30"/>` (the `key` attribute value is masked because `key` is a credential name).
 - **Not masked beyond the first value token:** `token = abc def` and `password: my secret pass` mask `abc` / `my`, not the words that follow; a passphrase

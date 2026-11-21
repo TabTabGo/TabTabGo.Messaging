@@ -64,7 +64,7 @@ internal static class MessageRedaction
     // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
     // contains '}', ']', ')', '>' or '&' is masked whole (when in doubt, more is masked).
     private static readonly Regex PlainKeyValue = new(
-        @"(?i)(?<prefix>(?<![\w-])(" + Keys + @")\s*[=:]\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>(?<![\w-])(" + Keys + @")\s*(?:[=:]|%3[AD])\s*)(?<value>" + Quoted + @"|\S+)", RegexOptions.Compiled, Timeout);
     // "Authorization: Basic <token>": whatever token follows is masked, whether or not it looks like base64 (a header is a credential
     // by construction). The bare-word rule below is the one that needs the base64 look.
     private static readonly Regex AuthorizationBasic = new(@"(?i)\bAuthorization\s*[:=]\s*Basic\s+[^\s,;""']+", RegexOptions.Compiled, Timeout);
@@ -72,9 +72,12 @@ internal static class MessageRedaction
     // header holds spaces and commas) is masked. A Basic / Bearer value that the rules above already masked is left as it is.
     private static readonly Regex AuthorizationAny = new(
         @"(?i)(?<prefix>\bAuthorization\s*[:=](?>\s*))(?!(?:Basic|Bearer)\s\[secret\])(?<value>[^\r\n]+)", RegexOptions.Compiled, Timeout);
-    // XML / SOAP element form: <Password>x</Password>, <ApiKey attr="1">x</ApiKey>. Only the text content is masked.
+    // XML / SOAP element form: <Password>x</Password>, <ApiKey attr="1">x</ApiKey>, any letter case, white space (also new lines) around
+    // the value, an entity-encoded value (&#x68;unter2: the text up to the next tag is masked whole). A CDATA section is masked with its
+    // wrapper, to the closing ]]> (the first one: a "]]" inside the data does not end it) or, when it is never closed, to the end of the
+    // input. The lazy scan visits each character once, so it is linear, and a match consumes what it scanned.
     private static readonly Regex XmlElement = new(
-        @"(?i)(?<prefix><(?:" + Keys + @")(?:\s[^<>]*)?>\s*)(?<value>[^<\s][^<]*)", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix><(?:" + Keys + @")(?:\s[^<>]*)?>\s*)(?<value><!\[CDATA\[[\s\S]*?(?:\]\]>|\z)|[^<\s][^<]*)", RegexOptions.Compiled, Timeout);
     // Azure Storage: The MAC signature found in the HTTP request '<sig>' is not the same as any computed signature.
     private static readonly Regex MacSignature = new(
         @"(?i)(?<prefix>MAC\s+signature\s+found\s+in\s+the\s+HTTP\s+request\s+['""]?)(?<value>[^'""\s]+)", RegexOptions.Compiled, Timeout);

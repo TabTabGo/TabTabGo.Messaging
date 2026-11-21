@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 33 of the round-2 fix).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 46 of the round-2 fixes).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -145,6 +145,20 @@ public class RedactionParityTests
         ("to john.doe%40example.com failed", "to [email] failed"),
         ("mailto%3Ajohn%40example.com", "[email]"),
         ("call 12/34/56/78 now", "call [number] now"),
+        // Round 2b: CDATA, entities, new lines, letter case and URL-encoded separators around the new rules.
+        ("<Password><![CDATA[hunter2]]></Password>", "<Password>[secret]</Password>"),
+        ("<ApiKey> <![CDATA[abc]]></ApiKey>", "<ApiKey> [secret]</ApiKey>"),
+        ("<Password><![CDATA[a]]b]]></Password>", "<Password>[secret]</Password>"),
+        ("<Password><![CDATA[abc", "<Password>[secret]"),
+        ("<Password type=\"x\"><![CDATA[p]]></Password>", "<Password type=\"x\">[secret]</Password>"),
+        ("<Auth><Password>p</Password></Auth>", "<Auth><Password>[secret]</Password></Auth>"),
+        ("<Name><![CDATA[bob]]></Name>", "<Name><![CDATA[bob]]></Name>"),
+        ("<PASSWORD>x1</password>", "<PASSWORD>[secret]</password>"),
+        ("<Password><![cdata[x1]]></Password>", "<Password>[secret]</Password>"),
+        ("<Password>&#x68;unter2</Password>", "<Password>[secret]</Password>"),
+        ("<Password>\n  hunter2\n</Password>", "<Password>\n  [secret]</Password>"),
+        ("password%3Dhunter2&x=1", "password%3D[secret]"),
+        ("token%3Aabc", "token%3A[secret]"),
         ("The MAC signature found in the HTTP request 'AbC+dEf/gh=' is not the same as any computed signature", "The MAC signature found in the HTTP request '[secret]' is not the same as any computed signature"),
     };
 
@@ -154,5 +168,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(129, Cases.Length);
+    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(142, Cases.Length);
 }

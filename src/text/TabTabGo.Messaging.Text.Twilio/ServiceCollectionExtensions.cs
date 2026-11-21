@@ -71,9 +71,26 @@ public static class TextTwilioServiceCollectionExtensions
 
     private static IServiceCollection RegisterWhatsApp(IServiceCollection services)
     {
-        Validate(services);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TwilioConfiguration>, TwilioWhatsAppOptionsValidator>());
+        services.AddOptions<TwilioConfiguration>().ValidateOnStart();
         services.TryAddScoped<TwilioWhatsAppMessagingClient>();
         return services;
+    }
+
+    private sealed class TwilioWhatsAppOptionsValidator : IValidateOptions<TwilioConfiguration>
+    {
+        public ValidateOptionsResult Validate(string? name, TwilioConfiguration options)
+        {
+            var failures = new List<string>();
+            if (string.IsNullOrWhiteSpace(options.AccountsId)) failures.Add("TwilioConfiguration.AccountsId is required.");
+            if (string.IsNullOrWhiteSpace(options.AuthToken)) failures.Add("TwilioConfiguration.AuthToken is required.");
+            if (string.IsNullOrWhiteSpace(options.WhatsAppSenderId) && string.IsNullOrWhiteSpace(options.SenderId) && string.IsNullOrWhiteSpace(options.MessagingServiceSid))
+            {
+                failures.Add("TwilioConfiguration.WhatsAppSenderId, TwilioConfiguration.SenderId or TwilioConfiguration.MessagingServiceSid is required.");
+            }
+
+            return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+        }
     }
 
     private sealed class TwilioOptionsValidator : IValidateOptions<TwilioConfiguration>

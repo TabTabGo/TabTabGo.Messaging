@@ -21,7 +21,8 @@ public static class EmailSmtpServiceCollectionExtensions
     public static IServiceCollection AddTabTabGoSmtpEmail(this IServiceCollection services, IConfiguration section)
     {
         ArgumentNullException.ThrowIfNull(section);
-        services.AddOptions<EmailConfiguration>().Bind(section);
+        MirrorLegacyOptions(services, o => o.Bind(section));
+        services.AddOptions<SmtpConfiguration>().Bind(section);
         return Register(services);
     }
 
@@ -31,25 +32,36 @@ public static class EmailSmtpServiceCollectionExtensions
     public static IServiceCollection AddTabTabGoSmtpEmail(this IServiceCollection services, Action<EmailConfiguration> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
-        services.AddOptions<EmailConfiguration>().Configure(configure);
+        MirrorLegacyOptions(services, o => o.Configure(configure));
+        services.AddOptions<SmtpConfiguration>().Configure(configure);
         return Register(services);
     }
 
     private static IServiceCollection Register(IServiceCollection services)
     {
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EmailConfiguration>, SmtpOptionsValidator>());
-        services.AddOptions<EmailConfiguration>().ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SmtpConfiguration>, SmtpOptionsValidator>());
+        services.AddOptions<SmtpConfiguration>().ValidateOnStart();
         services.TryAddSingleton<ISmtpClientFactory, SmtpClientFactory>();
         services.TryAddScoped<SmtpEmailMessagingClient>(p => new SmtpEmailMessagingClient(
-            p.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SmtpEmailMessagingClient>>(), p.GetRequiredService<IOptions<EmailConfiguration>>(),
+            p.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SmtpEmailMessagingClient>>(), new OptionsWrapper<EmailConfiguration>(p.GetRequiredService<IOptions<SmtpConfiguration>>().Value),
             p.GetService<IMessageService<EmailMessage>>(), p.GetRequiredService<ISmtpClientFactory>()));
         services.TryAddScoped<IEmailMessagingClient>(p => p.GetRequiredService<SmtpEmailMessagingClient>());
         return services;
     }
 
-    private sealed class SmtpOptionsValidator : IValidateOptions<EmailConfiguration>
+    // IOptions<EmailConfiguration> kept for 10.0 callers that read it: it mirrors the first provider registered and is never used by
+    // the clients, so a host that registers SMTP and IMAP with different servers gets two separate option sets.
+    private static void MirrorLegacyOptions(IServiceCollection services, Action<OptionsBuilder<EmailConfiguration>> bind)
     {
-        public ValidateOptionsResult Validate(string? name, EmailConfiguration options)
+        if (!services.Any(d => d.ServiceType == typeof(IConfigureOptions<EmailConfiguration>)))
+        {
+            bind(services.AddOptions<EmailConfiguration>());
+        }
+    }
+
+    private sealed class SmtpOptionsValidator : IValidateOptions<SmtpConfiguration>
+    {
+        public ValidateOptionsResult Validate(string? name, SmtpConfiguration options)
         {
             var failures = new List<string>();
             if (string.IsNullOrWhiteSpace(options.Server)) failures.Add("EmailConfiguration.Server is required.");

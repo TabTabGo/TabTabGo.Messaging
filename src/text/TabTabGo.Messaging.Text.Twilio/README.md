@@ -43,3 +43,7 @@ WhatsApp is text only; no retry; Twilio has no timeout option here.
 - **10.0.0** - net10.0 line: `TabTabGo.Core` `[10.0.0, 11.0.0)`; see the solution README (section 4) for the migration table of this release.
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
+
+## WhatsApp sender, HTTP transport, files
+
+`TwilioConfiguration.WhatsAppSenderId` (optional) is the sender of `TwilioWhatsAppMessagingClient`; it falls back to `SenderId`. All Twilio clients of the process share one `HttpClient` (a pooled `SocketsHttpHandler`), so a client per DI scope no longer creates a handler per scope. `Message.Files` are not sent by `SendMessage` (Twilio text is text only).

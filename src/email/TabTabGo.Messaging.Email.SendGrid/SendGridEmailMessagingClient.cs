@@ -171,22 +171,31 @@ namespace TabTabGo.Messaging.Email.SendGrid
             // See https://sendgrid.com/docs/User_Guide/Settings/tracking.html
             msg.SetClickTracking(_configuration.EnableClickTracking, _configuration.EnableTextClickTracking);
 
+            // EmailConfiguration.Timeout bounds the whole call (send and read of the answer); the caller's token still wins.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (_configuration.Timeout > TimeSpan.Zero && _configuration.Timeout != System.Threading.Timeout.InfiniteTimeSpan)
+            {
+                timeout.CancelAfter(_configuration.Timeout);
+            }
+
             try
             {
-                var response = await sendGridClient.SendEmailAsync(msg, cancellationToken).ConfigureAwait(false);
+                var response = await sendGridClient.SendEmailAsync(msg, timeout.Token).ConfigureAwait(false);
                 if (response.StatusCode == HttpStatusCode.Accepted)
                 {
                     return new MessageResult {Exception = null, Succeeded = true};
                 }
 
-                var data = await response.Body.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                return Failed(new MessageException(data, MessagingErrorCodes.EmailSendFailed));
+                var data = await response.Body.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                // An empty body (a gateway error, a 401 from a proxy) would leave no detail at all: the status code is always there.
+                var detail = string.IsNullOrWhiteSpace(data) ? $"SendGrid answered HTTP {(int)response.StatusCode} with no body" : data;
+                return Failed(new MessageException(detail, MessagingErrorCodes.EmailSendFailed));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
             {
                 // Type name only: the exception text can carry the request URL and server replies.
                 _logger.LogError("SendGrid send failed: {ExceptionType}", ex.GetType().Name);

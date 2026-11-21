@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 33 of the round-2 fix).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -29,7 +29,7 @@ public class RedactionParityTests
         ("secret_access_key=s1", "secret_access_key=[secret]"),
         ("AWS_SECRET_ACCESS_KEY=s2", "AWS_SECRET_ACCESS_KEY=[secret]"),
         ("AccountKey=Zm9vYmFy==;EndpointSuffix=core.windows.net", "AccountKey=[secret]"),
-        ("DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=Zm9vYmFyYmF6cXV4==;EndpointSuffix=core.windows.net", "DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=[secret]"), // gitleaks:allow
+        ("DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=Zm9vYmFyYmF6cXV4==;EndpointSuffix=core.windows.net", "DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=[secret]"), // gitleaks:allow - synthetic redaction fixture, not a credential
         ("SharedAccessKey=abc=;", "SharedAccessKey=[secret]"),
         ("SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=abcdef=", "SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=[secret]"),
         ("https://acct.queue.core.windows.net/q?sv=2021-08-06&sig=AbCdEf%2Bgh&se=2026", "https://acct.queue.core.windows.net/q?sv=[number]&sig=[secret]"),
@@ -110,6 +110,42 @@ public class RedactionParityTests
         ("{\"a\\u0062\":{\"p\\u0061ssword\":\"Qx7aa\"}}", "{\"a\\u[number]\":{\"p\\u[number]ssword\":\"[secret]\"}}"),
         ("{\"ab\":{\"password\":\"Qx7aa\"}}", "{\"ab\":{\"password\":\"[secret]\"}}"),
         ("{\"data\":{\"token\":\"Qx7aa\"}}", "{\"data\":{\"token\":\"[secret]\"}}"),
+        // Round 2: dotted digit groups. Only a three-group version is kept; a dotted quad is an address, longer groups are phone numbers.
+        ("07.12.34.56.78", "[number]"),
+        ("12.34.56.78", "[ip]"),
+        ("52.14.7.8", "[ip]"),
+        ("host 10.0.5.12 refused", "host [ip] refused"),
+        ("10.0.5.12:8080", "[ip]:[number]"),
+        ("SDK 8.0.400.1 failed", "SDK [ip] failed"),
+        ("version 8.0.1 ok", "version 8.0.1 ok"),
+        ("runtime 11.0.0 ok", "runtime 11.0.0 ok"),
+        // Round 2: more credential names, as whole names (pass, key) or as a suffix; words that merely contain them stay.
+        ("secret_key=a1", "secret_key=[secret]"),
+        ("SecretKey=a1", "SecretKey=[secret]"),
+        ("shared-key: a1", "shared-key: [secret]"),
+        ("signing_key=a1", "signing_key=[secret]"),
+        ("authKey=a1", "authKey=[secret]"),
+        ("encryption_key=a1", "encryption_key=[secret]"),
+        ("client_secret_key=a1", "client_secret_key=[secret]"),
+        ("pass=a1", "pass=[secret]"),
+        ("key=a1", "key=[secret]"),
+        ("{\"key\":\"a1\",\"n\":1}", "{\"key\":\"[secret]\",\"n\":1}"),
+        ("monkey=banana", "monkey=banana"),
+        ("bypass=yes", "bypass=yes"),
+        ("keyboard=us", "keyboard=us"),
+        ("<Password>hunter2</Password>", "<Password>[secret]</Password>"),
+        ("<ApiKey>abc def</ApiKey>", "<ApiKey>[secret]</ApiKey>"),
+        ("<ns:x><Secret attr=\"1\">s3</Secret></ns:x>", "<ns:x><Secret attr=\"1\">[secret]</Secret></ns:x>"),
+        ("<Name>bob</Name>", "<Name>bob</Name>"),
+        ("Authorization: Token abc123", "Authorization: [secret]"),
+        ("Authorization: abc123", "Authorization: [secret]"),
+        ("Authorization: Digest username=\"a\", realm=\"b\", nonce=\"c\"\nnext", "Authorization: [secret]\nnext"),
+        ("Authorization: Bearer abc.def", "Authorization: Bearer [secret]"),
+        // Round 2: URL-encoded e-mail, slash-separated phone number, Azure MAC signature.
+        ("to john.doe%40example.com failed", "to [email] failed"),
+        ("mailto%3Ajohn%40example.com", "[email]"),
+        ("call 12/34/56/78 now", "call [number] now"),
+        ("The MAC signature found in the HTTP request 'AbC+dEf/gh=' is not the same as any computed signature", "The MAC signature found in the HTTP request '[secret]' is not the same as any computed signature"),
     };
 
     [Theory]
@@ -118,5 +154,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsNinetySixCases() => Assert.Equal(96, Cases.Length);
+    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(129, Cases.Length);
 }

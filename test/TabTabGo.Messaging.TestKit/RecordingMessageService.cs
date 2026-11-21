@@ -9,15 +9,37 @@ public sealed class RecordingMessageService<TMessage> : IMessageService<TMessage
     /// <summary>The status events recorded through <c>UpdateStatus</c>, in order.</summary>
     public List<MessageEvent> Events { get; } = new();
 
+    /// <summary>The cancellation token each status event was recorded with, in order.</summary>
+    public List<CancellationToken> StatusTokens { get; } = new();
+
+    /// <summary>When set, <c>UpdateStatus</c> throws for the events it returns true for (after recording the call).</summary>
+    public Func<MessageEvent, bool>? ThrowOn { get; set; }
+
+    /// <summary>The value <c>Exists</c> returns (a message that is already stored).</summary>
+    public bool Stored { get; set; }
+
+    /// <summary>How many times <c>Create</c> was called.</summary>
+    public int Creates { get; private set; }
+
     /// <inheritdoc />
     public Task<TMessage> UpdateStatus(MessageEvent messageEvent, TMessage message, CancellationToken cancellationToken = default)
     {
         Events.Add(messageEvent);
+        StatusTokens.Add(cancellationToken);
+        if (ThrowOn?.Invoke(messageEvent) == true)
+        {
+            throw new InvalidOperationException("status store down");
+        }
+
         return Task.FromResult(message);
     }
 
     /// <inheritdoc />
-    public Task<TMessage> Create(TMessage message, CancellationToken cancellationToken) => Task.FromResult(message);
+    public Task<TMessage> Create(TMessage message, CancellationToken cancellationToken)
+    {
+        Creates++;
+        return Task.FromResult(message);
+    }
 
     /// <inheritdoc />
     public Task<TMessage> Update(TMessage message, CancellationToken cancellationToken) => Task.FromResult(message);
@@ -33,7 +55,7 @@ public sealed class RecordingMessageService<TMessage> : IMessageService<TMessage
         Task.FromResult<IEnumerable<TMessage>>(Array.Empty<TMessage>());
 
     /// <inheritdoc />
-    public Task<bool> Exists(Guid id, CancellationToken cancellationToken) => Task.FromResult(false);
+    public Task<bool> Exists(Guid id, CancellationToken cancellationToken) => Task.FromResult(Stored);
 }
 
 /// <summary>A readable-only stream that returns at most <c>chunk</c> bytes per read and cannot seek.</summary>

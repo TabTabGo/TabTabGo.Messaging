@@ -9,7 +9,7 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
         public string? Username { get; set; }
         /// <summary>The gateway password (from your secret store).</summary>
         public string? Password { get; set; }
-        /// <summary>The absolute URL requests are posted to.</summary>
+        /// <summary>The absolute https URL requests are posted to (an http URL fails start-up validation).</summary>
         public string? RequestUrl { get; set; }
     }
 }

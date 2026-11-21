@@ -1,4 +1,7 @@
-"""Unit tests for the workflow helper scripts: python3 -m unittest .github/scripts/test_scripts.py"""
+"""Unit tests for the workflow helper scripts: python3 -m unittest .github/scripts/test_scripts.py
+
+The package-inspection fixtures use a neutral framework and version (net99.0, 99.0.0): the inspector compares what it is told, so the
+fixtures do not depend on the release line of this branch."""
 import contextlib
 import io
 import json
@@ -14,9 +17,9 @@ import release_guard as rg  # noqa: E402
 import check_packages as cp  # noqa: E402
 
 NUSPEC = """<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata>
-<id>{id}</id><version>10.0.0</version><license type="expression">MIT</license>
+<id>{id}</id><version>99.0.0</version><license type="expression">MIT</license>
 <repository type="git" url="https://github.com/TabTabGo/TabTabGo.Messaging"/>
-<dependencies><group targetFramework="net10.0">{deps}</group></dependencies></metadata></package>"""
+<dependencies><group targetFramework="net99.0">{deps}</group></dependencies></metadata></package>"""
 
 
 def make(folder: Path, deps_by_id=None, skip=()):
@@ -24,51 +27,51 @@ def make(folder: Path, deps_by_id=None, skip=()):
     for pid in sorted(ip.EXPECTED_IDS):
         if pid in skip:
             continue
-        deps = deps_by_id.get(pid, '<dependency id="TabTabGo.Core" version="[10.0.0, 11.0.0)" />')
-        with zipfile.ZipFile(folder / f"{pid}.10.0.0.nupkg", "w") as z:
+        deps = deps_by_id.get(pid, '<dependency id="TabTabGo.Core" version="[99.0.0, 100.0.0)" />')
+        with zipfile.ZipFile(folder / f"{pid}.99.0.0.nupkg", "w") as z:
             z.writestr(f"{pid}.nuspec", NUSPEC.format(id=pid, deps=deps))
             z.writestr("README.md", "x")
-            z.writestr(f"lib/net10.0/{pid}.dll", "x")
-        (folder / f"{pid}.10.0.0.snupkg").write_bytes(b"x")
+            z.writestr(f"lib/net99.0/{pid}.dll", "x")
+        (folder / f"{pid}.99.0.0.snupkg").write_bytes(b"x")
 
 
 class InspectTests(unittest.TestCase):
     def check(self, **kw):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), **kw)
-            return ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", kw.pop("stable", False))
+            return ip.inspect(Path(d), 12, "net99.0", "[99.0.0, 100.0.0)", kw.pop("stable", False))
 
     def test_valid_set_passes_stable(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d))
-            self.assertEqual([], ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", True))
+            self.assertEqual([], ip.inspect(Path(d), 12, "net99.0", "[99.0.0, 100.0.0)", True))
 
     def test_local_core_fails_stable_and_range(self):
         with tempfile.TemporaryDirectory() as d:
-            make(Path(d), {"TabTabGo.Messaging": '<dependency id="TabTabGo.Core" version="10.0.0-local.2614f6b" />'})
-            errors = ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", True)
+            make(Path(d), {"TabTabGo.Messaging": '<dependency id="TabTabGo.Core" version="99.0.0-local.abcdef0" />'})
+            errors = ip.inspect(Path(d), 12, "net99.0", "[99.0.0, 100.0.0)", True)
             self.assertTrue(any("-local" in e or "pre-release" in e for e in errors))
             self.assertTrue(any("range" in e for e in errors))
 
     def test_prerelease_range_lower_bound_fails_stable(self):
         with tempfile.TemporaryDirectory() as d:
-            make(Path(d), {"TabTabGo.Messaging": '<dependency id="TabTabGo.Core" version="[10.0.0-rc.1, 11.0.0)" />'})
-            self.assertTrue(ip.inspect(Path(d), 12, "net10.0", "[10.0.0-rc.1, 11.0.0)", True))
+            make(Path(d), {"TabTabGo.Messaging": '<dependency id="TabTabGo.Core" version="[99.0.0-rc.1, 100.0.0)" />'})
+            self.assertTrue(ip.inspect(Path(d), 12, "net99.0", "[99.0.0-rc.1, 100.0.0)", True))
 
     def test_legacy_ttg_dependency_fails(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), {"TabTabGo.Messaging.Email": '<dependency id="TTG.Core" version="6.0.2203.271" />'})
-            self.assertTrue(any("TTG.Core" in e for e in ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", False)))
+            self.assertTrue(any("TTG.Core" in e for e in ip.inspect(Path(d), 12, "net99.0", "[99.0.0, 100.0.0)", False)))
 
     def test_messaging_without_core_dependency_fails(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), {"TabTabGo.Messaging": ""})
-            self.assertTrue(any("does not declare" in e for e in ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", False)))
+            self.assertTrue(any("does not declare" in e for e in ip.inspect(Path(d), 12, "net99.0", "[99.0.0, 100.0.0)", False)))
 
     def test_missing_package_fails(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), skip=("TabTabGo.Messaging.Queue",))
-            self.assertTrue(ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", False))
+            self.assertTrue(ip.inspect(Path(d), 12, "net99.0", "[99.0.0, 100.0.0)", False))
 
 
 class GuardTests(unittest.TestCase):
@@ -318,6 +321,37 @@ class WorkflowHygieneTests(unittest.TestCase):
         self.assertNotIn("steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY", self.text)
         self.assertEqual(3, self.text.count("no NuGet API key"))
         self.assertEqual(3, self.text.count("TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}"))
+
+    def job(self, name):
+        """The text of one top-level job of release.yml (up to the next job, or the end)."""
+        import re
+        m = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", self.text, re.M | re.S)
+        self.assertIsNotNone(m, name)
+        return m.group(1)
+
+    def test_dispatch_cannot_bypass_the_reviewer_gated_environment(self):
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertIn("vars.STABLE_PUBLISH_MODE != 'environment'", dispatch.split("runs-on:")[0])
+        self.assertIn("github.event_name == 'workflow_dispatch'", dispatch.split("runs-on:")[0])
+        # The two stable paths are exclusive: environment mode runs publish-stable only, any other value runs the dispatch only.
+        self.assertIn("vars.STABLE_PUBLISH_MODE == 'environment'", self.job("publish-stable").split("runs-on:")[0])
+
+    def test_prerelease_publish_is_gated_by_the_nuget_prerelease_environment(self):
+        self.assertIn("environment: nuget-prerelease", self.job("publish-prerelease"))
+
+    def test_dispatch_validates_with_the_scripts_of_the_dispatch_ref_not_of_the_tag(self):
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertLess(dispatch.index("cp -R .github/scripts"), dispatch.index("git checkout --detach"))
+        for script in ("release_guard.py", "inspect_packages.py", "check_not_published.py"):
+            self.assertIn(f"trusted-scripts/{script}", dispatch)
+            self.assertNotIn(f".github/scripts/{script}", dispatch)
+
+    def test_no_checkout_keeps_its_credentials(self):
+        for name in ("workflows/release.yml", "workflows/ci.yml"):
+            lines = (Path(__file__).parent.parent / name).read_text().splitlines()
+            for i, line in enumerate(lines):
+                if "actions/checkout@" in line:
+                    self.assertIn("persist-credentials: false", "\n".join(lines[i:i + 6]), f"{name}:{i + 1}")
 
     def test_every_action_is_pinned_by_sha(self):
         import re

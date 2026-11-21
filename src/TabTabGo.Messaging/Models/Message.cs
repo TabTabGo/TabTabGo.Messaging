@@ -86,7 +86,7 @@ public class Message : Entity, IEquatable<Message>
     }
 
     /// <summary>Adds a sender.</summary>
-    /// <param name="sender">The sender; its type is set to <see cref="ParticipantType.Sender"/>.</param>
+    /// <param name="sender">The sender, added as given: a <see cref="Sender"/> is created with <see cref="ParticipantType.Sender"/>, and its type is not changed here.</param>
     public void AddSender(Sender sender)
     {
         ArgumentNullException.ThrowIfNull(sender);
@@ -94,7 +94,7 @@ public class Message : Entity, IEquatable<Message>
     }
 
     /// <summary>Adds a recipient.</summary>
-    /// <param name="recipient">The recipient; its type is set to <see cref="ParticipantType.Recipient"/>.</param>
+    /// <param name="recipient">The recipient, added as given: a <see cref="Recipient"/> is created with <see cref="ParticipantType.Recipient"/>, and its type is not changed here.</param>
     public void AddRecipient(Recipient recipient)
     {
         ArgumentNullException.ThrowIfNull(recipient);

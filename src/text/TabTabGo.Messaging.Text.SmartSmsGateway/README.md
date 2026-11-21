@@ -40,3 +40,7 @@ Plain text and JSON bodies only; no retry.
 - **10.0.0** - net10.0; `TabTabGo.Core` `[10.0.0, 11.0.0)`; see the solution README (section 4) for the migration table of this release.
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
+
+## Encoding, URL, files
+
+The request carries `unicode=1` when the text has a character outside the GSM 03.38 alphabet (Arabic, emoji, curly quotes), `0` otherwise. `RequestUrl` must be an absolute **https** URL (the request carries the gateway credentials); an `http://` URL fails start-up validation. `Message.Files` are not sent by `SendMessage`. `MessageResult.Properties["error"]` is redacted and capped like every provider text.

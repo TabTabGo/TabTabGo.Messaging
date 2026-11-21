@@ -106,19 +106,32 @@ public abstract class BaseEmailMessagingClient : IEmailMessagingClient
     public virtual Task<bool> UpdateMessage(Guid messageId, EmailMessage message, CancellationToken cancellationToken = default) =>
         Task.FromException<bool>(new NotSupportedException("Email messages cannot be edited after sending"));
 
+    // The failure status is written with CancellationToken.None (the caller's token may be the reason for the failure), and a
+    // status service that throws must not replace the exception the caller is about to receive.
+    private async Task RecordFailAsync(EmailMessage message)
+    {
+        try
+        {
+            await _messageService!.UpdateStatus(MessageEvent.Fail, message, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception statusError)
+        {
+            _logger.LogError("Could not record the Fail status: {ExceptionType}", statusError.GetType().Name);
+        }
+    }
+
     private async Task<bool> SendCore(EmailMessage message, bool record, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         var sender = message.Senders?.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s.Email));
-        var from = sender != null ? new MailAddress(sender.Email!, sender.DisplayName) : ConfiguredFrom(nameof(message));
+        // A missing sender is a caller error (ArgumentException) and is raised before anything is recorded.
+        var configuredFrom = sender == null ? ConfiguredFrom(nameof(message)) : null;
         var recipients = message.Recipients?.Where(r => !string.IsNullOrWhiteSpace(r.Email)).ToList();
         if (recipients == null || recipients.Count == 0)
         {
             throw new MessageException("The email has no recipients", MessagingErrorCodes.NoRecipients);
         }
 
-        var cc = Addresses(message, ParticipantType.CarbonCopy);
-        var bcc = Addresses(message, ParticipantType.BlindCarbonCopy);
         if (record)
         {
             await _messageService!.UpdateStatus(MessageEvent.Draft, message, cancellationToken).ConfigureAwait(false);
@@ -127,6 +140,10 @@ public abstract class BaseEmailMessagingClient : IEmailMessagingClient
         var streams = new List<Stream>();
         try
         {
+            // Address parsing is inside the try: a malformed address (FormatException) fails the send like any provider failure.
+            var from = configuredFrom ?? new MailAddress(sender!.Email!, sender.DisplayName);
+            var cc = Addresses(message, ParticipantType.CarbonCopy);
+            var bcc = Addresses(message, ParticipantType.BlindCarbonCopy);
             var files = message.Files?.Select(f =>
             {
                 var stream = f.GetStream();
@@ -158,14 +175,22 @@ public abstract class BaseEmailMessagingClient : IEmailMessagingClient
 
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             if (record)
             {
-                await _messageService!.UpdateStatus(MessageEvent.Fail, message, cancellationToken).ConfigureAwait(false);
+                await RecordFailAsync(message).ConfigureAwait(false);
             }
 
-            throw;
+            if (ex is MessageException or OperationCanceledException)
+            {
+                throw;
+            }
+
+            // Any other exception (FormatException from an address, UriFormatException, a provider library) can carry an address or
+            // the body: only its type is logged and it is wrapped, redacted, like the text client does.
+            _logger.LogError("Error sending email: {ExceptionType}", ex.GetType().Name);
+            throw new MessageException("The email could not be sent", ex, MessagingErrorCodes.EmailSendFailed);
         }
         finally
         {

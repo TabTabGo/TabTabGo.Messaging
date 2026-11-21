@@ -10,30 +10,43 @@ namespace TabTabGo.Messaging.Text.Twilio;
 
 /// <summary>
 /// Twilio WhatsApp (text only). Same contract as <see cref="TwilioSmsMessagingClient"/>; numbers are sent as
-/// <c>whatsapp:&lt;number&gt;</c> and the messaging service Sid is honoured.
+/// <c>whatsapp:&lt;number&gt;</c> and the messaging service Sid is honoured. The sender is the message's own, else
+/// <see cref="TwilioConfiguration.WhatsAppSenderId"/>, else <see cref="TextConfiguration.SenderId"/>.
 /// </summary>
 public class TwilioWhatsAppMessagingClient : BaseTextMessagingClient
 {
     private readonly TwilioConfiguration _options;
     private readonly Lazy<ITwilioRestClient> _restClient;
-    private readonly ILogger<TwilioSmsMessagingClient> _twilioLogger;
+    private readonly ILogger _twilioLogger;
 
-    /// <summary>Creates the client.</summary>
+    /// <summary>Creates the client. The 10.0.0 constructor: callers compiled against it keep binding; it logs under the category of <paramref name="logger"/>.</summary>
     public TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
-        IMessageService<TextMessage>? messageService = null)
-        : this(options, logger, messageService, c => new TwilioRestClient(c.AccountsId, c.AuthToken))
+        IMessageService<TextMessage>? messageService)
+        : this(options, logger, messageService, (ILoggerFactory?)null)
+    {
+    }
+
+    /// <summary>
+    /// Chosen by dependency injection (it has the most parameters). When <paramref name="loggerFactory"/> is available the client
+    /// logs under its own category, <c>ILogger&lt;TwilioWhatsAppMessagingClient&gt;</c>, instead of the SMS client's. A call with two
+    /// arguments binds here; the message service is required in source on the constructor above so the two never compete (CS0121).
+    /// </summary>
+    public TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
+        IMessageService<TextMessage>? messageService = null, ILoggerFactory? loggerFactory = null)
+        : this(options, loggerFactory?.CreateLogger<TwilioWhatsAppMessagingClient>() ?? (ILogger<BaseTextMessagingClient>)logger, messageService,
+            TwilioRestClientFactory.Create)
     {
     }
 
     /// <summary>Test seam (InternalsVisibleTo): a fake REST client.</summary>
-    internal TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
+    internal TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<BaseTextMessagingClient> logger,
         IMessageService<TextMessage>? messageService, ITwilioRestClient restClient)
         : this(options, logger, messageService, _ => restClient)
     {
     }
 
     /// <summary>Test seam (InternalsVisibleTo): how the REST client is built from the options.</summary>
-    internal TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
+    internal TwilioWhatsAppMessagingClient(IOptions<TwilioConfiguration> options, ILogger<BaseTextMessagingClient> logger,
         IMessageService<TextMessage>? messageService, Func<TwilioConfiguration, ITwilioRestClient> restClientFactory)
         : base(logger, messageService)
     {
@@ -42,13 +55,17 @@ public class TwilioWhatsAppMessagingClient : BaseTextMessagingClient
         _restClient = new Lazy<ITwilioRestClient>(() => restClientFactory(_options), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
+    /// <summary>The REST client in use (tests).</summary>
+    internal ITwilioRestClient RestClient => _restClient.Value;
+
     /// <inheritdoc />
     public override Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
         ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>>? files = null, string? from = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(recipients);
-        if (string.IsNullOrEmpty(from)) from = _options.SenderId;
+        // A WhatsApp sender (a number enabled for WhatsApp) is usually not the SMS sender: WhatsAppSenderId wins, SenderId is the fallback.
+        if (string.IsNullOrEmpty(from)) from = string.IsNullOrWhiteSpace(_options.WhatsAppSenderId) ? _options.SenderId : _options.WhatsAppSenderId;
 
         CreateMessageOptions Build(string to)
         {

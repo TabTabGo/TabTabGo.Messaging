@@ -15,16 +15,20 @@ dotnet add package TabTabGo.Messaging.Email.Imap
 services.AddTabTabGoImapEmail(configuration.GetSection("Imap"));
 ```
 
-`Server`, `UserName` and `Password` are required.
+`Server`, `UserName` and `Password` are required. The options type is `ImapConfiguration` (an `EmailConfiguration`), bound separately from the SMTP options, so SMTP and IMAP can be
+registered together with different servers; `IOptions<EmailConfiguration>` still resolves, mirroring the first provider registered.
 
 ## Configure
 
-`EmailConfiguration`: `Server`, `ServerPort`, `EnableSSL`, `UserName`, `Password` (from your secret store), `AllowInvalidCertificates` (default false; self-signed dev servers only), `Timeout`.
+`ImapConfiguration` / `EmailConfiguration`: `Server`, `ServerPort`, `EnableSSL`, `Security` (`Auto` follows `EnableSSL`: implicit TLS, or STARTTLS when offered when it is false; `StartTls` requires STARTTLS and fails instead of falling back to clear text; `SslOnConnect`; `None`), `UserName`, `Password` (from your secret store), `AllowInvalidCertificates` (default false; self-signed dev servers only), `Timeout`.
 
 ## Use
 
+The client is scoped, so resolve it from a scope (never from the root provider):
+
 ```csharp
-await using var imap = serviceProvider.GetRequiredService<ImapEmailMessagingClient>();
+await using var scope = serviceProvider.CreateAsyncScope();
+var imap = scope.ServiceProvider.GetRequiredService<ImapEmailMessagingClient>();
 List<ImapEmailMessage> mail = await imap.GetMessages("INBOX", downloadAttachments: true, limit: 20);
 ```
 

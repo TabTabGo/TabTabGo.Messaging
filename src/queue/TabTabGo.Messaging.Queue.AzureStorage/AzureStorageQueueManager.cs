@@ -78,25 +78,31 @@ public class AzureStorageQueueManager : QueueManager
         }
     }
 
-    // One client per queue name; the queue is created once. A failed create is not cached, so the next call retries it.
+    // One client per queue name; the queue is created once. The shared create task is built with CancellationToken.None: it must not
+    // be cancelled by whichever caller happened to come first, so each caller waits for it with its own token. A create that failed
+    // (or was cancelled) is not cached, so the next call retries it; a caller that merely stopped waiting leaves it in place.
     private async Task<QueueClient> GetQueue(string queueName, CancellationToken cancellationToken)
     {
-        var entry = _queues.GetOrAdd(queueName, name => new Lazy<Task<QueueClient>>(() => CreateQueue(name, cancellationToken)));
+        var entry = _queues.GetOrAdd(queueName, name => new Lazy<Task<QueueClient>>(() => CreateQueue(name)));
         try
         {
-            return await entry.Value.ConfigureAwait(false);
+            return await entry.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {
-            _queues.TryRemove(new KeyValuePair<string, Lazy<Task<QueueClient>>>(queueName, entry));
+            if (entry.Value.IsFaulted || entry.Value.IsCanceled)
+            {
+                _queues.TryRemove(new KeyValuePair<string, Lazy<Task<QueueClient>>>(queueName, entry));
+            }
+
             throw;
         }
     }
 
-    private async Task<QueueClient> CreateQueue(string queueName, CancellationToken cancellationToken)
+    private async Task<QueueClient> CreateQueue(string queueName)
     {
         var client = _queueClientFactory(queueName);
-        await client.CreateIfNotExistsAsync(new Dictionary<string, string>(), cancellationToken).ConfigureAwait(false);
+        await client.CreateIfNotExistsAsync(new Dictionary<string, string>(), CancellationToken.None).ConfigureAwait(false);
         return client;
     }
 }

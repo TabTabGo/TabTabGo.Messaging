@@ -250,7 +250,7 @@ public class ImapEmailMessagingClient : BaseEmailMessagingClient, IDisposable, I
     {
         if (string.IsNullOrEmpty(username)) username = _config.UserName;
         if (string.IsNullOrEmpty(password)) password = _config.Password;
-        if (!_imap.IsConnected) Connect(_config.Server!, _config.ServerPort, _config.EnableSSL);
+        if (!_imap.IsConnected) Connect(_config.Server!, _config.ServerPort, SocketOptions(_config));
 
         try
         {
@@ -268,7 +268,7 @@ public class ImapEmailMessagingClient : BaseEmailMessagingClient, IDisposable, I
     {
         if (string.IsNullOrEmpty(username)) username = _config.UserName;
         if (string.IsNullOrEmpty(password)) password = _config.Password;
-        if (!_imap.IsConnected) await ConnectAsync(_config.Server!, _config.ServerPort, _config.EnableSSL, cancellationToken).ConfigureAwait(false);
+        if (!_imap.IsConnected) await ConnectAsync(_config.Server!, _config.ServerPort, SocketOptions(_config), cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -283,12 +283,14 @@ public class ImapEmailMessagingClient : BaseEmailMessagingClient, IDisposable, I
     }
 
     /// <summary>Connects to the server (implicit TLS when <paramref name="useSSL"/> is set, STARTTLS when offered otherwise).</summary>
-    public void Connect(string imapHostname, int port, bool useSSL)
+    public void Connect(string imapHostname, int port, bool useSSL) => Connect(imapHostname, port, Options(useSSL));
+
+    private void Connect(string imapHostname, int port, SecureSocketOptions socketOptions)
     {
         try
         {
-            _imap.Connect(imapHostname, port, Options(useSSL));
-            _imapLogger.LogDebug("Connected to the IMAP server (ssl={UseSsl})", useSSL);
+            _imap.Connect(imapHostname, port, socketOptions);
+            _imapLogger.LogDebug("Connected to the IMAP server ({Security})", socketOptions);
         }
         catch (Exception ex)
         {
@@ -296,17 +298,31 @@ public class ImapEmailMessagingClient : BaseEmailMessagingClient, IDisposable, I
         }
     }
 
-    private async Task ConnectAsync(string host, int port, bool useSsl, CancellationToken cancellationToken)
+    private async Task ConnectAsync(string host, int port, SecureSocketOptions socketOptions, CancellationToken cancellationToken)
     {
         try
         {
-            await _imap.ConnectAsync(host, port, Options(useSsl), cancellationToken).ConfigureAwait(false);
+            await _imap.ConnectAsync(host, port, socketOptions, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             throw new MessageException("Failed to connect to the IMAP server", ex, MessagingErrorCodes.ImapConnectFailed);
         }
     }
+
+    /// <summary>
+    /// The socket options for a configuration: <see cref="EmailConfiguration.Security"/> when it is set (None, StartTls, SslOnConnect;
+    /// StartTls is required, never "when available", so a server that does not offer it fails instead of falling back to clear
+    /// text); with <see cref="EmailSecurity.Auto"/> <see cref="EmailConfiguration.EnableSSL"/> decides (implicit TLS, or STARTTLS
+    /// when available as in 10.0.0).
+    /// </summary>
+    internal static SecureSocketOptions SocketOptions(EmailConfiguration config) => config.Security switch
+    {
+        EmailSecurity.None => SecureSocketOptions.None,
+        EmailSecurity.StartTls => SecureSocketOptions.StartTls,
+        EmailSecurity.SslOnConnect => SecureSocketOptions.SslOnConnect,
+        _ => Options(config.EnableSSL),
+    };
 
     private static SecureSocketOptions Options(bool useSsl) => useSsl ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTlsWhenAvailable;
 

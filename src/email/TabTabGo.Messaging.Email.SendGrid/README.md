@@ -41,3 +41,7 @@ No retry. High and low priority are sent as `X-Priority` and `Importance` header
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
 - **8.0.1** - MSG-27 requests use one `HttpClient` (named `TabTabGo.Messaging.SendGrid` from `IHttpClientFactory` when registered, with or without an `IMessageService`; else a shared one) instead of one per email. Register with `services.AddHttpClient("TabTabGo.Messaging.SendGrid")` to control it; the 8.0.0 constructor keeps its binary signature (the message service is required in source), a four-argument constructor with optional parameters was added (a two-argument call binds to it), and the package now references `Microsoft.Extensions.Http`.
+
+## Timeout
+
+`EmailConfiguration.Timeout` (default 30 s) bounds the whole call; a timeout is a failed result (`MESSAGING_EMAIL_SEND_FAILED`). An error answer with no body reports the HTTP status code in `MessageException.Detail`.

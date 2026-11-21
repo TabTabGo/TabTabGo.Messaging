@@ -4,7 +4,8 @@ Port-and-adapter packages for outbound and inbound messaging: email (SMTP, IMAP,
 WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa 2, VPortal and Techio EPMi.
 
 > This is the **v10 line** (`net10.0`, `TabTabGo.Core` 10). Use 8.0.1 on .NET 8 (8.0.0 must not be used: the notification manager
-> never sends, text `SendMessage` throws without a message service and IMAP accepts any certificate).
+> never sends, text `SendMessage` throws without a message service and IMAP accepts any certificate). The behaviour differences between
+> 8.0.1 and this line are the **B10 table** in section 4 ("Upgrading 8.x to 10.x"); read it before moving a consumer.
 >
 > Renamed from `TTG.Messaging.*` at 8.0.0 (ADR 0008). The old ids stay at 6.0.2203.306 and receive no new versions.
 
@@ -111,7 +112,7 @@ section shapes in `appsettings` do not change.
 | B8-5 | the FCM package and `Notification.Configuration` are gone |
 | B8-6 | SMTP attachment content types come from MimeKit's table |
 
-`InnerException` of any `MessageException` is a redacted copy of the provider exception (type name inside the message, stack frames kept), never the raw provider exception; the same applies to B8-4 below.
+`InnerException` of any `MessageException` is a redacted copy of the provider exception (type name inside the message, stack frames kept), never the raw provider exception; the same applies to B8-4 above.
 
 A compatibility shim is deliberately not shipped (ADR 0008): the namespaces changed, so type forwarding cannot work.
 
@@ -163,7 +164,7 @@ Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change
 | B10-3 | email `SendMessage` throws `MessageException` on a provider failure, with or without a message service (it returned true without one) | catch `MessageException` (HTTP 502) |
 | B10-4 | text `SendMessage` throws `MessageException` instead of returning false | catch `MessageException` (HTTP 502, or the provider code such as `TWILIO_30003`) |
 | B10-5 | `Broadcast(message, saveMessage)` sends on email and text; `UpdateMessage` throws `NotSupportedException` on every channel | remove calls that expected `NotImplementedException` |
-| B10-6 | SMTP transport is MailKit: strict TLS; port 465 is implicit TLS; STARTTLS on other ports when `EnableSSL`; no authentication when `UserName` is empty; `Timeout` (30 s) applies to every network call; the callback overloads `await` the send and call the callbacks of that send only (`successCallback` / `errorCallback` properties are no longer assigned); the default port is no longer written back into `Port`; `AllowInvalidCertificates` and `Security` (`Auto`, `None`, `StartTls`, `SslOnConnect`) are new | re-test your relay in a trial; set `Security` explicitly when `Auto` is wrong for it |
+| B10-6 | SMTP transport is MailKit: strict TLS; port 465 is implicit TLS; STARTTLS on other ports when `EnableSSL`; no authentication when `UserName` is empty; `Timeout` (30 s) applies to every network call; with no `ServerPort` the port is 465 for `SslOnConnect`, 587 for `StartTls`, and for `Auto` 587 with `EnableSSL` and 25 without; the callback overloads `await` the send and call the callbacks of that send only (`successCallback` / `errorCallback` properties are no longer assigned); the default port is no longer written back into `Port`; `AllowInvalidCertificates` and `Security` (`Auto`, `None`, `StartTls`, `SslOnConnect`) are new | re-test your relay in a trial; set `Security` explicitly when `Auto` is wrong for it |
 | B10-7 | `NotificationManager` sends; `Broadcast(string, string, ...)` is `[Obsolete]` and throws `MESSAGING_NO_RECIPIENTS`; `Notify(..., save)` is honoured; the list overload sends the title; recipients that are not devices with a token are skipped; the provider is matched ordinally; status is `Draft` then `Sent` or `Fail` (recorded after the results are known) | none |
 | B10-8 | `MobileParticipant` equality includes `Token` and `NotificationProvider` | sets and dictionaries of mobile participants |
 | B10-9 | `MessageResult.Exception` and `MessageFile.Content` are not serialised (either JSON engine) | persisted results lose stack traces (intended) |
@@ -182,7 +183,7 @@ Changes found while implementing v10 that are **not in spec 6.4** (B10-18 to B10
 | B10-18 | `SendText` on Twilio returns a result with `Properties["failed"]` when only some recipients failed; a total failure is a `MessageException` whose `Message` is generic and whose `Detail` holds Sid, error code and Twilio's message; a provider exception never escapes as `AggregateException`; SmartSmsGateway wraps HTTP failures in `MessageException` | catch `MessageException` |
 | B10-19 | `AzureStorageQueueManager` keeps one client per queue name, creates the queue once and no longer calls `Exists`; a blank queue name throws `ArgumentException`; a failed send is a `QueueException` (it could be dropped silently before) | none |
 | B10-20 | SendGrid, Twilio, SmartSmsGateway and Expo use named `HttpClient`s from `IHttpClientFactory` when registered (`AddTabTabGo*` registers them); SendGrid failures are results with `ErrorCode` and a sanitised `MessageException` instead of a raw `Exception` | register through `AddTabTabGo*` |
-| B10-21 | redaction masks a credential through the next white space in `key=value` text and keeps the JSON shape in JSON (`{"password":"[secret]"}`); a `Basic` token without digits is masked; credential names are any name ending in api/access/account/private key, token, secret, password, passwd or pwd, plus `sig`, `signature` and `<x>_sig` (one expression shared with v8 through `RedactionParityTests`) | none |
+| B10-21 | redaction masks a credential through the next white space in `key=value` text and keeps the JSON shape in JSON (`{"password":"[secret]"}`); a `Basic` token without digits is masked; credential names are any name ending in api/access/account/private key, token, secret, password, passwd or pwd, plus `sig`, `signature` and `<x>_sig` (one expression shared with v8 through `RedactionParityTests`; round 2 added the secret / shared / signing / auth / encryption key names, `pass`, `key`, the XML element form and `Authorization:` with any scheme) | none |
 | B10-22 | `AzureStorageQueueManager`: one public constructor (8.x options one); the `QueueServiceClient` path is `AddTabTabGoAzureStorageQueue(services, client)` or `AzureStorageQueueManager.Create(client, logger)` | hosts that register options and a client (Lisa 2's WebApi and Client.Api) keep the options path, as on 8.x; the client path is used only through the extension or `Create`. (An earlier v10 snapshot used the client whenever one was registered; that behaviour is gone) |
 
 **Upgrading a consumer (what net10 forces).** Moving to net10 means Microsoft.Extensions.* 10: a consumer that pins `Microsoft.Extensions.*`,
@@ -211,7 +212,17 @@ One contract for every channel (ADR 0005):
   `IMessageService`. The status sequence is `Draft` then `Sent` or `Fail`, each recorded once and only when a service exists.
 - A partial success (some recipients failed) returns `true`; the failures are counted in the result.
 - `SendEmail` / `SendText` return a `MessageResult`; invalid input throws `ArgumentException`.
-- No automatic retry on any send. Network calls honour the `CancellationToken` and (email) `EmailConfiguration.Timeout`.
+- No automatic retry on any send. Network calls honour the `CancellationToken`. `EmailConfiguration.Timeout` (default 30 s) bounds every SMTP and IMAP
+  network call and the whole SendGrid call (send and read of the answer, through a linked cancellation token; a timeout is a failed result with
+  `MESSAGING_EMAIL_SEND_FAILED`, a cancelled caller token still throws `OperationCanceledException`). A SendGrid error with no body still carries the
+  HTTP status code in `MessageException.Detail`. Twilio, SmartSmsGateway and Expo use the timeout of their `HttpClient` / the Twilio SDK; they have no option.
+- A malformed address in an `EmailMessage` (`FormatException`), and any other non-`MessageException` failure of a send, is wrapped in a
+  `MessageException` whose inner exception is the redacted copy, on the email, text and notification paths alike; the `Fail` status is written with
+  `CancellationToken.None`, and a status service that throws while recording `Fail` never replaces the exception the caller receives.
+- **What `SendMessage` does not carry over.** Text (Twilio, SmartSmsGateway) ignores `Message.Files`: the files are not sent, and nothing is logged
+  about it. Email `SendMessage` builds the send from the sender, recipients, cc, bcc, subject, body and files: `ReplyTo` of the message is not set
+  on the outgoing mail (use `SmtpEmailMessagingClient.SendEmail(..., replyTo, ...)`). Text `SendMessage` creates the message in the message service
+  only when `IMessageService.Exists(message.Id)` is false (or the id is empty), so a re-send of a stored message does not duplicate its row.
 - `UpdateMessage` throws `NotSupportedException`.
 
 | Code | HTTP | When |
@@ -235,13 +246,19 @@ number, email address, push token or queue payload. Free text that must be kept 
 `MessageRedaction`: addresses and runs of four or more digits are replaced (OTPs included); `HTTP/1.1 503`, SDK versions such as
 `8.0.400` and three-digit status codes survive. Secrets are masked (the value only):
 - `key=value`, `key: value` and JSON credentials whose name **ends in** api key, access key (also shared / secret access key), account key,
-  private key, token, secret, password, passwd or pwd, with any prefix (`client_secret`, `refresh_token`, `AccountKey`, `private_key`), plus
-  `sig`, `signature` and `<x>_sig` / `<x>-sig`; names that only start with a word (`tokenizer`, `token_count`, `password_hash`) are kept. A JSON
+  private key, secret / shared / signing / auth / encryption key, token, secret, password, passwd or pwd, with any prefix (`client_secret`, `refresh_token`,
+  `AccountKey`, `private_key`, `signing_key`), plus `sig`, `signature`, `pass` and `key` as whole names, and `<x>_sig` / `<x>-sig`; the XML element form
+  (`<Password>x</Password>`, `<ApiKey>x</ApiKey>`) is masked too; names that only start with a word (`tokenizer`, `token_count`, `password_hash`) are kept. A JSON
   key written with `\uXXXX` escapes (also escaped twice) is decoded first; JSON serialised into a string (`{\"password\":\"[secret]\"}`) keeps its
   shape. A four-digit escape in a key is also rewritten by the digit rule (`"\u0074oken"` appears as `"\u[number]oken"`); the value is still masked.
 - A `<credential name>: <word>` phrase is masked even when the word is not a secret: `signature: valid` and `Invalid token: expired`
   appear as `signature: [secret]` / `Invalid token: [secret]` in `Detail` and `ToString()`.
 - An unterminated quote is masked to the end of the line.
+- `Authorization:` with any scheme (`Token`, `Digest`, `Basic`, a bare value) masks the rest of the line; the Azure Storage text `The MAC signature found in
+  the HTTP request '<sig>' ...` masks the signature.
+- E-mail addresses, also URL-encoded (`john.doe%40example.com`, `mailto%3Ajohn%40example.com`); digit runs of four or more digits whatever the
+  separator (space, `-`, `(`, `)`, `.`, `/`); every dotted quad (an IPv4 address, `[ip]`). A dotted version survives only as three groups
+  (`8.0.400`, `11.0.0`): `8.0.400.1` is an address and `07.12.34.56.78` a phone number.
 - `Authorization: Basic <anything>`, a bare `Basic <base64-looking token>`, `Bearer <token>`, `Bearer: <token>` and `Bearer=<token>` (up to the next white space, comma, semicolon or quote), SendGrid keys and Expo push
   tokens.
 
@@ -250,7 +267,8 @@ The text is cut to 200 characters.
 **Residual risk: the filter is best effort, not a guarantee, and it is not complete** (R39, R40). `MessageRedaction` is a
 pattern-based filter for provider error text. It masks the shapes listed above and nothing else:
 
-- It does **not** recognise secrets under other names (`credential`, `auth`, `key`, `session`, cookies, `X-Amz-Signature`), or a
+- It does **not** recognise secrets under other names (`credential`, `auth`, `session`, cookies, `X-Amz-Signature`); `key` and `pass` are masked as
+  whole names only, never as the end of another word (`monkey`, `bypass`), or a
   bare secret in prose with no name or prefix.
 - JSON is masked when it is plain or serialised **once** into a string. It is not masked when it is embedded two or more levels
   deep (JSON in a string in a string).

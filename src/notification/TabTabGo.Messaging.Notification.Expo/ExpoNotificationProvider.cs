@@ -115,9 +115,19 @@ public class ExpoNotificationProvider : INotificationProvider
                         : Failure(item["message"]?.ToString() ?? "Expo reported an error", item["details"]?["error"]?.ToString()));
                 }
             }
-            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or InvalidCastException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                // A gateway page (HTML) or an unexpected shape: no partial result is trustworthy.
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+            {
+                // The connection broke, or timed out, while the body was read: this batch fails, earlier batches keep their results.
+                return Failed(messages.Count, "Expo response body could not be read", ex, "EXPO_REQUEST_FAILED");
+            }
+            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or InvalidCastException or InvalidOperationException)
+            {
+                // A gateway page (HTML), an unexpected shape (a "data" element that is not an object throws
+                // InvalidOperationException from the indexer): no partial result is trustworthy.
                 return Failed(messages.Count, "Expo response could not be read", ex, "EXPO_BAD_RESPONSE");
             }
         }
@@ -134,13 +144,30 @@ public class ExpoNotificationProvider : INotificationProvider
         return results;
     }
 
-    private static MessageResult Failure(string message, string? code) => new()
+    private static MessageResult Failure(string message, string? code)
     {
-        Succeeded = false,
-        ErrorCode = code,
-        ErrorMessage = "The notification could not be delivered.",
-        Exception = new MessageException(message, code),
-    };
+        var safeCode = SafeCode(code);
+        return new MessageResult
+        {
+            Succeeded = false,
+            ErrorCode = safeCode,
+            ErrorMessage = "The notification could not be delivered.",
+            Exception = new MessageException(message, safeCode),
+        };
+    }
+
+    // The provider's error code ends up in ErrorCode (and in logs): only a short identifier-like value is kept, after redaction;
+    // anything else (text, a number, a token) becomes a fixed code.
+    private static string? SafeCode(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        var redacted = new MessageException(code).Detail;
+        return redacted.Length <= 64 && redacted.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.') ? redacted : "EXPO_ERROR";
+    }
 
     private static List<MessageResult> Failed(int count, string detail, Exception? cause, string code) =>
         Enumerable.Range(0, count).Select(_ => new MessageResult

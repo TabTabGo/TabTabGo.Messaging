@@ -166,12 +166,15 @@ public class BaseEmailTests : OfflineTest
     }
 
     [Fact]
-    public async Task SendMessage_ProviderThrows_FailRecordedOnce_AndRethrown()
+    public async Task SendMessage_ProviderThrows_FailRecordedOnce_AndWrappedRedacted()
     {
         var service = new RecordingMessageService<EmailMessage>();
         var client = new TestEmailClient(service) { Throw = new InvalidOperationException("down") };
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.SendMessage(Email()));
+        var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendMessage(Email()));
+
+        Assert.Equal(MessagingErrorCodes.EmailSendFailed, ex.ErrorCode);
+        Assert.Contains("InvalidOperationException", ex.InnerException!.ToString());
 
         Assert.Equal(new[] { MessageEvent.Draft, MessageEvent.Fail }, service.Events);
     }

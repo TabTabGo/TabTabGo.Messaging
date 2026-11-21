@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TabTabGo.Messaging.Enums;
 using TabTabGo.Messaging.Models;
-using Twilio;
 using Twilio.Clients;
 using Twilio.Rest.Api.V2010.Account;
 using Twilio.Types;
@@ -19,12 +18,12 @@ public class TwilioSmsMessagingClient : BaseTextMessagingClient
 {
     private readonly TwilioConfiguration _options;
     private readonly Lazy<ITwilioRestClient> _restClient;
-    private readonly ILogger<TwilioSmsMessagingClient> _twilioLogger;
+    private readonly ILogger _twilioLogger;
 
     /// <summary>Creates the client.</summary>
     public TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
         IMessageService<TextMessage>? messageService = null)
-        : this(options, logger, messageService, c => new TwilioRestClient(c.AccountsId, c.AuthToken))
+        : this(options, logger, messageService, TwilioRestClientFactory.Create)
     {
     }
 
@@ -44,6 +43,9 @@ public class TwilioSmsMessagingClient : BaseTextMessagingClient
         _twilioLogger = logger;
         _restClient = new Lazy<ITwilioRestClient>(() => restClientFactory(_options), LazyThreadSafetyMode.ExecutionAndPublication);
     }
+
+    /// <summary>The REST client in use (tests).</summary>
+    internal ITwilioRestClient RestClient => _restClient.Value;
 
     /// <inheritdoc />
     public override Task<MessageResult> SendText(IEnumerable<string> recipients, string body,

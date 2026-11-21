@@ -319,6 +319,37 @@ class WorkflowHygieneTests(unittest.TestCase):
         self.assertEqual(3, self.text.count("no NuGet API key"))
         self.assertEqual(3, self.text.count("TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}"))
 
+    def job(self, name):
+        """The text of one top-level job of release.yml (up to the next job, or the end)."""
+        import re
+        m = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", self.text, re.M | re.S)
+        self.assertIsNotNone(m, name)
+        return m.group(1)
+
+    def test_dispatch_cannot_bypass_the_reviewer_gated_environment(self):
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertIn("vars.STABLE_PUBLISH_MODE != 'environment'", dispatch.split("runs-on:")[0])
+        self.assertIn("github.event_name == 'workflow_dispatch'", dispatch.split("runs-on:")[0])
+        # The two stable paths are exclusive: environment mode runs publish-stable only, any other value runs the dispatch only.
+        self.assertIn("vars.STABLE_PUBLISH_MODE == 'environment'", self.job("publish-stable").split("runs-on:")[0])
+
+    def test_prerelease_publish_is_gated_by_the_nuget_prerelease_environment(self):
+        self.assertIn("environment: nuget-prerelease", self.job("publish-prerelease"))
+
+    def test_dispatch_validates_with_the_scripts_of_the_dispatch_ref_not_of_the_tag(self):
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertLess(dispatch.index("cp -R .github/scripts"), dispatch.index("git checkout --detach"))
+        for script in ("release_guard.py", "inspect_packages.py", "check_not_published.py"):
+            self.assertIn(f"trusted-scripts/{script}", dispatch)
+            self.assertNotIn(f".github/scripts/{script}", dispatch)
+
+    def test_no_checkout_keeps_its_credentials(self):
+        for name in ("workflows/release.yml", "workflows/ci.yml"):
+            lines = (Path(__file__).parent.parent / name).read_text().splitlines()
+            for i, line in enumerate(lines):
+                if "actions/checkout@" in line:
+                    self.assertIn("persist-credentials: false", "\n".join(lines[i:i + 6]), f"{name}:{i + 1}")
+
     def test_every_action_is_pinned_by_sha(self):
         import re
         for line in self.text.splitlines():

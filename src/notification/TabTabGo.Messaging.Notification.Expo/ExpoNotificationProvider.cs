@@ -134,9 +134,10 @@ namespace TabTabGo.Messaging.Notification.Expo
                     }
                 }
             }
-            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or NullReferenceException or InvalidCastException)
+            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or NullReferenceException or InvalidCastException or InvalidOperationException or System.Net.Http.HttpRequestException or System.IO.IOException)
             {
-                // A gateway page (HTML) or an unexpected shape: no partial result is trustworthy.
+                // A gateway page (HTML), an unexpected shape (a "data" element that is not an object throws InvalidOperationException), or a connection that
+                // broke while the body was read: this batch fails, the results of the batches already sent are kept.
                 results.Clear();
                 results.Add(new MessageResult { Succeeded = false, Exception = new MessageException("Expo response could not be read", ex, "EXPO_BAD_RESPONSE") });
             }

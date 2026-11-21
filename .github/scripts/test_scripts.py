@@ -72,12 +72,12 @@ class InspectTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
-    def repo(self, d, tfm="net8.0", prefix="8.0.0", sdk="8.0.100", rng="[8.0.1, 9.0.0)"):
+    def repo(self, d, tfm="net8.0", prefix="8.0.0", suffix="", sdk="8.0.100", rng="[8.0.1, 9.0.0)"):
         (Path(d) / "Directory.Packages.props").write_text(
             f'<Project><PropertyGroup><TabTabGoCoreVersion Condition="\'$(TabTabGoCoreVersion)\' == \'\'">{rng}</TabTabGoCoreVersion></PropertyGroup></Project>')
         (Path(d) / "Directory.Build.props").write_text(
             f"<Project><PropertyGroup><TargetFramework>{tfm}</TargetFramework><VersionPrefix>{prefix}</VersionPrefix>"
-            "</PropertyGroup></Project>")
+            f"<VersionSuffix>{suffix}</VersionSuffix></PropertyGroup></Project>")
         (Path(d) / "global.json").write_text(json.dumps({"sdk": {"version": sdk}}))
 
     def guard(self, tag, **kw):
@@ -92,9 +92,31 @@ class GuardTests(unittest.TestCase):
                 self.assertTrue(out.getvalue().startswith("::error::"), out.getvalue())
                 raise
 
-    def test_stable_and_prerelease(self):
+    def test_stable_and_prerelease_compare_the_full_version(self):
         self.assertEqual({"version": "8.0.0", "prerelease": "false", "tfm": "net8.0", "core_range": "[8.0.1, 9.0.0)"}, self.guard("v8.0.0"))
-        self.assertEqual("true", self.guard("v8.0.0-rc.1")["prerelease"])
+        self.assertEqual("true", self.guard("v8.0.0-rc.1", suffix="rc.1")["prerelease"])
+
+    def test_the_whole_tag_must_equal_prefix_and_suffix(self):
+        for tag, suffix in (("v8.0.0-rc.2", "rc.1"), ("v8.0.0", "rc.1"), ("v8.0.0-rc.1", "")):
+            with self.subTest(tag=tag, suffix=suffix), self.assertRaises(SystemExit):
+                self.guard(tag, suffix=suffix)
+
+    def test_a_local_core_range_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.guard("v8.0.0", rng="[8.0.1-local.1dcd52a, 9.0.0)")
+
+    def test_tag_digits_are_ascii_without_leading_zeros_and_one_line(self):
+        for tag in ("v\u0668.0.0", "v08.0.0", "v8.00.0", "v8.0.00", "v8.0.0-rc.01", "v8.0.0\n", "v8.0.0-rc.1\nv8.0.1", " v8.0.0"):
+            with self.subTest(tag=tag), self.assertRaises(SystemExit):
+                self.guard(tag)
+
+    def test_a_lock_file_that_mentions_a_local_core_is_refused(self):
+        import require_lock_files as rl
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a").mkdir()
+            (Path(d) / "a" / "a.csproj").write_text("<Project/>")
+            (Path(d) / "a" / "packages.lock.json").write_text('{"dependencies":{"net8.0":{"TabTabGo.Core":{"resolved":"8.0.1-local.1dcd52a"}}}}')
+            self.assertEqual(["a/packages.lock.json"], rl.local_locks(Path(d)))
 
     def test_core_range_must_be_a_bounded_range(self):
         for rng in ("8.0.1", "8.*", "[8.0.1,)"):
@@ -105,6 +127,21 @@ class GuardTests(unittest.TestCase):
         for tag, kw in (("8.0.0", {}), ("v8.0", {}), ("v10.0.0", {}), ("v8.0.1", {}), ("v8.0.0", {"sdk": "10.0.401"})):
             with self.subTest(tag=tag, kw=kw), self.assertRaises(SystemExit):
                 self.guard(tag, **kw)
+
+
+class NotPublishedTests(unittest.TestCase):
+    def test_published_version_is_refused_and_missing_is_allowed(self):
+        import check_not_published as cn
+        self.assertEqual([], cn.problems(["A"], "8.0.0", status=lambda url: 404))
+        self.assertTrue(cn.problems(["A"], "8.0.0", status=lambda url: 200))
+        self.assertTrue(cn.problems(["A"], "8.0.0", status=lambda url: 500))
+
+    def test_a_network_failure_is_not_safe_to_publish(self):
+        import check_not_published as cn
+
+        def boom(url):
+            raise OSError("no route")
+        self.assertTrue(cn.problems(["A"], "8.0.0", status=boom))
 
 
 class CheckPackagesTests(unittest.TestCase):
@@ -198,6 +235,41 @@ class WorkflowHygieneTests(unittest.TestCase):
         self.assertNotIn("steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY", self.text)
         self.assertEqual(3, self.text.count("no NuGet API key"))
         self.assertEqual(3, self.text.count("TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}"))
+
+    def test_release_runs_the_not_published_check_before_every_push(self):
+        self.assertEqual(3, self.text.count("check_not_published.py"))
+        self.assertLess(self.text.index("check_not_published.py"), self.text.index("dotnet nuget push"))
+
+    def job(self, name):
+        """The text of one top-level job of release.yml (up to the next job, or the end)."""
+        import re
+        m = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", self.text, re.M | re.S)
+        self.assertIsNotNone(m, name)
+        return m.group(1)
+
+    def test_dispatch_cannot_bypass_the_reviewer_gated_environment(self):
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertIn("vars.STABLE_PUBLISH_MODE != 'environment'", dispatch.split("runs-on:")[0])
+        self.assertIn("github.event_name == 'workflow_dispatch'", dispatch.split("runs-on:")[0])
+        # The two stable paths are exclusive: environment mode runs publish-stable only, any other value runs the dispatch only.
+        self.assertIn("vars.STABLE_PUBLISH_MODE == 'environment'", self.job("publish-stable").split("runs-on:")[0])
+
+    def test_prerelease_publish_is_gated_by_the_nuget_prerelease_environment(self):
+        self.assertIn("environment: nuget-prerelease", self.job("publish-prerelease"))
+
+    def test_dispatch_validates_with_the_scripts_of_the_dispatch_ref_not_of_the_tag(self):
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertLess(dispatch.index("cp -R .github/scripts"), dispatch.index("git checkout --detach"))
+        for script in ("release_guard.py", "inspect_packages.py", "check_not_published.py"):
+            self.assertIn(f"trusted-scripts/{script}", dispatch)
+            self.assertNotIn(f".github/scripts/{script}", dispatch)
+
+    def test_no_checkout_keeps_its_credentials(self):
+        for name in ("workflows/release.yml", "workflows/ci.yml"):
+            lines = (Path(__file__).parent.parent / name).read_text().splitlines()
+            for i, line in enumerate(lines):
+                if "actions/checkout@" in line:
+                    self.assertIn("persist-credentials: false", "\n".join(lines[i:i + 6]), f"{name}:{i + 1}")
 
     def test_every_action_is_pinned_by_sha(self):
         import re

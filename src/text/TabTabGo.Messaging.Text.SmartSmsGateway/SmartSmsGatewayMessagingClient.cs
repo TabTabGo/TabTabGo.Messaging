@@ -103,7 +103,7 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
                     Properties = new Dictionary<string, object>()
                     {
                         {"status", responseStatus},
-                        {"error", errorMessageBuilder.ToString()}
+                        {"error", new MessageException(errorMessageBuilder.ToString()).Detail} // the gateway text: redacted and capped, never raw
                     }
                 };
             if (errorMessageBuilder.Length > 0)

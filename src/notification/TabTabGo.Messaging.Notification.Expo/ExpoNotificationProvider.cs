@@ -93,7 +93,7 @@ namespace TabTabGo.Messaging.Notification.Expo
                             results.Add(new MessageResult
                             {
                                 Exception = new MessageException(message: error["message"].ToString(),
-                                    code: error["code"].ToString()),
+                                    code: SafeCode(error["code"]?.ToString())),
                                 Succeeded = false
                             });
                         }
@@ -113,7 +113,7 @@ namespace TabTabGo.Messaging.Notification.Expo
                                 results.Add(new MessageResult
                                 {
                                     Exception = new MessageException(message: item["message"].ToString(),
-                                        code: item["details"]?["error"]?.ToString()),
+                                        code: SafeCode(item["details"]?["error"]?.ToString())),
                                     Succeeded = false
                                 });
                             }
@@ -123,6 +123,21 @@ namespace TabTabGo.Messaging.Notification.Expo
             }
 
             return results;
+        }
+
+        // The provider's error code ends up in MessageException.Code (and in logs): only a short identifier-like value is kept, after
+        // redaction; anything else (text, a number, a token) becomes a fixed code.
+        private static string SafeCode(string code)
+        {
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return null;
+            }
+
+            var redacted = new MessageException(code).Detail;
+            return redacted.Length <= 64 && redacted.All(c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.')
+                ? redacted
+                : "EXPO_ERROR";
         }
 
         private JObject GetExpoMessage(string token, JObject message)

@@ -92,7 +92,7 @@ public class ReviewRoundTests : OfflineTest
     [InlineData("GET https://api.example.test/send?apikey=SECRETVALUE1&x=1 failed", "SECRETVALUE1", "apikey=[secret]")]
     [InlineData("rejected api_key=SECRETVALUE2", "SECRETVALUE2", "api_key=[secret]")]
     [InlineData("login password=hunter22secret failed", "hunter22secret", "password=[secret]")]
-    [InlineData("config token: abcdef123456 invalid", "abcdef123456", "token: [secret]")] // gitleaks:allow
+    [InlineData("config token: abcdef123456 invalid", "abcdef123456", "token: [secret]")] // gitleaks:allow - synthetic redaction fixture, not a credential
     [InlineData("push to ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx] failed", "xxxxxxxxxxxxxxxxxxxxxx", "ExponentPushToken[redacted]")]
     [InlineData("key SG.abcdefghijklmnop.qrstuvwxyz0123456789 rejected", "abcdefghijklmnop", "[secret]")]
     public void Redact_MasksSecrets(string input, string secret, string expectedFragment)

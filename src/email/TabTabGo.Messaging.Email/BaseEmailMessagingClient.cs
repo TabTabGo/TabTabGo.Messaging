@@ -117,7 +117,7 @@ namespace TabTabGo.Messaging.Email
 
                 return true;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 if (_messageService != null)
                 {

@@ -58,6 +58,59 @@ class InspectTests(unittest.TestCase):
             make(Path(d), {"TabTabGo.Messaging": '<dependency id="TabTabGo.Core" version="[99.0.0-rc.1, 100.0.0)" />'})
             self.assertTrue(ip.inspect(Path(d), 12, "net99.0", "[99.0.0-rc.1, 100.0.0)", True))
 
+    def test_every_file_must_carry_the_tag_version(self):
+        with tempfile.TemporaryDirectory() as d:
+            make(Path(d))
+            self.assertEqual([], ip.inspect(Path(d), 12, "net99.0", "[99.0.0, 100.0.0)", True, "99.0.0"))
+
+    def test_eleven_packages_at_another_version_plus_one_correct_file_fail(self):
+        # The repro: `dotnet nuget push "*.nupkg"` would push all twelve.
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            make(folder)
+            for pid in sorted(ip.EXPECTED_IDS)[1:]:
+                old = folder / f"{pid}.99.0.0.nupkg"
+                data = {}
+                with zipfile.ZipFile(old) as z:
+                    for n in z.namelist():
+                        data[n] = z.read(n)
+                old.unlink()
+                (folder / f"{pid}.99.0.0.snupkg").rename(folder / f"{pid}.9.9.9.snupkg")
+                with zipfile.ZipFile(folder / f"{pid}.9.9.9.nupkg", "w") as z:
+                    for n, b in data.items():
+                        z.writestr(n, b.replace(b"<version>99.0.0</version>", b"<version>9.9.9</version>") if n.endswith(".nuspec") else b)
+            errors = ip.inspect(folder, 12, "net99.0", "[99.0.0, 100.0.0)", True, "99.0.0")
+            self.assertTrue(any("9.9.9" in e for e in errors), errors)
+            self.assertGreaterEqual(len([e for e in errors if "file name is not" in e]), 11)
+
+    def test_a_correctly_named_file_with_another_nuspec_version_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            make(folder)
+            pid = sorted(ip.EXPECTED_IDS)[0]
+            pkg = folder / f"{pid}.99.0.0.nupkg"
+            with zipfile.ZipFile(pkg) as z:
+                data = {n: z.read(n) for n in z.namelist()}
+            with zipfile.ZipFile(pkg, "w") as z:
+                for n, b in data.items():
+                    z.writestr(n, b.replace(b"<version>99.0.0</version>", b"<version>9.9.9</version>") if n.endswith(".nuspec") else b)
+            self.assertTrue(any("nuspec version" in e for e in ip.inspect(folder, 12, "net99.0", "[99.0.0, 100.0.0)", True, "99.0.0")))
+
+    def test_a_symbol_package_with_the_wrong_version_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            make(folder)
+            pid = sorted(ip.EXPECTED_IDS)[0]
+            (folder / f"{pid}.99.0.0.snupkg").rename(folder / f"{pid}.9.9.9.snupkg")
+            self.assertTrue(any("9.9.9" in e for e in ip.inspect(folder, 12, "net99.0", "[99.0.0, 100.0.0)", True, "99.0.0")))
+
+    def test_the_workflows_pass_the_version_to_every_package_inspection(self):
+        for name in ("workflows/release.yml", "workflows/ci.yml"):
+            text = (Path(__file__).parent.parent / name).read_text()
+            for line in text.splitlines():
+                if "inspect_packages.py" in line:
+                    self.assertIn("--version", line, name)
+
     def test_legacy_ttg_dependency_fails(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), {"TabTabGo.Messaging.Email": '<dependency id="TTG.Core" version="6.0.2203.271" />'})

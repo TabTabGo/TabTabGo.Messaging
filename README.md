@@ -188,6 +188,12 @@ Changes found while implementing v10 that are **not in spec 6.4** (B10-18 to B10
 | B10-20 | SendGrid, Twilio, SmartSmsGateway and Expo use named `HttpClient`s from `IHttpClientFactory` when registered (`AddTabTabGo*` registers them); SendGrid failures are results with `ErrorCode` and a sanitised `MessageException` instead of a raw `Exception` | register through `AddTabTabGo*` |
 | B10-21 | redaction masks a credential through the next white space in `key=value` text and keeps the JSON shape in JSON (`{"password":"[secret]"}`); a `Basic` token without digits is masked; credential names are any name ending in api/access/account/private key, token, secret, password, passwd or pwd, plus `sig`, `signature` and `<x>_sig` (one expression shared with v8 through `RedactionParityTests`; round 2 added the secret / shared / signing / auth / encryption key names, `pass`, `key`, the XML element form and `Authorization:` with any scheme) | none |
 | B10-22 | `AzureStorageQueueManager`: one public constructor (8.x options one); the `QueueServiceClient` path is `AddTabTabGoAzureStorageQueue(services, client)` or `AzureStorageQueueManager.Create(client, logger)` | hosts that register options and a client (Lisa 2's WebApi and Client.Api) keep the options path, as on 8.x; the client path is used only through the extension or `Create`. (An earlier v10 snapshot used the client whenever one was registered; that behaviour is gone) |
+| B10-23 | (rev 10 R51, SB ruling) email `SendMessage` wraps every exception that is not a `MessageException` or `OperationCanceledException` (`FormatException` from an address, `UriFormatException`, an attachment `IOException`, a library exception) in `MessageException` (`MESSAGING_EMAIL_SEND_FAILED`, HTTP 502) whose `InnerException` is the redacted copy (type name and stack frames kept). The v10 first cut, 8.0.1 and 6.x rethrew the raw exception. The `Fail` status is written with `CancellationToken.None`, and a throwing status service never replaces the exception | callers that caught `FormatException` / `InvalidOperationException` around `SendMessage` catch `MessageException` and inspect `InnerException`'s type name |
+| B10-24 | (rev 10 C4) SMTP and IMAP bind their own options types, `SmtpConfiguration` / `ImapConfiguration` (both `EmailConfiguration`), so the two never merge. `IOptions<EmailConfiguration>` still resolves, mirroring the first provider registered, but **the clients no longer read it** | a host that changes `EmailConfiguration` after `AddTabTabGoSmtpEmail` / `AddTabTabGoImapEmail` (`Configure` / `PostConfigure`, for example a password from a vault) configures `SmtpConfiguration` / `ImapConfiguration` instead; otherwise the change is silently ignored |
+| B10-25 | (rev 10 C9) text `SendMessage` with a message service calls `IMessageService.Exists(message.Id)` and calls `Create` only when the id is empty or `Exists` is false (a re-send no longer duplicates the row). The library never called `Exists` before | implement `Exists` in your message service; a stub that throws fails every recorded text send |
+| B10-26 | (rev 10 C11) SmartSmsGateway: `RequestUrl` must be an absolute **https** URL (start-up validation fails on `http://`); `unicode=1` is sent when the text has a character outside GSM 03.38 (always `0` before); `Properties["error"]` is redacted and capped | move the gateway URL to https before upgrading |
+| B10-27 | (rev 10 C6) SendGrid: `EmailConfiguration.Timeout` (default 30 s) bounds the whole call, send and read of the answer (it was unbounded); a timeout is a failed result with `MESSAGING_EMAIL_SEND_FAILED`, a cancelled caller token still throws; an error with no body reports the HTTP status in `Detail` | raise `Timeout` if a slow relay needs more than 30 s |
+| B10-28 | (rev 10 C5, C7) IMAP honours `EmailConfiguration.Security`: `StartTls` requires STARTTLS (a server without it fails instead of falling back to clear text), `SslOnConnect` and `None` are explicit, and `Auto` keeps the 8.x behaviour (implicit TLS with `EnableSSL`, otherwise STARTTLS when offered). SMTP with no `ServerPort` uses 465 for `SslOnConnect`, 587 for `StartTls`, 25 for `None`. Twilio WhatsApp sends from `WhatsAppSenderId` when it is set (fallback `SenderId`); a WhatsApp-only registration validates with `WhatsAppSenderId` alone | set `Security` explicitly per server; set `WhatsAppSenderId` when the WhatsApp number differs from the SMS sender |
 
 **Upgrading a consumer (what net10 forces).** Moving to net10 means Microsoft.Extensions.* 10: a consumer that pins `Microsoft.Extensions.*`,
 `Microsoft.AspNetCore.*` or `Microsoft.EntityFrameworkCore.*` packages at 8.x in its own projects gets **NU1605** (package downgrade) and must move
@@ -220,7 +226,7 @@ One contract for every channel (ADR 0005):
   `MESSAGING_EMAIL_SEND_FAILED`, a cancelled caller token still throws `OperationCanceledException`). A SendGrid error with no body still carries the
   HTTP status code in `MessageException.Detail`. Twilio, SmartSmsGateway and Expo use the timeout of their `HttpClient` / the Twilio SDK; they have no option.
 - A malformed address in an `EmailMessage` (`FormatException`), and any other non-`MessageException` failure of a send, is wrapped in a
-  `MessageException` whose inner exception is the redacted copy, on the email, text and notification paths alike; the `Fail` status is written with
+  `MessageException` whose inner exception is the redacted copy, on the email and text paths (`NotificationManager` rethrows the original exception: only the `Fail` recording is shared); the `Fail` status is written with
   `CancellationToken.None`, and a status service that throws while recording `Fail` never replaces the exception the caller receives.
 - **What `SendMessage` does not carry over.** Text (Twilio, SmartSmsGateway) ignores `Message.Files`: the files are not sent, and nothing is logged
   about it. Email `SendMessage` builds the send from the sender, recipients, cc, bcc, subject, body and files: `ReplyTo` of the message is not set
@@ -280,7 +286,8 @@ pattern-based filter for provider error text. It masks the shapes listed above a
 - A quoted Bearer token (`Bearer "abc"`) is not masked; an unquoted one is.
 - A key that contains a space (`"my password"`) is not recognised as a credential name, and a `\/` escape inside a key or value
   is not decoded.
-- A pair that follows a malformed or unterminated escaped value on the same line may not be masked.
+- A pair that follows a malformed value of a credential key (a missing closing quote), or a string value that ends in a quoted credential name and a colon
+  (`"invalid 'token': "`), may not be masked; in plain JSON an unterminated value can also hide a pair at the start of the next line.
 - It does not detect message bodies; they are only shortened (200 characters). A regex timeout replaces the whole text with
   `[redacted]`.
 - XML: a credential element is masked when its content is text, an entity-encoded value or a CDATA section (to the first `]]>`, or to the end of
@@ -288,7 +295,8 @@ pattern-based filter for provider error text. It masks the shapes listed above a
   name that is itself escaped (`&lt;Password&gt;x&lt;/Password&gt;`, `&#x70;assword=x`), a credential element whose content is a child element or an XML
   comment (`<Password><Value>x</Value></Password>`), and a secret that contains `]]>` (an XML writer splits it into two CDATA sections; the part after the
   first one is not masked).
-- URL-encoding is decoded only for the key separator (`password%3Dx`, `token%3Ax`) and the e-mail `@` (`%40`); other encoded names or values are not.
+- URL-encoding is decoded only for the key separator (`password%3Dx`, `token%3Ax`), an encoded `&` before a key name (`...%26sig%3Dx`) and the e-mail `@` (`%40`);
+  other encoded names or values are not.
 - Addresses: IPv4 dotted quads are masked; IPv6 addresses and decimal or hexadecimal IPv4 spellings are not (hex groups that hold four digits in a row are
   masked as numbers by accident, not by rule). An `Authorization:` header masks the rest of its line; a header folded onto the next line is not covered.
 - Names added in round 3: any name ending in `_key` / `-key` (`master_key`, `subscription_key`, `Ocp-Apim-Subscription-Key`, `x-functions-key`), a camelCase name
@@ -311,7 +319,17 @@ pattern-based filter for provider error text. It masks the shapes listed above a
   name is a credential name and the `<value>` element directly follows the start tag.
 - Digit runs of four or more digits are masked everywhere, error codes included (`Twilio 21211` appears as `Twilio [number]`): provider error codes travel in
   `MessageResult.ErrorCode` / `MessageException.ErrorCode`, never in the message text.
-- **Known over-masking** (inherent to matching on key names; left as it is): `Invalid token: DeviceNotRegistered`, `The token: expired at the provider`,
+- A quoted attribute value is read to its closing quote, to the end of the line, or to the next tag, whichever comes first, and an unterminated one is masked up to there
+  (fail closed): a value that runs over several lines is masked on its first line only. A JSON key `"Authorization"` with a scheme value is masked like the header.
+- `Authorization:` with an unknown scheme masks the first two tokens unless the second is a common English word, and any later opaque-looking token on the line; a
+  credential that is a plain lower-case word after a prose word is not recognised.
+- Names with a dotted or colon-separated prefix are masked in JSON keys, escaped JSON keys and XML elements (`"spring.mail.password"`, `"Smtp:Password"`,
+  `<Smtp.Password>`), and `passphrase`, `pass_phrase`, `passcode` are credential names. A credential-named element that carries its value as an attribute
+  (`<Password value="x"/>`, `<ns:ApiKey ns:value="x"/>`), the pairs `k` / `v` and `id` / `value`, a `Header name="Authorization"`, and the text content of
+  `<property name="...password">` and `<entry key="password">` are masked. A comma-separated list of `Authorization` challenges is masked challenge by
+  challenge.
+- **Known over-masking** (inherent to matching on key names; left as it is): diagnostic ids that end in `key` (`PartitionKey=orders RowKey=abc-9`, `Idempotency-Key: 8a1b already used`,
+  `duplicate_key: constraint violated`, `foreign_key=fk_orders_users failed`, `Public-Key: pinning failed`, `x-functions-key: please add it`), `Invalid token: DeviceNotRegistered`, `The token: expired at the provider`,
   `Key: not provided`, `pass: invalid recipient`, `<add key="Timeout" value="30"/>` (the `key` attribute value is masked because `key` is a credential name).
 - **Not masked beyond the first value token:** `token = abc def` and `password: my secret pass` mask `abc` / `my`, not the words that follow; a passphrase
   with spaces is not covered unless it is quoted.

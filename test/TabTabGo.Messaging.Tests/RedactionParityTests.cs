@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 134 of the round-2 to 4 fixes).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 182 of the round-2 to 4 fixes).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -255,6 +255,60 @@ public class RedactionParityTests
         ("<setting name=\"Password\"> <value><![CDATA[p>w]]></value></setting>", "<setting name=\"Password\"> <value>[secret]</value></setting>"),
         ("<setting name=\"ApiKey\"><value><![CDATA[abc", "<setting name=\"ApiKey\"><value>[secret]"),
         ("<setting name=\"Timeout\" serializeAs=\"String\"><value>30</value></setting>", "<setting name=\"Timeout\" serializeAs=\"String\"><value>30</value></setting>"),
+        // Round 4c: encoded separators before a whole-word key, quoted Authorization key, prose words that are not prose, opaque later tokens.
+        ("https://h.example.test/q?sv=2021&se=1%26sig%3DSECRET1x", "https://h.example.test/q?sv=[number]&se=1%26sig%3D[secret]"),
+        ("{\"Authorization\":\"Token x1\"}", "{\"Authorization\":\"Token [secret]\"}"),
+        ("{\"Authorization\":\"abc123\",\"n\":1}", "{\"Authorization\":\"[secret]\",\"n\":1}"),
+        ("Authorization: Foo token SECRET123", "Authorization: [secret]"),
+        ("Authorization: Foo credentials abc123XYZ", "Authorization: [secret]"),
+        ("Authorization: Foo invalid AbCdEf123456", "Authorization: [secret] invalid [secret]"),
+        ("Authorization: Foo invalid 0123456789abcdef0123456789abcdef01234567", "Authorization: [secret] invalid [secret]"),
+        ("Authorization: Foo is not valid", "Authorization: [secret] is not valid"),
+        ("Authorization: required header missing", "Authorization: [secret] header missing"),
+        ("Authorization: Foo invalid and then 7f8e9d0c", "Authorization: [secret] invalid and then [secret]"),
+        // Round 4c: an unclosed quote never hides the tag after it; '>' inside quotes still does not end a tag; quotes stop at a new line.
+        ("<add key=\"x\" value=\"a <add key=\"ApiKey\" value=\"SECRET\"/>", "<add key=\"[secret]\" value=\"a <add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("<add key='x' value='a <add key=\"ApiKey\" value='SECRET'/>", "<add key='[secret]' value='a <add key=\"[secret]\" value='[secret]'/>"),
+        ("<a \" <add key=\"ApiKey\" value=\"SECRET\"/>", "<a \" <add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("<b x=\"1\"> \" <add key=\"ApiKey\" value=\"SECRET\"/>", "<b x=\"1\"> \" <add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("<add key=\"ApiKey\" value='a\"b>c'/>", "<add key=\"[secret]\" value='[secret]'/>"),
+        ("<add key=\"ApiKey\" value=\"abc\nnext line", "<add key=\"[secret]\" value=\"[secret]\nnext line"),
+        ("<add key=\"ApiKey\" note=\"it's\" value=\"SECRET\"/>", "<add key=\"[secret]\" note=\"it's\" value=\"[secret]\"/>"),
+        ("<add key=\"ApiKey\" value=\"a<b\" other=\"1\"/>", "<add key=\"[secret]\" value=\"[secret]<b\" other=\"1\"/>"),
+        // Round 4d: more Authorization shapes (colon after the scheme, quoted value, comma list of challenges, other schemes).
+        ("Authorization: Api-Key abc123SECRET", "Authorization: Api-Key [secret]"),
+        ("Authorization: Key abc123SECRET", "Authorization: Key [secret]"),
+        ("Authorization: Zoho-oauthtoken abc123SECRET", "Authorization: Zoho-oauthtoken [secret]"),
+        ("Authorization: GoogleLogin auth=abc123SECRET", "Authorization: GoogleLogin [secret]"),
+        ("Authorization: AWS AKIAIOSFODNN7EXAMPLE:abc123SECRETsig", "Authorization: AWS [secret]"),
+        ("Authorization: Token: abc123SECRET", "Authorization: Token: [secret]"),
+        ("Authorization: \"Token abc123SECRET\"", "Authorization: \"Token [secret]\""),
+        ("Authorization: Token abc123SECRET, Digest response=\"zzz999SECRET\"", "Authorization: Token [secret], Digest [secret]"),
+        ("Authorization: Bearer abc, Token x1", "Authorization: Bearer [secret], Token [secret]"),
+        // Round 4d: dotted and colon-separated names in the quoted-key and element forms.
+        ("{\"spring.mail.password\":\"x1\"}", "{\"spring.mail.password\":\"[secret]\"}"),
+        ("{\"Smtp:Password\":\"x1\"}", "{\"Smtp:Password\":\"[secret]\"}"),
+        ("{\"Smtp.Password\":\"x1\"}", "{\"Smtp.Password\":\"[secret]\"}"),
+        ("{\"a.b.secret_key\":\"x1\"}", "{\"a.b.secret_key\":\"[secret]\"}"),
+        ("{\\\"a.b.secret_key\\\":\\\"x1\\\"}", "{\\\"a.b.secret_key\\\":\\\"[secret]\\\"}"),
+        ("<spring.mail.password>x1</spring.mail.password>", "<spring.mail.password>[secret]</spring.mail.password>"),
+        ("<Smtp.Password>x1</Smtp.Password>", "<Smtp.Password>[secret]</Smtp.Password>"),
+        // Round 4d: attribute and element forms.
+        ("<add key=ApiKey value=s3cr3t/>", "<add key=[secret] value=[secret]/>"),
+        ("<property name=\"connection.password\">x1</property>", "<property name=\"connection.password\">[secret]</property>"),
+        ("<entry key=\"password\">x1</entry>", "<entry key=\"[secret]\">[secret]</entry>"),
+        ("<Password value=\"x1\"/>", "<Password value=\"[secret]\"/>"),
+        ("<ApiKey Value=\"x1\"/>", "<ApiKey Value=\"[secret]\"/>"),
+        ("<ns:ApiKey ns:value=\"x1\"/>", "<ns:ApiKey ns:value=\"[secret]\"/>"),
+        ("<entry k=\"password\" v=\"x1\"/>", "<entry k=\"password\" v=\"[secret]\"/>"),
+        ("<item id=\"Password\" value=\"x1\"/>", "<item id=\"Password\" value=\"[secret]\"/>"),
+        ("<Header name=\"Authorization\" value=\"Token x1\"/>", "<Header name=\"Authorization\" value=\"[secret]\"/>"),
+        ("<item id=\"password-reset\" value=\"x1\"/>", "<item id=\"password-reset\" value=\"x1\"/>"),
+        // Round 4d: pass phrase names, and a word that only starts like one.
+        ("passphrase=abc1", "passphrase=[secret]"),
+        ("pass_phrase: abc1", "pass_phrase: [secret]"),
+        ("Passcode=abc1", "Passcode=[secret]"),
+        ("passenger=bob", "passenger=bob"),
         ("The MAC signature found in the HTTP request 'AbC+dEf/gh=' is not the same as any computed signature", "The MAC signature found in the HTTP request '[secret]' is not the same as any computed signature"),
     };
 
@@ -264,5 +318,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(230, Cases.Length);
+    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(278, Cases.Length);
 }

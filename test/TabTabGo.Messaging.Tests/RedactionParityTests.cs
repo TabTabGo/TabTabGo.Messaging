@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 46 of the round-2 fixes).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 79 of the round-2 and 3 fixes).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -137,9 +137,9 @@ public class RedactionParityTests
         ("<ApiKey>abc def</ApiKey>", "<ApiKey>[secret]</ApiKey>"),
         ("<ns:x><Secret attr=\"1\">s3</Secret></ns:x>", "<ns:x><Secret attr=\"1\">[secret]</Secret></ns:x>"),
         ("<Name>bob</Name>", "<Name>bob</Name>"),
-        ("Authorization: Token abc123", "Authorization: [secret]"),
+        ("Authorization: Token abc123", "Authorization: Token [secret]"),
         ("Authorization: abc123", "Authorization: [secret]"),
-        ("Authorization: Digest username=\"a\", realm=\"b\", nonce=\"c\"\nnext", "Authorization: [secret]\nnext"),
+        ("Authorization: Digest username=\"a\", realm=\"b\", nonce=\"c\"\nnext", "Authorization: Digest [secret]\nnext"),
         ("Authorization: Bearer abc.def", "Authorization: Bearer [secret]"),
         // Round 2: URL-encoded e-mail, slash-separated phone number, Azure MAC signature.
         ("to john.doe%40example.com failed", "to [email] failed"),
@@ -159,6 +159,44 @@ public class RedactionParityTests
         ("<Password>\n  hunter2\n</Password>", "<Password>\n  [secret]</Password>"),
         ("password%3Dhunter2&x=1", "password%3D[secret]"),
         ("token%3Aabc", "token%3A[secret]"),
+        // Round 3: namespaced XML elements.
+        ("<wsse:Password Type=\"x\">abc</wsse:Password>", "<wsse:Password Type=\"x\">[secret]</wsse:Password>"),
+        ("<soap:Password>abc</soap:Password>", "<soap:Password>[secret]</soap:Password>"),
+        ("<ns:ApiKey><![CDATA[abc]]></ns:ApiKey>", "<ns:ApiKey>[secret]</ns:ApiKey>"),
+        ("<a.b-c:SecretKey>abc</a.b-c:SecretKey>", "<a.b-c:SecretKey>[secret]</a.b-c:SecretKey>"),
+        ("<ns:Name>bob</ns:Name>", "<ns:Name>bob</ns:Name>"),
+        // Round 3: more credential names, both directions.
+        ("master_key=a1", "master_key=[secret]"),
+        ("primary_key: a1", "primary_key: [secret]"),
+        ("server_key=a1", "server_key=[secret]"),
+        ("subscription_key=a1", "subscription_key=[secret]"),
+        ("{\"subscription_key\":\"a1\",\"n\":1}", "{\"subscription_key\":\"[secret]\",\"n\":1}"),
+        ("Ocp-Apim-Subscription-Key: a1", "Ocp-Apim-Subscription-Key: [secret]"),
+        ("x-functions-key: a1", "x-functions-key: [secret]"),
+        ("SubscriptionKey=a1", "SubscriptionKey=[secret]"),
+        ("https://h.example.test/q?X-Amz-Signature=ab12cd&X-Amz-Date=20260101", "https://h.example.test/q?X-Amz-Signature=[secret]"),
+        ("oauth_signature=\"a1\"", "oauth_signature=\"[secret]\""),
+        ("X-Goog-Signature=a1", "X-Goog-Signature=[secret]"),
+        ("X-Hub-Signature-256: sha256=a1", "X-Hub-Signature-256: [secret]"),
+        ("monkey=banana", "monkey=banana"),
+        ("turkey=3", "turkey=3"),
+        ("The key was not found in the dictionary; pass the correct value", "The key was not found in the dictionary; pass the correct value"),
+        // Round 3: attribute-style pairs, either order.
+        ("<add key=\"ApiKey\" value=\"abc123\"/>", "<add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("<add value=\"abc123\" key=\"ApiKey\"/>", "<add value=\"[secret]\" key=\"[secret]\"/>"),
+        ("<param name=\"password\" value=\"abc\"/>", "<param name=\"password\" value=\"[secret]\"/>"),
+        ("<add key=\"Timeout\" value=\"30\"/>", "<add key=\"[secret]\" value=\"30\"/>"), // known over-masking: key is a credential name, so its quoted value is masked; the value attribute stays,
+        ("<param name=\"user\" value=\"bob\"/>", "<param name=\"user\" value=\"bob\"/>"),
+        // Round 3: tokens cut in half by the input cap.
+        ("ExponentPushToken[AbCdEfGh1234", "ExponentPushToken[redacted]"),
+        ("key SG.abcdefghij.klmn", "key [secret]"),
+        ("key SG.abcdefghij", "key [secret]"),
+        ("Bearer eyJhbGc", "Bearer [secret]"),
+        ("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG", "AWS_SECRET_ACCESS_KEY=[secret]"),
+        // Round 3: Authorization keeps the rest of a sentence, masks the scheme's credentials.
+        ("Authorization: required header missing; request id abc-def failed", "Authorization: [secret] header missing; request id abc-def failed"),
+        ("Authorization: Negotiate YIIabc", "Authorization: Negotiate [secret]"),
+        ("Authorization: AWS4-HMAC-SHA256 Credential=AKIA/x, SignedHeaders=host, Signature=ab12", "Authorization: AWS4-HMAC-SHA256 [secret]"),
         ("The MAC signature found in the HTTP request 'AbC+dEf/gh=' is not the same as any computed signature", "The MAC signature found in the HTTP request '[secret]' is not the same as any computed signature"),
     };
 
@@ -168,5 +206,5 @@ public class RedactionParityTests
         Assert.Equal(expected, MessageRedaction.Redact(input));
 
     [Fact]
-    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(142, Cases.Length);
+    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(175, Cases.Length);
 }

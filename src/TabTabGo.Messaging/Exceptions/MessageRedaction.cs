@@ -41,13 +41,16 @@ internal static class MessageRedaction
     private static readonly Regex JsonEscapedKeyValue = new(
         @"(?i)(?<prefix>([""'])(?<key>[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)+)\1\s*[=:]\s*)(?<value>" + Quoted + @"|[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     // The same, for JSON that was serialised into a string: the quotes around the key and the value are escaped (\"key\":\"value\"),
-    // and a \uXXXX escape in the key is escaped again (\\u0070). The key is decoded and tested like the one above; the value is the
-    // escaped-quote string up to its closing \", an unterminated one up to the end of the line, or an unquoted literal. Inside the
-    // value a backslash run is read as the escaping of the inner JSON, so a secret holding a quote (\\\" : three backslashes and a
-    // quote) or ending in a backslash (\\\\ : four) does not end the match early; any other shape that cannot be read leaves the
-    // value unterminated, which masks to the end of the line (fail closed). The alternatives cannot overlap, so the scan is linear.
+    // and a \uXXXX escape in the key is escaped again (\\u0070). The key is either one credential name (Keys) or a name that contains a
+    // \uXXXX escape, which is decoded and tested like the one above. A plain key that is not a credential name does not match at all,
+    // so it cannot consume the value, or a credential pair inside it or after it. The value is the escaped-quote string up to its
+    // closing \", an unterminated one up to the end of the line, or an unquoted literal. Inside the value a backslash run is read as the
+    // escaping of the inner JSON, so a secret holding a quote (\\\" : three backslashes and a quote) or ending in a backslash (\\\\ : four)
+    // does not end the match early; any other shape that cannot be read leaves the value unterminated, which masks to the end of the
+    // line (fail closed for a credential key). The value of a \u-escaped key that decodes to another name is scanned again, so a
+    // credential pair nested in it is still masked. The alternatives cannot overlap, so the scan is linear.
     private static readonly Regex EscapedQuoteKeyValue = new(
-        @"(?i)(?<prefix>\\""(?<key>[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)*)\\""\s*[=:]\s*)(?<value>\\""(?:[^\\\r\n]|\\\\\\""|\\\\\\\\|\\\\[^\\\r\n""]|\\[^\\\r\n""])*\\""|\\""[^\r\n]*|(?!\\)[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
+        @"(?i)(?<prefix>\\""(?<key>(?:" + Keys + @")|[\w-]*(?:\\{1,2}u[0-9a-f]{4}[\w-]*)+)\\""\s*[=:]\s*)(?<value>\\""(?:[^\\\r\n]|\\\\\\""|\\\\\\\\|\\\\[^\\\r\n""]|\\[^\\\r\n""])*\\""|\\""[^\r\n]*|(?!\\)[^\s,]+?(?=[}\])]*(?:[\s,]|$)))", RegexOptions.Compiled, Timeout);
     private static readonly Regex UnicodeEscape = new(@"\\{1,2}u([0-9a-fA-F]{4})", RegexOptions.Compiled, Timeout);
     private static readonly Regex CredentialName = new(@"(?i)^(?:" + Keys + @")$", RegexOptions.Compiled, Timeout);
     // key=value, key: value (form, query, log text): an unquoted value is everything up to the next white space, so a credential that
@@ -72,7 +75,9 @@ internal static class MessageRedaction
     private static string MaskEscapedKeyValue(Match m)
     {
         var key = UnicodeEscape.Replace(m.Groups["key"].Value, e => ((char)Convert.ToInt32(e.Groups[1].Value, 16)).ToString());
-        return CredentialName.IsMatch(key) ? MaskValue(m) : m.Value;
+        return CredentialName.IsMatch(key)
+            ? MaskValue(m)
+            : m.Groups["prefix"].Value + EscapedQuoteKeyValue.Replace(m.Groups["value"].Value, MaskEscapedKeyValue);
     }
 
     private static string MaskValue(Match m) => m.Groups["prefix"].Value + (m.Groups["value"].Value[0] switch

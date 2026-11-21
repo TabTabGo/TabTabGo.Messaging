@@ -318,5 +318,18 @@ class WorkflowHygieneTests(unittest.TestCase):
                 self.assertRegex(m.group(2), r"^[0-9a-f]{40}$", line)
 
 
+class CiSecretScanTests(unittest.TestCase):
+    """The pull-request pipeline must keep its secret scan (R31): first step, pinned CLI image, fails the job on a finding."""
+    text = (Path(__file__).parent.parent / "workflows" / "ci.yml").read_text()
+
+    def test_secret_scan_step_is_present_and_fails_closed(self):
+        self.assertIn("name: Secret scan (working tree)", self.text)
+        self.assertRegex(self.text, r"ghcr\.io/gitleaks/gitleaks:v[0-9.]+@sha256:[0-9a-f]{64}")
+        self.assertIn("detect --source /repo --no-git --redact --no-banner --exit-code 1", self.text)
+
+    def test_secret_scan_runs_before_the_build(self):
+        self.assertLess(self.text.index("Secret scan (working tree)"), self.text.index("uses: ./.github/actions/build-test"))
+
+
 if __name__ == "__main__":
     unittest.main()

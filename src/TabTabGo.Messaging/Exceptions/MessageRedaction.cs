@@ -26,11 +26,12 @@ internal static class MessageRedaction
     private static readonly Regex ExpoToken = new(@"Expo(?:nent)?PushToken\[[^\]]*\]", RegexOptions.Compiled, Timeout);
     // key=value, key: value, "key":"value" and 'key'='value', with a quoted value that may hold spaces.
     // THE credential-name expression (shared with the v8 line through RedactionParityTests). A name that ENDS in one of the words:
-    // api key, access key (also shared / secret access key), account key, private key, token, secret, password, passwd, pwd, with
-    // any prefix (client_secret, refresh_token, clientSecret, Client-Secret, AccountKey, SharedAccessKey, private_key: a plain \b does
-    // not fire after '_'). Plus sig / signature as whole names and <x>_sig / <x>-sig (a plain suffix match would hit "design"). Names
-    // that merely START with a word (tokenizer, token_count, password_hash, secretary) are not credentials.
-    private const string Keys = @"[\w-]*(?:api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|token|secret|password|passwd|pwd)|sig|signature|[\w-]*[_-]sig";
+    // api key, access key (also shared / secret access key), account key, private key, secret / shared / signing / auth / encryption key
+    // (client secret key too), token, secret, password, passwd, pwd, with any prefix (client_secret, refresh_token, clientSecret,
+    // Client-Secret, AccountKey, SharedAccessKey, private_key: a plain \b does not fire after '_'). Plus sig / signature / pass / key as
+    // whole names and <x>_sig / <x>-sig (a plain suffix match would hit "design", "monkey", "bypass"). Names that merely START with a
+    // word (tokenizer, token_count, password_hash, secretary) are not credentials.
+    private const string Keys = @"[\w-]*(?:api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|secret[_-]?key|shared[_-]?key|signing[_-]?key|auth[_-]?key|encryption[_-]?key|token|secret|password|passwd|pwd)|sig|signature|pass|key|[\w-]*[_-]sig";
     // A quoted value, with escaped quotes inside it; or an unterminated quote, which masks to the end of the line.
     private const string Quoted = @"""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*'|[""'][^\r\n]*";
     // JSON context ("key": value, 'key'=value): an unquoted value is a literal, so it ends at a comma or white space, and the closing
@@ -67,16 +68,30 @@ internal static class MessageRedaction
     // "Authorization: Basic <token>": whatever token follows is masked, whether or not it looks like base64 (a header is a credential
     // by construction). The bare-word rule below is the one that needs the base64 look.
     private static readonly Regex AuthorizationBasic = new(@"(?i)\bAuthorization\s*[:=]\s*Basic\s+[^\s,;""']+", RegexOptions.Compiled, Timeout);
+    // "Authorization: <any other scheme> ...": Token, Digest, Negotiate, a bare token: the whole value (to the end of the line, a Digest
+    // header holds spaces and commas) is masked. A Basic / Bearer value that the rules above already masked is left as it is.
+    private static readonly Regex AuthorizationAny = new(
+        @"(?i)(?<prefix>\bAuthorization\s*[:=](?>\s*))(?!(?:Basic|Bearer)\s\[secret\])(?<value>[^\r\n]+)", RegexOptions.Compiled, Timeout);
+    // XML / SOAP element form: <Password>x</Password>, <ApiKey attr="1">x</ApiKey>. Only the text content is masked.
+    private static readonly Regex XmlElement = new(
+        @"(?i)(?<prefix><(?:" + Keys + @")(?:\s[^<>]*)?>\s*)(?<value>[^<\s][^<]*)", RegexOptions.Compiled, Timeout);
+    // Azure Storage: The MAC signature found in the HTTP request '<sig>' is not the same as any computed signature.
+    private static readonly Regex MacSignature = new(
+        @"(?i)(?<prefix>MAC\s+signature\s+found\s+in\s+the\s+HTTP\s+request\s+['""]?)(?<value>[^'""\s]+)", RegexOptions.Compiled, Timeout);
     // A bare "Basic <token>": a token that looks like base64 (a digit, '=', '+', '/' or an upper-case letter after the first
     // character) is masked, so the word "Basic" followed by an ordinary word is left alone.
     private static readonly Regex BasicAuth = new(@"(?i)\bBasic\s+[A-Za-z0-9+/]{8,}=*", RegexOptions.Compiled, Timeout);
     private static readonly Regex Base64Looking = new(@"[0-9=+/]|(?<=.)[A-Z]", RegexOptions.Compiled, Timeout);
-    private static readonly Regex Email = new(@"[^\s@<>""',;]+@[^\s@<>""',;]+", RegexOptions.Compiled, Timeout);
+    // Also the URL-encoded form (john.doe%40example.com, mailto%3Ajohn%40example.com): %40 is an '@'.
+    private static readonly Regex Email = new(@"[^\s@<>""',;]+(?:@|%40)[^\s@<>""',;]+", RegexOptions.Compiled, Timeout);
+    // A dotted quad is an IPv4 address (10.0.5.12, 52.14.7.8): masked whatever its digit count, before the version allowlist below.
+    private static readonly Regex IPv4 = new(@"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)", RegexOptions.Compiled, Timeout);
     // Privacy first: any run of four or more digits (with any separators between them) is replaced. A small allowlist
-    // keeps only "HTTP/1.1 503" and short dotted versions such as 8.0.400. A "code" rule is deliberately absent: "Your verification code: 482913" must not survive; provider error codes travel in ErrorCode. Each repetition
+    // keeps only "HTTP/1.1 503" and a three-group dotted version such as 8.0.400 that is not followed by another group or digit (a
+    // four- or five-group dotted number is a phone number or an address, and is masked). '/' separates digits too (12/34/56/78). A "code" rule is deliberately absent: "Your verification code: 482913" must not survive; provider error codes travel in ErrorCode. Each repetition
     // consumes a digit, so the match is linear.
     private static readonly Regex Number = new(
-        @"(?<keep>HTTP/\d\.\d\s\d{3}|\b\d{1,2}\.\d{1,2}\.\d{1,4}(?:\.\d{1,4})?\b)|(?<num>\+?\d(?:[\s\-().]*\d){3,})",
+        @"(?<keep>HTTP/\d\.\d\s\d{3}|\b\d{1,2}\.\d{1,2}\.\d{1,4}\b(?![.\-]?\d))|(?<num>\+?\d(?:[\s\-()./]*\d){3,})",
         RegexOptions.Compiled, Timeout);
 
     // Walks the key matches left to right. A credential key (after decoding \uXXXX escapes) has its value read and masked, and the scan
@@ -147,13 +162,16 @@ internal static class MessageRedaction
             masked = SecretPatterns[0].Replace(masked, "Bearer [secret]");
             masked = SecretPatterns[1].Replace(masked, "[secret]");
             masked = AuthorizationBasic.Replace(masked, "Authorization: Basic [secret]");
+            masked = AuthorizationAny.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
+            masked = MacSignature.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
+            masked = XmlElement.Replace(masked, m => m.Groups["prefix"].Value + "[secret]");
             masked = BasicAuth.Replace(masked, m => Base64Looking.IsMatch(m.Value.Substring(m.Value.LastIndexOfAny(new[] { ' ', '\t' }) + 1)) ? "Basic [secret]" : m.Value);
             // Only the value is replaced, so JSON keeps its shape ("password":"[secret]") and key=value keeps its separator.
             masked = JsonKeyValue.Replace(masked, MaskValue);
             masked = MaskKeyedValues(masked, JsonEscapedKey, ValueAtQuoted);
             masked = MaskKeyedValues(masked, EscapedQuoteKey, ValueAtEscapedQuote);
             masked = PlainKeyValue.Replace(masked, MaskValue);
-            var clean = Number.Replace(Email.Replace(masked, "[email]"), m => m.Groups["keep"].Success ? m.Value : "[number]");
+            var clean = Number.Replace(IPv4.Replace(Email.Replace(masked, "[email]"), "[ip]"), m => m.Groups["keep"].Success ? m.Value : "[number]");
             return clean.Length <= MaxLength ? clean : clean.Substring(0, MaxLength) + "...";
         }
         catch (RegexMatchTimeoutException)

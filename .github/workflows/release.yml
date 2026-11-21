@@ -149,8 +149,9 @@ jobs:
 
   # Fallback approval (private repository on the Free plan): a dispatch run by an allow-listed actor publishes the
   # exact bytes the tag run built. It is skipped when STABLE_PUBLISH_MODE is 'environment', so the reviewer-gated
-  # `nuget-stable` environment cannot be bypassed by a dispatch. Recommended owner settings: a tag-protection ruleset for v* and a ruleset that
-  # blocks creating BRANCHES named v*, so a tag name can never resolve to a branch.
+  # `nuget-stable` environment cannot be bypassed by a dispatch. This path relies on repository rulesets (owner settings): a
+  # tag-protection ruleset for v*, a ruleset that blocks creating BRANCHES named v* (so a tag name can never resolve to a branch), and a
+  # ruleset on releases/** branches (the dispatch runs from master or releases/v*, and the scripts it trusts come from that ref).
   publish-stable-dispatch:
     if: github.event_name == 'workflow_dispatch' && vars.STABLE_PUBLISH_MODE != 'environment'
     runs-on: ubuntu-latest
@@ -192,6 +193,10 @@ jobs:
       # checked out, so a tag that carries edited guard or inspection scripts cannot weaken its own validation.
       - name: Keep the trusted scripts (dispatch ref)
         run: cp -R .github/scripts "${RUNNER_TEMP}/trusted-scripts"
+      # The SDK is chosen by the global.json of the dispatch ref (trusted), never by the tag's: this step runs before the tag is checked out.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
       - name: Resolve the tag to a commit (tags only, never a branch)
         id: tag
         run: |
@@ -212,22 +217,19 @@ jobs:
         run: |
           # Only a successful push-event run of THIS workflow on exactly that commit, whose head ref is the tag.
           run_id=$(gh run list --workflow release.yml --event push --status success --limit 50 \
-            --json databaseId,headSha,headBranch,path \
-            --jq "[.[] | select(.headSha == \"${SHA}\" and .headBranch == \"${TAG}\" and (.path | endswith(\"/release.yml\")))][0].databaseId")
+            --json databaseId,headSha,headBranch,workflowName \
+            --jq "[.[] | select(.headSha == \"${SHA}\" and .headBranch == \"${TAG}\" and .workflowName == \"release\")][0].databaseId")
           test -n "$run_id" && [ "$run_id" != "null" ] || { echo "::error::no successful tag run for ${TAG} on ${SHA}"; exit 1; }
-          gh run download "$run_id" --name "packages-${VERSION}" --dir artifacts
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
+          gh run download "$run_id" --name "packages-${VERSION}" --dir "${RUNNER_TEMP}/artifacts"
       - name: Inspect the downloaded packages
         env:
           TFM: ${{ steps.guard.outputs.tfm }}
           CORE_RANGE: ${{ steps.guard.outputs.core_range }}
-        run: python3 "${RUNNER_TEMP}/trusted-scripts/inspect_packages.py" artifacts --expect 12 --tfm "$TFM" --core-range "$CORE_RANGE" --stable
+        run: python3 "${RUNNER_TEMP}/trusted-scripts/inspect_packages.py" "${RUNNER_TEMP}/artifacts" --expect 12 --tfm "$TFM" --core-range "$CORE_RANGE" --stable
       - name: Refuse a version that is already on nuget.org (--skip-duplicate would make a re-run look green)
         env:
           VERSION: ${{ steps.guard.outputs.version }}
-        run: python3 "${RUNNER_TEMP}/trusted-scripts/check_not_published.py" --dir artifacts --version "$VERSION"
+        run: python3 "${RUNNER_TEMP}/trusted-scripts/check_not_published.py" --dir "${RUNNER_TEMP}/artifacts" --version "$VERSION"
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         if: vars.USE_TRUSTED_PUBLISHING == 'true'
@@ -242,8 +244,11 @@ jobs:
           # Fail closed: trusted publishing on means the login output is the only key; an empty one stops the job.
           if [ "$TRUSTED" = "true" ]; then KEY="$TRUSTED_KEY"; else KEY="$FALLBACK_KEY"; fi
           [ -n "$KEY" ] || { echo "::error::no NuGet API key (trusted publishing login returned nothing, or NUGET_KEY is not set)"; exit 1; }
-          dotnet nuget push "artifacts/*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          # The API key is present: push from the downloaded folder (outside the workspace, so the tag's nuget.config and global.json
+          # are not found from here) and name the source explicitly.
+          cd "${RUNNER_TEMP}/artifacts"
+          dotnet nuget push "*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${TAG}" --verify-tag --repo "${GITHUB_REPOSITORY}" artifacts/*
+        run: gh release create "${TAG}" --verify-tag --repo "${GITHUB_REPOSITORY}" "${RUNNER_TEMP}"/artifacts/*

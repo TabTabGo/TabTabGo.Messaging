@@ -180,6 +180,20 @@ pattern-based filter for provider error text. It masks the shapes listed above a
 - URL-encoding is decoded only for the key separator (`password%3Dx`, `token%3Ax`) and the e-mail `@` (`%40`); other encoded names or values are not.
 - Addresses: IPv4 dotted quads are masked; IPv6 addresses and decimal or hexadecimal IPv4 spellings are not (hex groups that hold four digits in a row are
   masked as numbers by accident, not by rule). An `Authorization:` header masks the rest of its line; a header folded onto the next line is not covered.
+- Names added in round 3: any name ending in `_key` / `-key` (`master_key`, `subscription_key`, `Ocp-Apim-Subscription-Key`, `x-functions-key`), a camelCase name
+  ending in `Key` (`SubscriptionKey`; `monkey`, `turkey`, `keyboard` are kept), `_signature` / `-signature` with an optional number (`X-Amz-Signature`,
+  `oauth_signature`, `X-Hub-Signature-256`). Namespaced XML elements (`<wsse:Password>`, `<ns:ApiKey>`) are masked. In attribute-style pairs
+  (`<add key="ApiKey" value="x"/>`, `<param name="password" value="x"/>`) the `value` attribute is masked, in either attribute order, when the `key` or
+  `name` attribute holds a credential name. Tokens cut in half by the 4,000-character input cap (Expo token, `SG.` key) are masked as far as they go.
+- `Authorization:` masks the credentials of the scheme (`Token`, `Negotiate`, `NTLM`, `ApiKey`: the token; `Digest`, `AWS4-HMAC-SHA256`, `OAuth`, `Hawk`:
+  the rest of the line) and, for any other value, only its first token, so the rest of a sentence survives.
+- **Known over-masking** (inherent to matching on key names; left as it is): `Invalid token: DeviceNotRegistered`, `The token: expired at the provider`,
+  `Key: not provided`, `pass: invalid recipient`, `<add key="Timeout" value="30"/>` (the `key` attribute value is masked because `key` is a credential name).
+- **Not masked beyond the first value token:** `token = abc def` and `password: my secret pass` mask `abc` / `my`, not the words that follow; a passphrase
+  with spaces is not covered unless it is quoted.
+- **Not covered, no code path here:** MailKit protocol-log lines (`AUTH PLAIN <base64>`, `AUTHENTICATE XOAUTH2 <token>`, IMAP `LOGIN user pass`). The libraries in
+  `src/` never attach a `ProtocolLogger`, so these lines are not produced by this package; if a host adds one, its output must not reach logs.
+  AWS access key ids (`AKIA...`) have no rule of their own; only the secret key under a credential name is masked.
 - It masks more than strictly needed: `<credential name>: <word>` and `Bearer <word>` are masked even in ordinary prose.
 
 Treat `MessageException.Detail` and `ToString()` as internal diagnostics. Never log raw provider payloads, or unsanitised
@@ -198,6 +212,9 @@ Three tiers (ADR 0004):
 | Live smoke | `Live` | environment variables; never in CI | not part of the v8 line |
 
 ## 8. Building and releasing
+
+- The stable dispatch fallback relies on repository rulesets (owner settings): tag protection for `v*`, no branches named `v*`, and a ruleset on
+  `releases/**` branches (the dispatch runs from `master` or `releases/v*`, and the guard scripts it trusts come from that ref).
 
 - `global.json` pins the SDK line; `Directory.Build.props` holds the version (`VersionPrefix`) and metadata;
   `Directory.Packages.props` holds all package versions (Central Package Management).

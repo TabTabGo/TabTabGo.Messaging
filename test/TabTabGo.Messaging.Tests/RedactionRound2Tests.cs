@@ -27,6 +27,19 @@ public class RedactionRound2Tests
         new object[] { "many closed cdata", string.Concat(Enumerable.Repeat("<Password><![CDATA[x]]>", 20_000)) },
         new object[] { "cdata with brackets", "<ApiKey><![CDATA[" + string.Concat(Enumerable.Repeat("]]", 30_000)) },
         new object[] { "url-encoded separators", string.Concat(Enumerable.Repeat("password%3", 20_000)) },
+        new object[] { "namespaced xml openers", string.Concat(Enumerable.Repeat("<a:Password>", 20_000)) },
+        new object[] { "namespace without end", "<" + new string('a', 50_000) + ":Password>x" },
+        new object[] { "namespace colons", "<" + string.Concat(Enumerable.Repeat("a:", 30_000)) + "Password>x" },
+        new object[] { "attribute tag, repeated pairs", "<add " + string.Concat(Enumerable.Repeat("key=\"Password\" ", 5_000)) },
+        new object[] { "attribute tag, closed", "<add " + string.Concat(Enumerable.Repeat("key=\"Password\" ", 5_000)) + ">" },
+        new object[] { "attribute tag, open quotes", "<a " + string.Concat(Enumerable.Repeat("x=\" ", 20_000)) },
+        new object[] { "attribute tag openers", string.Concat(Enumerable.Repeat("<add key=\"ApiKey\" ", 10_000)) },
+        new object[] { "authorization digest openers", string.Concat(Enumerable.Repeat("Authorization: Digest ", 5_000)) },
+        new object[] { "authorization bare", "Authorization: " + new string('x', 100_000) },
+        new object[] { "signature names", "X-" + string.Concat(Enumerable.Repeat("a-signature-", 20_000)) + "=x" },
+        new object[] { "camel key names", string.Concat(Enumerable.Repeat("aKey", 20_000)) + "=x" },
+        new object[] { "cut expo token", "ExponentPushToken[" + new string('a', 100_000) },
+        new object[] { "cut sg key", "SG." + new string('a', 100_000) },
         new object[] { "key names", string.Concat(Enumerable.Repeat("secret_", 20_000)) + "key=x" },
     };
 
@@ -41,6 +54,31 @@ public class RedactionRound2Tests
         Assert.True(watch.ElapsedMilliseconds < 3000, $"{shape}: took {watch.ElapsedMilliseconds} ms");
         Assert.NotEqual("[redacted]", result);
         Assert.True(result.Length <= MessageRedaction.MaxLength + 3, shape);
+    }
+
+    // The input cap (4,000 characters) can cut a token in half: nothing of the part that survives the cut may remain.
+    [Theory]
+    [InlineData("ExponentPushToken[QzXqQzXqQzXqQzXq]", 22)]
+    [InlineData("Bearer QzXqQzXqQzXqQzXq", 14)]
+    [InlineData("SG.QzXqQzXqQzXq.QzXqQzXqQzXq", 20)]
+    [InlineData("AWS_SECRET_ACCESS_KEY=QzXqQzXqQzXqQzXq", 28)]
+    [InlineData("<ns:Password><![CDATA[QzXqQzXqQzXqQzXq]]></ns:Password>", 32)]
+    public void Redact_TokenCutByTheInputCap_LeavesNoPartOfIt(string tail, int visible)
+    {
+        // 4,000 characters before the token's visible part: the filter's input cap cuts the token after `visible` characters.
+        var text = string.Concat(Enumerable.Repeat("x ", (4000 - visible) / 2)) + tail;
+
+        var result = MessageRedaction.Redact(text);
+
+        Assert.DoesNotContain("QzXq", result);
+    }
+
+    [Fact]
+    public void Redact_PasswordThenCutExpoToken_LeavesNoPartOfTheToken()
+    {
+        var text = "password=" + new string('A', 3954) + " ExponentPushToken[AbCdEfGh1234567890xyz]";
+
+        Assert.DoesNotContain("AbCd", MessageRedaction.Redact(text));
     }
 
     [Theory]

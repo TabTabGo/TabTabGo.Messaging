@@ -1,4 +1,6 @@
 """Unit tests for the workflow helper scripts: python3 -m unittest .github/scripts/test_scripts.py"""
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -79,9 +81,16 @@ class GuardTests(unittest.TestCase):
         (Path(d) / "global.json").write_text(json.dumps({"sdk": {"version": sdk}}))
 
     def guard(self, tag, **kw):
-        with tempfile.TemporaryDirectory() as d:
+        # The guard prints its failures as GitHub "::error::" lines. The negative cases below would show them as annotations on a
+        # green run, so the output is captured here; a failing guard must still have said why.
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(out):
             self.repo(d, **kw)
-            return rg.guard(tag, "deadbeef", Path(d), False, check_branch=False)
+            try:
+                return rg.guard(tag, "deadbeef", Path(d), False, check_branch=False)
+            except SystemExit:
+                self.assertTrue(out.getvalue().startswith("::error::"), out.getvalue())
+                raise
 
     def test_stable_and_prerelease(self):
         self.assertEqual({"version": "8.0.0", "prerelease": "false", "tfm": "net8.0", "core_range": "[8.0.1, 9.0.0)"}, self.guard("v8.0.0"))

@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -132,7 +133,7 @@ public class Backport801RoundThreeTests : OfflineTest
     // ---- item 4: SendGrid with a factory but without a message service ---------------------------------------------
 
     [Fact]
-    public void Di_FactoryOnly_UsesTheNamedHttpClient()
+    public async Task Di_FactoryOnly_UsesTheNamedHttpClient()
     {
         var handler = new RecordedHttpMessageHandler().RespondFromFixture("sendgrid", "accepted-202");
         var services = new ServiceCollection();
@@ -143,8 +144,8 @@ public class Backport801RoundThreeTests : OfflineTest
         using var provider = services.BuildServiceProvider();
 
         var client = provider.CreateScope().ServiceProvider.GetRequiredService<SendGridEmailMessagingClient>();
-        var result = client.SendEmail(new System.Net.Mail.MailAddress("from@example.test"), new[] { new System.Net.Mail.MailAddress("to@example.test") },
-            null!, null!, "s", "b", false, null!).GetAwaiter().GetResult();
+        var result = await client.SendEmail(new System.Net.Mail.MailAddress("from@example.test"), new[] { new System.Net.Mail.MailAddress("to@example.test") },
+            null!, null!, "s", "b", false, null!);
 
         Assert.True(result.Succeeded);
         Assert.Single(handler.Requests);

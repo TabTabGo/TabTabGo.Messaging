@@ -164,7 +164,7 @@ Notes for 8.0.1 callers:
     **an unterminated quote is masked to the end of the line**. JSON keeps its shape (`"password":"[secret]"`).
   - `Authorization: Basic <anything>` is always masked; a bare `Basic <token>` only when the token looks like base64 (so
     `Basic auth is not configured` is left alone). `Bearer <token>` and `Bearer: <token>` are masked.
-  - A JSON key written with `\uXXXX` escapes (`"pass\u0077ord"`) is decoded before the name is checked.
+  - A JSON key written with `\uXXXX` escapes (`"t\u006fken"`) is decoded before the name is checked.
   - Expo push tokens (`ExponentPushToken[redacted]`) and SendGrid keys (`SG.x.y`) are masked.
   - E-mail addresses and any run of four or more digits (phone numbers, one-time codes, ids) are replaced, and the text is cut
     to 200 characters.

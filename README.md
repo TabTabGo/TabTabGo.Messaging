@@ -247,6 +247,26 @@ number, email address, push token or queue payload. Free text that must be kept 
 
 The text is cut to 200 characters.
 
+**Residual risk: the filter is best effort, not a guarantee, and it is not complete** (R39, R40). `MessageRedaction` is a
+pattern-based filter for provider error text. It masks the shapes listed above and nothing else:
+
+- It does **not** recognise secrets under other names (`credential`, `auth`, `key`, `session`, cookies, `X-Amz-Signature`), or a
+  bare secret in prose with no name or prefix.
+- JSON is masked when it is plain or serialised **once** into a string. It is not masked when it is embedded two or more levels
+  deep (JSON in a string in a string).
+- After a credential key whose value is an array (`"token":["a","b"]`), only the first element is masked; later elements can
+  survive.
+- A quoted Bearer token (`Bearer "abc"`) is not masked; an unquoted one is.
+- A key that contains a space (`"my password"`) is not recognised as a credential name, and a `\/` escape inside a key or value
+  is not decoded.
+- A pair that follows a malformed or unterminated escaped value on the same line may not be masked.
+- It does not detect message bodies; they are only shortened (200 characters). A regex timeout replaces the whole text with
+  `[redacted]`.
+- It masks more than strictly needed: `<credential name>: <word>` and `Bearer <word>` are masked even in ordinary prose.
+
+Treat `MessageException.Detail` and `ToString()` as internal diagnostics. Never log raw provider payloads, or unsanitised
+exceptions from other libraries. Report a leak with the input shape; the shape is added to the shared test corpus on every line.
+
 ## 7. Testing
 
 Three tiers (ADR 0004), all offline; the live provider tests were deleted:

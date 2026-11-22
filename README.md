@@ -276,12 +276,18 @@ The text is cut to 200 characters.
 **Residual risk: the filter is best effort, not a guarantee, and it is not complete** (R39, R40). `MessageRedaction` is a
 pattern-based filter for provider error text. It masks the shapes listed above and nothing else:
 
-- **In short (owner summary).** The filter masks credentials by their NAMES and by a few well-known SHAPES (Bearer / Basic / `Authorization` headers, SendGrid keys, Expo push
-  tokens, XML element and attribute pairs). It does not recognise: secrets under names it does not know (`credential`, `auth`, `session`, cookies) or with no name at
-  all (a bare password in prose, the quoted password of an IMAP `LOGIN` line); a short letters-only single-case word after a common English word in an `Authorization`
-  header; the second and later elements of a JSON array under a credential key; a quoted Bearer token; an XML attribute pair whose quoting is broken so that a quote
-  swallows the key attribute; an XML credential element that starts on the same line as an `Authorization` header and has its value on the next line. It over-masks by
-  design: every run of four or more digits, the content of any `<key>` element, and ids whose names end in `key`; the text is cut to 200 characters.
+- **Residual statement (owner summary; the release notes of 8.0.1, 10.0.0 and 11.0.0 carry it).** The log filter masks credentials by their names and by well-known shapes
+  (Bearer / Basic / `Authorization` headers, SendGrid keys, Expo push tokens, XML elements and attribute pairs, JSON at any depth of escaping). It is best effort, not a
+  guarantee. It does not recognise: secrets under names it does not know (`credential`, `auth`, `session`, cookies) or with no name at all (a bare password in prose, the quoted
+  password of an IMAP `LOGIN` line); a short, letters-only, single-case word after a common English word in an `Authorization` header; the second and later elements of a JSON
+  array under a credential key; a quoted Bearer token (`Bearer "abc"`) or one written in angle brackets (`Bearer <abc>`); an XML attribute pair whose quoting is broken so that
+  a quote swallows the key attribute or the next credential on the line; and a credential field that follows an `Authorization` header value, or the bare word `Bearer`, on the
+  same line: an XML element whose start tag is on that line and whose value is on the next line, or a `name: value` pair (`Bearer client_secret: x`). It over-masks by design:
+  every run of four or more digits, the content of any `<key>` element, ids whose names end in `key`, and the line after a line that ends in an authorization scheme word. The
+  text is also cut to 200 characters.
+- Further residuals (verified, low likelihood, to be fixed in a patch): a non-space Unicode space (NBSP, FF, VT, U+2003, U+3000) between `Bearer` / `Basic` and the token; a lone
+  carriage return, U+2028, U+2029 or NEL as the line break after a scheme (LF and CRLF are handled); a next-line token padded with a single `=` followed by more text on that line
+  (`Authorization: ApiKey` newline `Zm9v...MA= trailing`); a processing instruction between an element start tag and its text.
 - An `Authorization:` header value runs to the end of its line: it swallows the start tag of a credential element that begins later on that line, so the value of that element,
   when it is on the NEXT line, is not masked (`Authorization: ApiKey, <setting name="Password">` newline `<value>x</value>`: the value stays).
 
@@ -298,7 +304,7 @@ pattern-based filter for provider error text. It masks the shapes listed above a
 - A pair that follows a malformed value of a credential key (a missing closing quote), or a string value that ends in a quoted credential name and a colon
   (`"invalid 'token': "`), may not be masked; in plain JSON an unterminated value can also hide a pair at the start of the next line.
 - It does not detect message bodies; they are only shortened (200 characters). A regex timeout replaces the whole text with
-  `[redacted]`. The timeout is a 1 s backstop per expression, not a budget: the input is capped at 4,000 characters and every expression and scanner is linear
+  `[redacted]`. The timeout is a 1 s backstop per expression, not a budget: the input is capped at 4,000 characters and every expression and scanner is bounded by that cap
   (worst warm 4,000-character probe: 2.6-3.3 ms; a cold first full call, which JIT-compiles every expression, up to about 190 ms; the static constructor of the
   filter runs every expression once over a sample, so that cost is paid outside any deadline). A 200 ms deadline made the result depend on machine load
   (observed load averages of 300-490).
@@ -317,7 +323,7 @@ pattern-based filter for provider error text. It masks the shapes listed above a
   rules, not consumed, only when it clearly starts a field: it is blank, or begins with `<` or `{`, or with a quoted JSON key (`"name":`, `\"name\"=`), or with `[` followed by `[`, `{`, a quote,
   `]` or white space, or is a `name=value` or `name: value` pair (a name of letters, digits and `- _ .`; for `:` a space and a value must follow). Accepted residuals: a secret that itself has the
   shape `name=value` or `SECRET: x` (a bare token followed by a colon and a space) counts as a field start; a secret that begins with `<` or `{`, or that follows a blank line, is a line of its own, and what follows a `<` and a letter inside a secret stays;
-  and the plain word `Bearer` or `Basic` at the end of a line in prose masks the line after it (over-masking, by design). The element `<Authorization>` / `<Proxy-Authorization>` is masked across lines to
+  and the plain word `Bearer` or `Basic` at the end of a line in prose masks the line after it, and so do `Token`, `Key`, `App`, `Bot`, `AWS`, `JWT` and the other single-token schemes on a line that mentions `Authorization` (`Authorization failed: invalid API Key` newline masks the next line); this over-masking is by design. The element `<Authorization>` / `<Proxy-Authorization>` is masked across lines to
   its closing tag, or to the end of the input when there is none. In plain JSON an `Authorization` value ends at the first unescaped quote; when more text is glued after that quote, it is masked up to the
   next separator.
 - Names added in round 3: any name ending in `_key` / `-key` (`master_key`, `subscription_key`, `Ocp-Apim-Subscription-Key`, `x-functions-key`), a camelCase name

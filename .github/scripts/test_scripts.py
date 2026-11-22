@@ -1,4 +1,4 @@
-"""Unit tests for the workflow helper scripts: python3 -m unittest .github/scripts/test_scripts.py"""
+"""Unit tests for the workflow helper scripts: python3 -m unittest discover -s .github/scripts -p test_scripts.py"""
 import contextlib
 import io
 import json
@@ -29,7 +29,8 @@ def make(folder: Path, deps_by_id=None, skip=()):
             z.writestr(f"{pid}.nuspec", NUSPEC.format(id=pid, deps=deps))
             z.writestr("README.md", "x")
             z.writestr(f"lib/net8.0/{pid}.dll", "x")
-        (folder / f"{pid}.8.0.0.snupkg").write_bytes(b"x")
+        with zipfile.ZipFile(folder / f"{pid}.8.0.0.snupkg", "w") as z:
+            z.writestr(f"{pid}.nuspec", NUSPEC.format(id=pid, deps=deps))
 
 
 class InspectTests(unittest.TestCase):
@@ -107,6 +108,100 @@ class InspectTests(unittest.TestCase):
             for line in text.splitlines():
                 if "inspect_packages.py" in line:
                     self.assertIn("--version", line, name)
+
+    def test_a_fake_nuspec_below_content_is_not_the_package_nuspec(self):
+        # NuGet reads the ROOT nuspec; a content/fake.nuspec that comes first in the archive must not be believed.
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            make(folder)
+            pid = sorted(ip.EXPECTED_IDS)[0]
+            pkg = folder / f"{pid}.8.0.0.nupkg"
+            with zipfile.ZipFile(pkg) as z:
+                data = {n: z.read(n) for n in z.namelist()}
+            root = next(n for n in data if n.endswith(".nuspec"))
+            with zipfile.ZipFile(pkg, "w") as z:
+                z.writestr("content/fake.nuspec", data[root])
+                for n, b in data.items():
+                    z.writestr(n, b.replace(b"<version>8.0.0</version>", b"<version>9.9.9</version>") if n == root else b)
+            errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+            self.assertTrue(any("nuspec version 9.9.9" in e for e in errors), errors)
+
+    def test_zero_or_two_root_nuspec_files_fail_closed(self):
+        for extra in (0, 2):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as d:
+                folder = Path(d)
+                make(folder)
+                pid = sorted(ip.EXPECTED_IDS)[0]
+                pkg = folder / f"{pid}.8.0.0.nupkg"
+                with zipfile.ZipFile(pkg) as z:
+                    data = {n: z.read(n) for n in z.namelist()}
+                root = next(n for n in data if n.endswith(".nuspec"))
+                with zipfile.ZipFile(pkg, "w") as z:
+                    for n, b in data.items():
+                        if n != root:
+                            z.writestr(n, b)
+                    if extra == 2:
+                        z.writestr(root, data[root])
+                        z.writestr("other.nuspec", data[root])
+                errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+                self.assertTrue(any("exactly one root nuspec" in e for e in errors), errors)
+
+    def test_a_file_that_is_not_a_zip_fails_closed(self):
+        for suffix in (".nupkg", ".snupkg"):
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as d:
+                folder = Path(d)
+                make(folder)
+                pid = sorted(ip.EXPECTED_IDS)[0]
+                (folder / f"{pid}.8.0.0{suffix}").write_bytes(b"not a zip")
+                errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+                self.assertTrue(any("not a zip" in e for e in errors), errors)
+
+    def test_an_empty_version_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            make(Path(d))
+            self.assertTrue(ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", True, ""))
+
+    def test_an_upper_case_nuspec_extension_is_still_a_nuspec(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            make(folder)
+            pid = sorted(ip.EXPECTED_IDS)[0]
+            pkg = folder / f"{pid}.8.0.0.nupkg"
+            with zipfile.ZipFile(pkg) as z:
+                data = {n: z.read(n) for n in z.namelist()}
+            with zipfile.ZipFile(pkg, "w") as z:
+                for n, b in data.items():
+                    z.writestr(n, b)
+                z.writestr("evil.NUSPEC", data[next(n for n in data if n.endswith(".nuspec"))])
+            errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+            self.assertTrue(any("exactly one root nuspec" in e for e in errors), errors)
+
+    def test_duplicate_entries_fail_closed(self):
+        import warnings
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            make(folder)
+            pid = sorted(ip.EXPECTED_IDS)[0]
+            pkg = folder / f"{pid}.8.0.0.nupkg"
+            with zipfile.ZipFile(pkg) as z:
+                data = {n: z.read(n) for n in z.namelist()}
+            with zipfile.ZipFile(pkg, "w") as z, warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                for n, b in data.items():
+                    z.writestr(n, b)
+                z.writestr("lib/x.dll", b"one")
+                z.writestr("lib/x.dll", b"two")
+            errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+            self.assertTrue(any("duplicate entry names" in e for e in errors), errors)
+
+    def test_a_package_file_with_an_upper_case_extension_or_wrong_case_name_fails(self):
+        for stray in ("Evil.NUPKG", "Evil.SNUPKG", f"tabtabgo.messaging.8.0.0.nupkg"):
+            with self.subTest(stray=stray), tempfile.TemporaryDirectory() as d:
+                folder = Path(d)
+                make(folder)
+                (folder / stray).write_bytes(b"not a zip")
+                errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+                self.assertTrue(errors, stray)
 
     def test_legacy_ttg_dependency_fails(self):
         with tempfile.TemporaryDirectory() as d:

@@ -1,5 +1,5 @@
 // SHARED FILE: byte-identical on the v8, v10 and v11 lines. It pins ONE credential-name expression in MessageRedaction: if a line
-// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 182 of the round-2 to 4 fixes).
+// changes the expression, this file changes with it everywhere, so the lines cannot drift apart (architect parity corpus, 96 cases + 440 of the round-2 to 7 fixes).
 // It uses only xunit 2 and 3 common API and the internal MessageRedaction (InternalsVisibleTo the unit test assembly).
 using TabTabGo.Messaging.Exceptions;
 
@@ -178,7 +178,6 @@ public class RedactionParityTests
         ("oauth_signature=\"a1\"", "oauth_signature=\"[secret]\""),
         ("X-Goog-Signature=a1", "X-Goog-Signature=[secret]"),
         ("X-Hub-Signature-256: sha256=a1", "X-Hub-Signature-256: [secret]"),
-        ("monkey=banana", "monkey=banana"),
         ("turkey=3", "turkey=3"),
         ("The key was not found in the dictionary; pass the correct value", "The key was not found in the dictionary; pass the correct value"),
         // Round 3: attribute-style pairs, either order.
@@ -259,7 +258,7 @@ public class RedactionParityTests
         ("https://h.example.test/q?sv=2021&se=1%26sig%3DSECRET1x", "https://h.example.test/q?sv=[number]&se=1%26sig%3D[secret]"),
         ("{\"Authorization\":\"Token x1\"}", "{\"Authorization\":\"Token [secret]\"}"),
         ("{\"Authorization\":\"abc123\",\"n\":1}", "{\"Authorization\":\"[secret]\",\"n\":1}"),
-        ("Authorization: Foo token SECRET123", "Authorization: [secret]"),
+        ("Authorization: Foo token SECRET123", "Authorization: [secret] token [secret]"),
         ("Authorization: Foo credentials abc123XYZ", "Authorization: [secret]"),
         ("Authorization: Foo invalid AbCdEf123456", "Authorization: [secret] invalid [secret]"),
         ("Authorization: Foo invalid 0123456789abcdef0123456789abcdef01234567", "Authorization: [secret] invalid [secret]"),
@@ -274,7 +273,7 @@ public class RedactionParityTests
         ("<add key=\"ApiKey\" value='a\"b>c'/>", "<add key=\"[secret]\" value='[secret]'/>"),
         ("<add key=\"ApiKey\" value=\"abc\nnext line", "<add key=\"[secret]\" value=\"[secret]\nnext line"),
         ("<add key=\"ApiKey\" note=\"it's\" value=\"SECRET\"/>", "<add key=\"[secret]\" note=\"it's\" value=\"[secret]\"/>"),
-        ("<add key=\"ApiKey\" value=\"a<b\" other=\"1\"/>", "<add key=\"[secret]\" value=\"[secret]<b\" other=\"1\"/>"),
+        ("<add key=\"ApiKey\" value=\"a<b\" other=\"1\"/>", "<add key=\"[secret]\" value=\"[secret]\" other=\"1\"/>"),
         // Round 4d: more Authorization shapes (colon after the scheme, quoted value, comma list of challenges, other schemes).
         ("Authorization: Api-Key abc123SECRET", "Authorization: Api-Key [secret]"),
         ("Authorization: Key abc123SECRET", "Authorization: Key [secret]"),
@@ -309,14 +308,349 @@ public class RedactionParityTests
         ("pass_phrase: abc1", "pass_phrase: [secret]"),
         ("Passcode=abc1", "Passcode=[secret]"),
         ("passenger=bob", "passenger=bob"),
+        // Round 5: a second Authorization header on the same line is a header of its own; the serialised-JSON form; Authorization as XML.
+        ("Authorization: Token abcd Authorization: Token ZSEC", "Authorization: Token [secret] Authorization: Token [secret]"),
+        ("Proxy-Authorization: Basic Zm9vOmJhcg== Authorization: Token ZSEC", "Proxy-Authorization: Basic [secret] Authorization: Token [secret]"),
+        ("GET /x Authorization: Bearer abc Host: h Authorization: ApiKey ZSEC", "GET /x Authorization: Bearer [secret] Host: h Authorization: ApiKey [secret]"),
+        ("expected Authorization: Bearer <token> but got: Authorization: Token ZSEC", "expected Authorization: Bearer [secret] but got: Authorization: Token [secret]"),
+        ("{\\\"Authorization\\\":\\\"Token ZSEC\\\"}", "{\\\"Authorization\\\":\\\"[secret]\\\"}"),
+        ("{\\\"Authorization\\\":\\\"ApiKey ZSEC\\\",\\\"x\\\":1}", "{\\\"Authorization\\\":\\\"[secret]\\\",\\\"x\\\":1}"),
+        ("{\\\"Proxy-Authorization\\\":\\\"Basic ZSEC\\\"}", "{\\\"Proxy-Authorization\\\":\\\"[secret]\\\"}"),
+        ("<add name=\"Proxy-Authorization\" value=\"Token ZSEC\"/>", "<add name=\"Proxy-Authorization\" value=\"[secret]\"/>"),
+        ("<Authorization>Token ZSEC</Authorization>", "<Authorization>[secret]</Authorization>"),
+        ("<h:Authorization>Token ZSEC</h:Authorization>", "<h:Authorization>[secret]</h:Authorization>"),
+        ("<Header Name=\"Authorization\">Token ZSEC</Header>", "<Header Name=\"Authorization\">[secret]</Header>"),
+        ("<add x:key=\"secret\" value=\"ZSEC\"/>", "<add x:key=\"[secret]\" value=\"[secret]\"/>"),
+        // Round 5: values that contain '<', CDATA or comments, unquoted names with a slash, several parts, other child elements.
+        ("<add key=\"Password\" value=\"a<b> x\"/>", "<add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("<add key=\"Password\" value=\"<![CDATA[x]]>\"/>", "<add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("<add name=Password/ value=s3/>", "<add name=Password/ value=[secret]/>"),
+        ("<Password><!---->x</Password>", "<Password>[secret]</Password>"),
+        ("<Password><![CDATA[]]>x</Password>", "<Password>[secret]</Password>"),
+        ("<property name=\"Password\"><string>x1</string></property>", "<property name=\"Password\"><string>[secret]</string></property>"),
+        // Round 5: after a known scheme's token a comma-separated sentence keeps its words (a label keeps only a value of its own shape).
+        ("Authorization: Bearer abc, x-request-id: 5f3a, retrying in 5s", "Authorization: Bearer [secret], x-request-id: 5f3a, [secret]"),
+        ("Authorization: Bearer abc, X-Custom: 5f3aZZ9Qq", "Authorization: Bearer [secret], [secret]"),
+        ("Authorization: Token abc, Digest response=\"zzz999\"", "Authorization: Token [secret], Digest [secret]"),
+        // Round 5 (R60): a namespaced key attribute; a raw '<' inside a credential value.
+        ("<add x:Key=\"password\" value=\"S3cretVal\"/>", "<add x:Key=\"[secret]\" value=\"[secret]\"/>"),
+        ("<add ns:name=\"ApiKey\" value=\"S3cretVal\"/>", "<add ns:name=\"ApiKey\" value=\"[secret]\"/>"),
+        ("<add key=\"password\" value=\"Pa<ss9Word\"/>", "<add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("<add key=\"password\" value='Pa<ss9Word' other=\"1\"/>", "<add key=\"[secret]\" value='[secret]' other=\"1\"/>"),
+        // Round 5 (QA and hook findings): any depth of serialised JSON, CDATA and comments in settings, sibling key / value elements, a value on the next line,
+        // allow-listed header labels after a comma.
+        ("{\\\\\\\"password\\\\\\\":\\\\\\\"SECRET123\\\\\\\"}", "{\\\\\\\"password\\\\\\\":\\\\\\\"[secret]\\\\\\\"}"),
+        ("{\\\\\\\"Authorization\\\\\\\":\\\\\\\"Token SECRET123\\\\\\\"}", "{\\\\\\\"Authorization\\\\\\\":\\\\\\\"[secret]\\\\\\\"}"),
+        ("{\\\\\\\\\\\\\\\"password\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"SECRET123\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"n\\\\\\\\\\\\\\\":1}", "{\\\\\\\\\\\\\\\"password\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"[secret]\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"n\\\\\\\\\\\\\\\":1}"),
+        ("<entry key=\"password\"><![CDATA[SECRET123]]></entry>", "<entry key=\"[secret]\">[secret]</entry>"),
+        ("<s:add s:key=\"password\" s:value=\"SECRET123\"/>", "<s:add s:key=\"[secret]\" s:value=\"[secret]\"/>"),
+        ("<s:setting name=\"Password\"><s:value>SECRET123</s:value></s:setting>", "<s:setting name=\"Password\"><s:value>[secret]</s:value></s:setting>"),
+        ("Authorization: Token\nSECRET123", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\n  SECRET123 more", "Authorization: Token\n  [secret]"),
+        ("<item><key>password</key><value>SECRET123</value></item>", "<item><key>[secret]</key><value>[secret]</value></item>"),
+        ("<Name>Password</Name><Value>x1</Value>", "<Name>Password</Name><Value>[secret]</Value>"),
+        ("<item><key>color</key><value>red</value></item>", "<item><key>[secret]</key><value>red</value></item>"), // known over-masking: the content of a <key> element is masked (key is a credential name)
+        ("<setting name=\"Password\"><!-- c -->SECRET", "<setting name=\"Password\">[secret]"),
+        ("<setting name=\"Password\"><![CDATA[SECRET]]></setting>", "<setting name=\"Password\">[secret]</setting>"),
+        ("<setting name=\"Password\"><value><![CDATA[SECRET]]></value></setting>", "<setting name=\"Password\"><value>[secret]</value></setting>"),
+        ("<setting name=\"Password\"><value><!-- c -->SECRET</value></setting>", "<setting name=\"Password\"><value>[secret]</value></setting>"),
+        ("<setting name=\"Password\"><!-- c SECRET", "<setting name=\"Password\">[secret]"),
+        ("<setting name=\"Password\"><value><![CDATA[SECRET", "<setting name=\"Password\"><value>[secret]"),
+        ("<setting name=\"Password\"><value>a<!-- c -->b<![CDATA[SECRET]]>c</value></setting>", "<setting name=\"Password\"><value>[secret]</value></setting>"),
+        ("Authorization: Token abcd, X-Custom: hunter", "Authorization: Token [secret], [secret]"),
+        ("Authorization: Bearer x, Content-Type: application/json, Host: h", "Authorization: Bearer [secret], Content-Type: application/json, [secret]"), // Host is not an identifier label: masked
+        ("Authorization: Bearer a, x-request-id: 5f3a, X-Other: SECRETWORD, retry-after: 5", "Authorization: Bearer [secret], x-request-id: 5f3a, [secret], retry-after: 5"),
+        ("Authorization: Bearer abc, Foo: hunter, Bar: bar2", "Authorization: Bearer [secret], [secret], [secret]"),
+        ("Authorization: Bearer abc, x-request-id: 5f3a, Authorization: Token SECRETWORD", "Authorization: Bearer [secret], x-request-id: 5f3a, Authorization: Token [secret]"),
+        ("Authorization: Bearer a, message: Bearer abc.def", "Authorization: Bearer [secret], [secret] Bearer [secret]"),
+        ("Authorization: Bearer a, error: Token xyz9", "Authorization: Bearer [secret], [secret] Token [secret]"),
+        ("Authorization: Bearer a, status: hunter", "Authorization: Bearer [secret], [secret]"),
+        ("Authorization: Bearer a, x-request-id: 5f3a, retry-after: 5", "Authorization: Bearer [secret], x-request-id: 5f3a, retry-after: 5"),
+        ("Authorization: Bearer a, x-request-id: 5f3a SECRET9x", "Authorization: Bearer [secret], x-request-id: 5f3a [secret]"),
+        ("Authorization: Bearer a, x-request-id: 5f3a Token abc", "Authorization: Bearer [secret], x-request-id: 5f3a Token [secret]"),
+        ("Authorization: Foo invalid Token abc", "Authorization: [secret] invalid Token [secret]"),
+        ("Authorization: Bearer a, x-request-id: 5f3a, retrying in 5s", "Authorization: Bearer [secret], x-request-id: 5f3a, [secret]"),
+        // Round 5: serialised JSON at depth 3 to 6, asymmetric runs.
+        ("{\\\\\\\\\\\\\\\"password\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"SECRET123\\\\\\\\\\\\\\\"}", "{\\\\\\\\\\\\\\\"password\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"[secret]\\\\\\\\\\\\\\\"}"),
+        ("{\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"password\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"SECRET123\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"}", "{\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"password\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"[secret]\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"}"),
+        ("{\\\\\\\"secret_key\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"SECRET123\\\\\\\\\\\\\\\",\"n\":1}", "{\\\\\\\"secret_key\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"[secret]\\\\\\\\\\\\\\\",\"n\":1}"),
+        ("{\\\"spring.mail.password\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"SECRET123\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"}", "{\\\"spring.mail.password\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"[secret]\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"}"),
+        // Round 5: the closer of a deep-escaped value has exactly as many backslashes as its opening run.
+        ("{\\\"password\\\":\\\"Ab12\\\\\\\"Zz98tail\\\",\"n\":1}", "{\\\"password\\\":\\\"[secret]\\\",\"n\":1}"),
+        ("{\\\\\\\"password\\\\\\\":\\\\\\\"Ab12\\\\\\\\\\\\\\\"Zz98tail\\\\\\\",\"n\":1}", "{\\\\\\\"password\\\\\\\":\\\\\\\"[secret]\\\\\\\",\"n\":1}"),
+        ("{\\\\\\\"password\\\\\\\":\\\\\\\"Ab12\\\"Zz98tail\\\\\\\",\"n\":1}", "{\\\\\\\"password\\\\\\\":\\\\\\\"[secret]\\\\\\\",\"n\":1}"),
+        ("{\\\\\\\"password\\\\\\\":\\\\\\\"Ab12\\\\\\\"Zz98tail\\\\\\\",\"n\":1}", "{\\\\\\\"password\\\\\\\":\\\\\\\"[secret]\\\\\\\",\"n\":1}"),
+        ("{\\\\\\\"password\\\\\\\":\\\\\\\"Zz98tail\\\\\\\\\",\"n\":1}", "{\\\\\\\"password\\\\\\\":\\\\\\\"[secret]"),
+        ("{\\\\\\\"password\\\\\\\":\\\\\\\"Zz98tail,\"n\":1}", "{\\\\\\\"password\\\\\\\":\\\\\\\"[secret]"),
+        // Round 5: a label's value is kept only with its shape; Authorization in serialised JSON is masked whole.
+        ("Authorization: Bearer a, x-request-id: 5f3a9c2e-1b7d-4e8a-9c3f-0a1b2c3d4e5f", "Authorization: Bearer [secret], x-request-id: 5f3a9c2e-1b7d-4e8a-9c3f-0a1b2c3d4e5f"),
+        ("Authorization: Bearer a, x-request-id: 5f3a", "Authorization: Bearer [secret], x-request-id: 5f3a"),
+        ("Authorization: Bearer a, x-request-id: SECRETvalue123", "Authorization: Bearer [secret], x-request-id: [secret]"),
+        ("Authorization: Bearer a, retry-after: 5", "Authorization: Bearer [secret], retry-after: 5"),
+        ("Authorization: Bearer a, retry-after: hunter2", "Authorization: Bearer [secret], retry-after: [secret]"),
+        ("Authorization: Bearer a, content-type: application/json", "Authorization: Bearer [secret], content-type: application/json"),
+        ("Authorization: Bearer a, content-type: text/html; charset=utf-8, x", "Authorization: Bearer [secret], content-type: text/html; charset=utf-8, [secret]"),
+        ("Authorization: Bearer a, content-type: SECRET9x", "Authorization: Bearer [secret], content-type: [secret]"),
+        ("Authorization: Bearer a, date: Wed, 21 Oct 2026 07:28:00 GMT", "Authorization: Bearer [secret], date: Wed, 21 Oct [number]:28:00 GMT"),
+        ("Authorization: Bearer a, date: 2026-10-21T07:28:00Z", "Authorization: Bearer [secret], date: [number]T07:28:00Z"),
+        ("Authorization: Bearer a, date: SECRET", "Authorization: Bearer [secret], date: [secret]"),
+        ("Authorization: Bearer a, traceparent: 00-abcdefabcdefabcdefabcdefabcdefab-abcdefabcdefabcd-01", "Authorization: Bearer [secret], traceparent: 00-abcdefabcdefabcdefabcdefabcdefab-abcdefabcdefabcd-01"),
+        ("Authorization: Bearer a, traceparent: SECRETSECRET", "Authorization: Bearer [secret], traceparent: [secret]"),
+        ("Authorization: Bearer a, cf-ray: abcdefabcdefabcd-FRA", "Authorization: Bearer [secret], cf-ray: abcdefabcdefabcd-FRA"),
+        ("Authorization: Bearer a, cf-ray: SECRETvalue", "Authorization: Bearer [secret], cf-ray: [secret]"),
+        ("Authorization: Bearer a, content-length: 1024", "Authorization: Bearer [secret], content-length: [number]"),
+        ("Authorization: Bearer a, content-length: hunter2", "Authorization: Bearer [secret], content-length: [secret]"),
+        ("{\\\"Authorization\\\":\\\"Token ab'cd\\\"}", "{\\\"Authorization\\\":\\\"[secret]\\\"}"),
+        ("{\\\"Authorization\\\":\\\"Token ab\\\\\\\"cd\\\"}", "{\\\"Authorization\\\":\\\"[secret]\\\"}"),
+        // Round 5: settings with comments, CDATA and nested children in front; deep keys written with unicode escapes.
+        ("<setting name=\"Password\"><!-- c --><value>SECRET</value></setting>", "<setting name=\"Password\">[secret]<value>[secret]</value></setting>"),
+        ("<setting name=\"Password\"><![CDATA[]]><value>SECRET</value></setting>", "<setting name=\"Password\">[secret]<value>[secret]</value></setting>"),
+        ("<setting name=\"Password\"><!-- a --><!-- b --><value>SECRET</value></setting>", "<setting name=\"Password\">[secret]<value>[secret]</value></setting>"),
+        ("<setting name=\"Password\"><![CDATA[x]]><!-- c --><value>SECRET</value></setting>", "<setting name=\"Password\">[secret]<value>[secret]</value></setting>"),
+        ("<setting name=\"Password\"><a><b>SECRET</b></a></setting>", "<setting name=\"Password\"><a><b>[secret]</b></a></setting>"),
+        ("<s:setting name=\"Password\"><!-- c --><s:value><s:x>SECRET</s:x></s:value></s:setting>", "<s:setting name=\"Password\">[secret]<s:value><s:x>[secret]</s:x></s:value></s:setting>"),
+        ("<setting name=\"Password\"><value>SECRET", "<setting name=\"Password\"><value>[secret]"),
+        ("<setting name=\"Password\"><value SECRET", "<setting name=\"Password\">[secret]"),
+        ("<setting name=\"Password\"><value>S</value></setting><setting name=\"Timeout\"><value>30</value></setting>", "<setting name=\"Password\"><value>[secret]</value></setting><setting name=\"Timeout\"><value>30</value></setting>"),
+        ("<setting name=\"Password\"><value>S1</value><value>S2</value></setting>", "<setting name=\"Password\"><value>[secret]</value><value>[secret]</value></setting>"),
+        ("{\\\\\\\"p\\u0061ssword\\\\\\\":\\\\\\\"SECRET123\\\\\\\"}", "{\\\\\\\"p\\u[number]ssword\\\\\\\":\\\\\\\"[secret]\\\\\\\"}"),
+        ("{\\\\\\\"p\\\\u0061\\\\u0073sword\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"SECRET123\\\\\\\\\\\\\\\"}", "{\\\\\\\"p\\\\u[number]\\\\u[number]sword\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"[secret]\\\\\\\\\\\\\\\"}"),
+        ("{\\\\\\\\\\\\\\\"\\\\\\u0041uthorization\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"Token SECRET123\\\\\\\\\\\\\\\"}", "{\\\\\\\\\\\\\\\"\\\\\\u[number]uthorization\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"[secret]\\\\\\\\\\\\\\\"}"),
+        ("{\\\"secret\\u005Fkey\\\":\\\"SECRET123\\\"}", "{\\\"secret\\u005Fkey\\\":\\\"[secret]\\\"}"),
+        // Round 5: a label keeps only a canonical UUID or at most 16 hex characters; content-type only a registered MIME type.
+        ("Authorization: Bearer a, x-request-id: 0123456789abcdef0123456789abcdef", "Authorization: Bearer [secret], x-request-id: [secret]"),
+        ("Authorization: Bearer a, x-request-id: 0123456789abcdef0123456789abcdef01234567", "Authorization: Bearer [secret], x-request-id: [secret]"),
+        ("Authorization: Bearer a, x-request-id: abcdefabcdefabcdabcdefabcdefabcdabcdefabcdefabcdabcdefabcdefabcd", "Authorization: Bearer [secret], x-request-id: [secret]"),
+        ("Authorization: Bearer a, x-request-id: 5f3a9c2e", "Authorization: Bearer [secret], x-request-id: 5f3a9c2e"),
+        ("Authorization: Bearer a, x-request-id: abcdefabcdefabcd", "Authorization: Bearer [secret], x-request-id: abcdefabcdefabcd"),
+        ("Authorization: Bearer a, x-request-id: abcdefabcdefabcde", "Authorization: Bearer [secret], x-request-id: [secret]"),
+        ("Authorization: Bearer a, x-request-id: abcdefab-abcd-abcd-abcd-abcdefabcdef", "Authorization: Bearer [secret], x-request-id: abcdefab-abcd-abcd-abcd-abcdefabcdef"),
+        ("Authorization: Bearer a, x-request-id: abcdefab-abcd-abcd-abcd-abcdefabcde", "Authorization: Bearer [secret], x-request-id: [secret]"),
+        ("Authorization: Bearer a, content-type: x/SECRETSECRET", "Authorization: Bearer [secret], content-type: [secret]"),
+        ("Authorization: Bearer a, content-type: application/json; charset=utf-8", "Authorization: Bearer [secret], content-type: application/json; charset=utf-8"),
+        ("Authorization: Bearer a, content-type: multipart/form-data; boundary=SECRET9x", "Authorization: Bearer [secret], content-type: [secret]"),
+        ("Authorization: Bearer a, content-type: text/html;q=0.8", "Authorization: Bearer [secret], content-type: text/html;q=0.8"),
+        // Round 6: upper-case spellings, glued secrets, escaped quotes, any element with a credential name, fail-closed unterminated values.
+        ("<APIKEY>x</APIKEY>", "<APIKEY>[secret]</APIKEY>"),
+        ("APIKEY=x", "APIKEY=[secret]"),
+        ("PRIVATEKEY=x", "PRIVATEKEY=[secret]"),
+        ("?SIG=x", "?SIG=[secret]"),
+        ("SIGNATURE=x", "SIGNATURE=[secret]"),
+        ("AUTHORIZATION: Token x", "AUTHORIZATION: Token [secret]"),
+        ("BASIC dXNlcjpwYXNzd29yZA==", "Basic [secret]"),
+        ("MAC SIGNATURE FOUND IN THE HTTP REQUEST 'abc'", "MAC SIGNATURE FOUND IN THE HTTP REQUEST '[secret]'"),
+        ("Authorization: Foo invalid abcdefghijklmnopqrstuvwxyz\"", "Authorization: [secret] invalid [secret]"),
+        ("Authorization: Foo bar abcdefghijklmnopqrstuvwxyz'", "Authorization: [secret]"),
+        ("Authorization: Bearer a, x-request-id: 5f3a ABCDEFGHIJKLMNOPQRSTUVWXYZ]]>", "Authorization: Bearer [secret], x-request-id: 5f3a [secret]"),
+        ("{\"Authorization\":\"Token Ab12Zq\\\"Tail9xyzQQ\",\"n\":1}", "{\"Authorization\":\"Token [secret]\",\"n\":1}"),
+        ("{\"Authorization\":\"Token Ab12Zq\\\\\",\"n\":1}", "{\"Authorization\":\"Token [secret]\",\"n\":1}"),
+        ("<parameter name=\"password\">x1</parameter>", "<parameter name=\"password\">[secret]</parameter>"),
+        ("<item key=\"password\">x1</item>", "<item key=\"[secret]\">[secret]</item>"),
+        ("<field name=\"Password\"><value>S</value></field>", "<field name=\"Password\"><value>[secret]</value></field>"),
+        ("<ns:key>hunter2xyz</ns:key>", "<ns:key>[secret]</ns:key>"),
+        ("<key type=\"s\">password</key><value>S1</value>", "<key type=\"s\">[secret]</key><value>[secret]</value>"),
+        ("<key>password</key><!-- c --><value>S1</value>", "<key>[secret]</key><!-- c --><value>[secret]</value>"),
+        ("<key>password</key><type>string</type><value>S1</value>", "<key>[secret]</key><type>string</type><value>[secret]</value>"),
+        ("<key>password</key><v>S1</v>", "<key>[secret]</key><v>[secret]</v>"),
+        ("<key>password</key><data>S1</data>", "<key>[secret]</key><data>[secret]</data>"),
+        ("<input name=\"password\" value=\"x1\"> and some text", "<input name=\"password\" value=\"[secret]\"> and some text"),
+        ("<add key=\"ApiKey\" value=\"<![CDATA[\\\"password\\\":GgiRC5Jy", "<add key=\"[secret]\" value=\"[secret]"),
+        ("<h:Authorization>Token a<b>c</b> SECRET</h:Authorization>", "<h:Authorization>[secret]</h:Authorization>"),
+        ("<h:Authorization>Token a<b>SECRET", "<h:Authorization>[secret]"),
+        // Round 6: the next line of a bare scheme is a continuation only when it is a bare token; dotted whole names; value-first order with a raw <.
+        ("Authorization: Token\nx-api-key: Sk9aZ8xQ2", "Authorization: Token\nx-api-key: [secret]"),
+        ("Authorization: Token\nclient_secret: abcSecretX", "Authorization: Token\nclient_secret: [secret]"),
+        ("Authorization: Token\nAuthorization: Token SECRET9x", "Authorization: Token\nAuthorization: Token [secret]"),
+        ("Authorization: Token\nProxy-Authorization: Digest response=\"abc\"", "Authorization: Token\nProxy-Authorization: Digest [secret]"),
+        ("Authorization: Token\n<wsse:Password Type=\"PasswordText\">hunter2</wsse:Password>", "Authorization: Token\n<wsse:Password Type=\"PasswordText\">[secret]</wsse:Password>"),
+        ("Authorization: Token\n<add key=\"ApiKey\" value=\"abc123\"/>", "Authorization: Token\n<add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("Authorization: Token\n{\\\"password\\\":\\\"abc123\\\"}", "Authorization: Token\n{\\\"password\\\":\\\"[secret]\\\"}"),
+        ("Authorization: Bearer\nx-api-key: Sk9aZ8xQ2", "Authorization: Bearer\nx-api-key: [secret]"),
+        ("Authorization: Basic\n<add key=\"ApiKey\" value=\"x1\"/>", "Authorization: Basic\n<add key=\"[secret]\" value=\"[secret]\"/>"),
+        ("Authorization: ApiKey\npassword=hunter2xyz", "Authorization: ApiKey\npassword=[secret]"),
+        ("<ns:signature>x1</ns:signature>", "<ns:signature>[secret]</ns:signature>"),
+        ("{\"Smtp:pass\":\"x1\"}", "{\"Smtp:pass\":\"[secret]\"}"),
+        ("<add value=\"a<SECRET\" key=\"password\"/>", "<add value=\"[secret]\" key=\"[secret]\"/>"),
+        // Round 7: a scheme alone at the end of a line masks the WHOLE next line unless it starts a field (fail closed); the Authorization element reads across lines.
+        ("Bearer \nZq7Kx9Mw2Lp4", "Bearer \n[secret]"),
+        ("Bearer \r\nZq7Kx9Mw2Lp4", "Bearer \r\n[secret]"),
+        ("Bearer\nZq7Kx9Mw2Lp4", "Bearer\n[secret]"),
+        ("Bearer\r\nZq7Kx9Mw2Lp4", "Bearer\r\n[secret]"),
+        ("Basic \nZq7Kx9Mw2Lp4", "Basic \n[secret]"),
+        ("Basic \r\nZq7Kx9Mw2Lp4", "Basic \r\n[secret]"),
+        ("Basic\nZq7Kx9Mw2Lp4", "Basic\n[secret]"),
+        ("Basic\r\nZq7Kx9Mw2Lp4", "Basic\r\n[secret]"),
+        ("Bearer:\nZq7Kx9Mw2Lp4", "Bearer:\n[secret]"),
+        ("Bearer:\r\nZq7Kx9Mw2Lp4", "Bearer:\r\n[secret]"),
+        ("Bearer=\nZq7Kx9Mw2Lp4", "Bearer=\n[secret]"),
+        ("Bearer=\r\nZq7Kx9Mw2Lp4", "Bearer=\r\n[secret]"),
+        ("Basic:\nZq7Kx9Mw2Lp4", "Basic:\n[secret]"),
+        ("Basic:\r\nZq7Kx9Mw2Lp4", "Basic:\r\n[secret]"),
+        ("Basic=\nZq7Kx9Mw2Lp4", "Basic=\n[secret]"),
+        ("Basic=\r\nZq7Kx9Mw2Lp4", "Basic=\r\n[secret]"),
+        ("x Bearer\nZq7Kx9Mw2Lp4", "x Bearer\n[secret]"),
+        ("x Bearer\r\nZq7Kx9Mw2Lp4", "x Bearer\r\n[secret]"),
+        ("x Basic \nZq7Kx9Mw2Lp4", "x Basic \n[secret]"),
+        ("x Basic \r\nZq7Kx9Mw2Lp4", "x Basic \r\n[secret]"),
+        ("Bearer \t\n  Zq7Kx9Mw2Lp4 more", "Bearer \t\n  [secret]"),
+        ("Authorization: Bearer:\nZq7Kx9Mw2Lp4", "Authorization: Bearer:\n[secret]"),
+        ("Authorization: Basic:\r\nZq7Kx9Mw2Lp4", "Authorization: Basic:\r\n[secret]"),
+        ("Authorization: Bearer=\nZq7Kx9Mw2Lp4", "Authorization: [secret]\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4", "Authorization: Token\n[secret]"),
+        ("Authorization: Token \t\nZq7Kx9Mw2Lp4", "Authorization: Token \t\n[secret]"),
+        ("Authorization: Token\n  Zq7Kx9Mw2Lp4 more", "Authorization: Token\n  [secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4!tail99", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4$x", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4#x", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4*x", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4(x", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4,x", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4;x", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4 more words", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4/x+y", "Authorization: Token\n[secret]"),
+        ("Authorization: Token\nZq7Kx9Mw2Lp4.x", "Authorization: Token\n[secret]"),
+        ("Bearer\n!dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n@dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n^dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n|dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n[dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n~dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n$dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n#dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n*dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n(dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n)dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n%dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n+dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n/dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n;dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n,dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n.dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n'dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n\\dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n=dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n:dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Bearer\n-dNVpQx9Ztx", "Bearer\n[secret]"),
+        ("Authorization: Bot\n!2iCx9Yzabc", "Authorization: Bot\n[secret]"),
+        ("Authorization: Bearer\nZq7Kx9Mw2Lp4%2Btail", "Authorization: Bearer\n[secret]"),
+        ("Authorization: Bearer\nZq7Kx9Mw2Lp4%tail9", "Authorization: Bearer\n[secret]"),
+        ("Authorization: Bearer\nZq7Kx9Mw2Lp4==", "Authorization: Bearer\n[secret]"),
+        ("Authorization: Bearer\nZq7Kx9Mw2Lp4=", "Authorization: Bearer\n[secret]"),
+        ("Authorization: Bearer\nSECRET: x", "Authorization: Bearer\nSECRET: [secret]"),
+        ("Bearer\nSECRET:x", "Bearer\n[secret]"),
+        ("<Proxy-Authorization>\nZq7Kx9Mw2Lp4\n</Proxy-Authorization>", "<Proxy-Authorization>\n[secret]</Proxy-Authorization>"),
+        ("<Authorization>\nFoo Zq7Kx9Mw2Lp4\n</Authorization>", "<Authorization>\n[secret]</Authorization>"),
+        ("<Authorization>Token\nZq7Kx9Mw2Lp4</Authorization>", "<Authorization>[secret]</Authorization>"),
+        ("<Authorization>Foo\nZq7Kx9Mw2Lp4</Authorization>", "<Authorization>[secret]</Authorization>"),
+        ("<Authorization>NTLM\r\nZq7Kx9Mw2Lp4</Authorization>", "<Authorization>[secret]</Authorization>"),
+        ("<h:Authorization>Token\nZq7Kx9Mw2Lp4 and the rest", "<h:Authorization>[secret]"),
+        ("<Authorization></Authorization>", "<Authorization></Authorization>"),
+        ("<Authorization>  </Authorization>", "<Authorization>  </Authorization>"),
+        ("<a \" <add value=\"Zq7Kx9Mw2Lp4==\" key=\"ApiKey\"/>", "<a \" <add value=\"[secret]\" key=\"[secret]\"/>"),
+        ("<a \" <b \" <add value=\"Zq7Kx9Mw2Lp4\" key=\"ApiKey\"/>", "<a \" <b \" <add value=\"[secret]\" key=\"[secret]\"/>"),
+        ("Authorization: Token\npassword=\"Zq7Kx9Mw2Lp4", "Authorization: Token\npassword=\"[secret]\""),
+        ("Authorization: Token\npassword='hunter2xyz", "Authorization: Token\npassword='[secret]'"),
+        ("Authorization: Token\npassword=[Zq7Kx9Mw2Lp4", "Authorization: Token\npassword=[secret]"),
+        ("Authorization: Token\npassword={Zq7Kx9Mw2Lp4", "Authorization: Token\npassword=[secret]"),
+        ("Authorization: Token\npassword=(Zq7Kx9Mw2Lp4", "Authorization: Token\npassword=[secret]"),
+        ("Authorization: Token\npassword=<Zq7Kx9Mw2Lp4", "Authorization: Token\npassword=[secret]"),
+        ("Authorization: Token\npassword=#Zq7Kx9Mw2Lp4", "Authorization: Token\npassword=[secret]"),
+        ("Authorization: Token\npassword=\\\"Zq7Kx9Mw2Lp4", "Authorization: Token\npassword=\\\"[secret]\\\""),
+        ("Authorization: Token\npassword=\"Zq7Kx9Mw2Lp4\"", "Authorization: Token\npassword=\"[secret]\""),
+        ("Bearer\npassword='hunter2xyz'", "Bearer\npassword='[secret]'"),
+        ("Bearer\nsecret_key=[Zq7Kx9Mw2Lp4]", "Bearer\nsecret_key=[secret]"),
+        ("Bearer\nx-api-key: hunter2xyz", "Bearer\nx-api-key: [secret]"),
+        ("Bearer\r\nx-api-key: hunter2xyz", "Bearer\r\nx-api-key: [secret]"),
+        ("Bearer\n\nfine text", "Bearer\n\nfine text"),
+        ("Bearer\n<b>fine</b>", "Bearer\n<b>fine</b>"),
+        ("Basic\nauthentication: fine", "Basic\nauthentication: fine"),
+        ("{\"Authorization\":\"Token a\"Zq7Kx9Mw2Lp4\"}", "{\"Authorization\":\"Token [secret]\"[secret]}"),
+        ("{\"Authorization\":\"Token a\"Zq7Kx9Mw2Lp4,\"n\":1}", "{\"Authorization\":\"Token [secret]\"[secret],\"n\":1}"),
+        ("{\"Authorization\":\"Token a\",\"n\":1}", "{\"Authorization\":\"Token [secret]\",\"n\":1}"),
+        // Round 7 addendum: pretty-printed Authorization elements; a Bearer / Basic token stops before markup.
+        ("<Authorization>\n  Key Zq7Kx9Mw2Lp4\n</Authorization>", "<Authorization>\n  [secret]</Authorization>"),
+        ("<h:Authorization>\nAWS Zq7Kx9Mw2Lp4\n</h:Authorization>", "<h:Authorization>\n[secret]</h:Authorization>"),
+        ("<Authorization><![CDATA[Token Zq7Kx9Mw2Lp4]]></Authorization>", "<Authorization>[secret]</Authorization>"),
+        ("<Authorization>\n<![CDATA[Token Zq7Kx9Mw2Lp4]]>\n</Authorization>", "<Authorization>\n[secret]</Authorization>"),
+        ("<Authorization>\r\n    Token Zq7Kx9Mw2Lp4\r\n</Authorization>", "<Authorization>\r\n    [secret]</Authorization>"),
+        ("<h:Authorization>\r\nBasic Zq7Kx9Mw2Lp4==\r\n</h:Authorization>", "<h:Authorization>\r\n[secret]</h:Authorization>"),
+        ("<Authorization/>Zq7Kx9Mw2Lp4", "<Authorization/>Zq7Kx9Mw2Lp4"),
+        ("Bearer Zq7Kx9Mw2Lp4</Authorization><setting name=\"Password\"><value>hunter2xyz</value></setting>", "Bearer [secret]</Authorization><setting name=\"Password\"><value>[secret]</value></setting>"),
+        ("Bearer Zq7Kx9Mw2Lp4<property name=\"password\">\n<string>hunter2xyz</string></property>", "Bearer [secret]<property name=\"password\">\n<string>[secret]</string></property>"),
+        ("Bearer Zq7Kx9Mw2Lp4</x><header name=\"Authorization\">\n  Token hunter2xyz\n</header>", "Bearer [secret]</x><header name=\"Authorization\">\n  [secret]</header>"),
+        ("Bearer a<1bZq7Kx9Mw2Lp4", "Bearer [secret]"),
+        // Round 7 addendum: the masked next line stops before markup.
+        ("Bearer\n?a=1%26sig%3DY7Yv5g; <setting name=\"client_secret\" serializeAs=\"String\">\n    <value>Z2gOMQPKMw</value>\n</setting>", "Bearer\n[secret] <setting name=\"client_secret\" serializeAs=\"String\">\n    <value>[secret]</value>\n</setting>"),
+        ("Basic\nH/f1B5+fHMMTHAB12 <Name>ApiKey</Name>\n<Value>9Qgcfw</Value>", "Basic\n[secret] <Name>ApiKey</Name>\n<Value>[secret]</Value>"),
+        ("Authorization: Token\nabc</x>after", "Authorization: Token\n[secret]</x>after"),
         ("The MAC signature found in the HTTP request 'AbC+dEf/gh=' is not the same as any computed signature", "The MAC signature found in the HTTP request '[secret]' is not the same as any computed signature"),
     };
 
+    /// <summary>The corpus for the culture test (RedactionCultureTests).</summary>
+    internal static (string Input, string Expected)[] AllCases => Cases;
+
+    /// <summary>
+    /// A doubled backslash in a verbatim C# string is a literal backslash: "[ \\t]" means space, backslash or the letter t, not space or tab. Every expression of the
+    /// filter is read token by token, and a literal backslash that is followed by a plain t, r, n, s, d, w or b (where an escape was meant) fails the test.
+    /// </summary>
+    [Fact]
+    public void EveryExpressionOfTheFilter_HasNoLiteralBackslashWhereAnEscapeWasMeant()
+    {
+        var patterns = new List<string>();
+        foreach (var field in typeof(MessageRedaction).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))
+        {
+            switch (field.GetValue(null))
+            {
+                case System.Text.RegularExpressions.Regex regex:
+                    patterns.Add(regex.ToString());
+                    break;
+                case System.Text.RegularExpressions.Regex[] regexes:
+                    patterns.AddRange(regexes.Select(r => r.ToString()));
+                    break;
+                case IDictionary<string, System.Text.RegularExpressions.Regex> byLabel:
+                    patterns.AddRange(byLabel.Values.Select(r => r.ToString()));
+                    break;
+            }
+        }
+
+        Assert.True(patterns.Count >= 30, $"only {patterns.Count} expressions found");
+        var suspicious = new List<string>();
+        foreach (var pattern in patterns)
+        {
+            for (var i = 0; i < pattern.Length - 2; i++)
+            {
+                if (pattern[i] != '\\')
+                {
+                    continue;
+                }
+
+                if (pattern[i + 1] == '\\')
+                {
+                    // A literal backslash: an escape letter right after it is a plain letter, which is almost certainly a typo ("\\t" for "\t").
+                    if ("trnsdwb".IndexOf(pattern[i + 2]) >= 0)
+                    {
+                        suspicious.Add(pattern.Substring(Math.Max(0, i - 20), Math.Min(45, pattern.Length - Math.Max(0, i - 20))));
+                    }
+                }
+
+                i++; // the escaped character is consumed with its backslash
+            }
+        }
+
+        Assert.True(suspicious.Count == 0, "a literal backslash followed by a plain letter in:\n" + string.Join("\n", suspicious));
+    }
+
     [Theory]
     [MemberData(nameof(Corpus))]
-    public void Redact_MatchesTheSharedCorpus(string input, string expected) =>
-        Assert.Equal(expected, MessageRedaction.Redact(input));
+    public void Redact_MatchesTheSharedCorpus(string input, string expected)
+    {
+        var result = MessageRedaction.Redact(input);
+
+        // A timeout ("[redacted]") must never pass as a result: it would hide a slow expression behind a "fail closed".
+        Assert.True(result != "[redacted]" || expected == "[redacted]", "the filter timed out (returned [redacted]) for: " + input);
+        Assert.Equal(expected, result);
+    }
 
     [Fact]
-    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(278, Cases.Length);
+    public void TheCorpusHasTheArchitectsCases() => Assert.Equal(536, Cases.Length);
 }

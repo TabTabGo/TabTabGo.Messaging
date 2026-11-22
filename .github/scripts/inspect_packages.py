@@ -29,18 +29,20 @@ def lower_bound(version_range: str) -> str:
     return v
 
 
-def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool, version: str = "") -> list:
+def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool, version: "str | None" = None) -> list:
     errors = []
-    packages = sorted(folder.glob("*.nupkg"))
+    packages = sorted(p for p in folder.iterdir() if p.is_file() and p.name.lower().endswith(".nupkg"))
     if len(packages) != expect:
         errors.append(f"expected {expect} .nupkg files, found {len(packages)}")
     ids = set()
     core_declared = set()
     for pkg in packages:
+        if not zipfile.is_zipfile(pkg):
+            errors.append(f"{pkg.name}: not a zip file")
+            continue
         with zipfile.ZipFile(pkg) as z:
-            nuspec_name = next((n for n in z.namelist() if n.endswith(".nuspec")), None)
+            nuspec_name = root_nuspec(z, pkg.name, errors)
             if not nuspec_name:
-                errors.append(f"{pkg.name}: no nuspec")
                 continue
             names = z.namelist()
             root = ET.fromstring(z.read(nuspec_name))
@@ -74,22 +76,42 @@ def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool, 
         errors.append("TabTabGo.Messaging does not declare a TabTabGo.Core dependency")
     if ids and ids != EXPECTED_IDS:
         errors.append(f"package ids differ: missing {sorted(EXPECTED_IDS - ids)}, unexpected {sorted(ids - EXPECTED_IDS)}")
-    if version:
+    if version is not None:
         errors.extend(version_errors(folder, version))
     return errors
 
 
+def root_nuspec(z: zipfile.ZipFile, name: str, errors: list):
+    """The ONE nuspec at the root of the package (NuGet reads that one). A nuspec-like file below content/ or lib/ is package data and passing this check is BY DESIGN. None, with an error, when there are zero or several."""
+    names = z.namelist()
+    if len(names) != len(set(names)) or len({n.lower() for n in names}) != len(names):
+        errors.append(f"{name}: duplicate entry names in the archive")
+        return None
+    roots = [n for n in names if n.lower().endswith(".nuspec") and "/" not in n]
+    if len(roots) != 1:
+        errors.append(f"{name}: expected exactly one root nuspec, found {len(roots)}")
+        return None
+    return roots[0]
+
+
 def version_errors(folder: Path, version: str) -> list:
-    """Every package file of the folder: the name is <id>.<version>.nupkg|snupkg and the nuspec (when readable) says <version>."""
+    """Every package file of the folder: the name is <id>.<version>.nupkg|snupkg and the nuspec says <version>. Fails closed on an empty version,
+    on a file that is not a zip, and on zero or several root nuspec files."""
     errors = []
-    for f in sorted(list(folder.glob("*.nupkg")) + list(folder.glob("*.snupkg"))):
-        suffix = ".snupkg" if f.name.endswith(".snupkg") else ".nupkg"
+    if not version or not version.strip():
+        return ["--version is empty: refusing to skip the version check"]
+    for f in sorted(p for p in folder.iterdir() if p.is_file() and p.name.lower().endswith((".nupkg", ".snupkg"))):
+        suffix = ".snupkg" if f.name.lower().endswith(".snupkg") else ".nupkg"
         stem = f.name[: -len(suffix)]
         pid = None
-        if zipfile.is_zipfile(f):
+        if not zipfile.is_zipfile(f):
+            errors.append(f"{f.name}: not a zip file")
+        else:
             with zipfile.ZipFile(f) as z:
-                nuspec = next((n for n in z.namelist() if n.endswith(".nuspec")), None)
+                nuspec = root_nuspec(z, f.name, errors)
                 if nuspec:
+                    # The nuspec is the one `dotnet pack` wrote in the tag run (stdlib ElementTree does not resolve external entities; anyone who can
+                    # change this file can already change what is published), so the stdlib parser is enough here.
                     root = ET.fromstring(z.read(nuspec))
                     ns = {"n": root.tag.split("}")[0].strip("{")}
                     meta = root.find("n:metadata", ns)
@@ -97,7 +119,7 @@ def version_errors(folder: Path, version: str) -> list:
                     declared = meta.findtext("n:version", namespaces=ns)
                     if declared != version:
                         errors.append(f"{f.name}: nuspec version {declared} != {version}")
-        if pid is None:  # a symbol package that is not a readable zip: the id is what the name says
+        if pid is None:  # no readable nuspec: the id is what the name says
             pid = stem[: -len(version) - 1] if stem.endswith("." + version) else stem
         if f.name != f"{pid}.{version}{suffix}":
             errors.append(f"{f.name}: file name is not {pid}.{version}{suffix}")
@@ -113,9 +135,9 @@ def main() -> int:
     ap.add_argument("--tfm", default="net8.0")
     ap.add_argument("--core-range", default="[8.0.1, 9.0.0)")
     ap.add_argument("--stable", action="store_true")
-    ap.add_argument("--version", default="", help="the version every file in the folder must carry (name and nuspec)")
+    ap.add_argument("--version", default=None, help="the version every file in the folder must carry (name and nuspec); required, and an empty value fails")
     a = ap.parse_args()
-    errors = inspect(Path(a.folder), a.expect, a.tfm, a.core_range, a.stable, a.version)
+    errors = inspect(Path(a.folder), a.expect, a.tfm, a.core_range, a.stable, a.version if a.version is not None else "")
     for e in errors:
         print(f"::error::{e}")
     print("OK" if not errors else f"{len(errors)} problem(s)")

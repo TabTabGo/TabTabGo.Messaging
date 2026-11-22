@@ -27,7 +27,10 @@ public sealed class AzuriteReadinessTests
         private readonly Task _loop;
         private int _requests;
 
-        public FakeServer(string response)
+        private readonly List<TcpClient> _held = new();
+
+        // A null response is a listener that accepts the connection and never answers.
+        public FakeServer(string? response)
         {
             _listener.Start();
             _loop = Task.Run(() => ServeAsync(response));
@@ -37,12 +40,24 @@ public sealed class AzuriteReadinessTests
 
         public Uri Endpoint => new($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/devstoreaccount1");
 
-        private async Task ServeAsync(string response)
+        private async Task ServeAsync(string? response)
         {
             while (!_stop.IsCancellationRequested)
             {
                 try
                 {
+                    if (response == null)
+                    {
+                        var hung = await _listener.AcceptTcpClientAsync(_stop.Token);
+                        Interlocked.Increment(ref _requests);
+                        lock (_held)
+                        {
+                            _held.Add(hung);
+                        }
+
+                        continue;
+                    }
+
                     using var client = await _listener.AcceptTcpClientAsync(_stop.Token);
                     var stream = client.GetStream();
                     var buffer = new byte[8192];
@@ -76,6 +91,14 @@ public sealed class AzuriteReadinessTests
         {
             _stop.Cancel();
             _listener.Stop();
+            lock (_held)
+            {
+                foreach (var hung in _held)
+                {
+                    hung.Dispose();
+                }
+            }
+
             try
             {
                 _loop.Wait(TimeSpan.FromSeconds(2));
@@ -89,7 +112,7 @@ public sealed class AzuriteReadinessTests
         }
     }
 
-    private static HttpClient Client() => new() { Timeout = TimeSpan.FromSeconds(5) };
+    private static HttpClient Client() => new() { Timeout = TimeSpan.FromSeconds(30) };
 
     [Fact]
     public async Task IdentifyAsync_AzuriteAnswers_AreRecognised()
@@ -292,5 +315,120 @@ public sealed class AzuriteReadinessTests
         Assert.True(AzuriteReadiness.IsRetryable(new InvalidOperationException("wrapped", new OperationCanceledException())));
         Assert.False(AzuriteReadiness.IsRetryable(new AzuriteReadiness.ProbeTimeoutException("probe", null)));
         Assert.False(AzuriteReadiness.IsRetryable(new InvalidOperationException("wrapped", new AzuriteReadiness.ProbeTimeoutException("probe", new TimeoutException()))));
+    }
+
+    [Theory]
+    [InlineData("localhost", true)]
+    [InlineData("LOCALHOST", true)]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("127.1.2.3", true)]
+    [InlineData("::1", true)]
+    [InlineData("[::1]", true)]
+    [InlineData("tcp://127.0.0.1:2375", true)]
+    [InlineData("tcp://localhost:2375", true)]
+    [InlineData("unix:///var/run/docker.sock", true)]
+    [InlineData("npipe://./pipe/docker_engine", true)]
+    [InlineData("192.168.1.56", false)]
+    [InlineData("10.0.0.5", false)]
+    [InlineData("172.17.0.1", false)]
+    [InlineData("host.docker.internal", false)]
+    [InlineData("docker", false)]
+    [InlineData("build-agent.example.org", false)]
+    [InlineData("tcp://remote:2375", false)]
+    [InlineData("tcp://192.168.1.56:2375", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsLoopbackDockerHost_OnlyTheLocalMachineIsLoopback(string? host, bool expected)
+    {
+        Assert.Equal(expected, AzuriteReadiness.IsLoopbackDockerHost(host));
+    }
+
+    [Fact]
+    public async Task RunWithRetryAsync_HungListener_EndsInProbeTimeoutAfterOneAttempt_WithTheDetail()
+    {
+        using var hung = new FakeServer(null);
+        using var http = Client();
+        var attempts = 0;
+        var cleanups = 0;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var ex = await Assert.ThrowsAsync<AzuriteReadiness.ProbeTimeoutException>(() => AzuriteReadiness.RunWithRetryAsync(
+            _ =>
+            {
+                attempts++;
+                return AzuriteReadiness.WaitForAzuriteAsync(
+                    http, hung.Endpoint, () => Task.CompletedTask, () => Task.FromResult("Mapped queue port: 4321. Container log tail (stdout): started"),
+                    TimeSpan.FromSeconds(2), Fast, probeTimeout: TimeSpan.FromMilliseconds(300));
+            },
+            () =>
+            {
+                cleanups++;
+                return Task.CompletedTask;
+            },
+            _ => { }));
+
+        Assert.Equal(1, attempts);
+        Assert.Equal(1, cleanups);
+        Assert.True(hung.Requests >= 1);
+        Assert.Contains("did not answer a request within 2s", ex.Message);
+        Assert.Contains("last error", ex.Message);
+        Assert.Contains("Mapped queue port: 4321", ex.Message);
+        Assert.Contains("Container log tail (stdout)", ex.Message);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public async Task IdentifyAsync_HungListener_IsNotAnswering_NotACancellation()
+    {
+        using var hung = new FakeServer(null);
+        using var http = Client();
+        using var perRequest = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+
+        var (kind, detail) = await AzuriteReadiness.IdentifyAsync(http, hung.Endpoint, perRequest.Token);
+
+        Assert.Equal(AzuriteReadiness.ListenerKind.NotAnswering, kind);
+        Assert.Contains("no answer in time", detail);
+    }
+
+    [Fact]
+    public async Task IdentifyAsync_HttpClientTimeout_IsNotAnswering()
+    {
+        using var hung = new FakeServer(null);
+        using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(300) };
+
+        var (kind, _) = await AzuriteReadiness.IdentifyAsync(http, hung.Endpoint, CancellationToken.None);
+
+        Assert.Equal(AzuriteReadiness.ListenerKind.NotAnswering, kind);
+    }
+
+    [Fact]
+    public async Task WaitForAzuriteAsync_CallerCancellation_PropagatesPromptly_AndIsNotRetried()
+    {
+        using var hung = new FakeServer(null);
+        using var http = Client();
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        var attempts = 0;
+        var cleanups = 0;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AzuriteReadiness.RunWithRetryAsync(
+            _ =>
+            {
+                attempts++;
+                return AzuriteReadiness.WaitForAzuriteAsync(
+                    http, hung.Endpoint, () => Task.CompletedTask, () => Task.FromResult(string.Empty), TimeSpan.FromSeconds(30), Fast,
+                    probeTimeout: TimeSpan.FromSeconds(20), cancellationToken: caller.Token);
+            },
+            () =>
+            {
+                cleanups++;
+                return Task.CompletedTask;
+            },
+            _ => { },
+            caller.Token));
+
+        Assert.Equal(1, attempts);
+        Assert.Equal(1, cleanups);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
     }
 }

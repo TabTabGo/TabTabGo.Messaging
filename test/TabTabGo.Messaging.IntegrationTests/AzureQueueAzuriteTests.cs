@@ -1,4 +1,5 @@
-using DotNet.Testcontainers.Containers;
+using System.Text.RegularExpressions;
+using Docker.DotNet.Models;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Azure.Core;
@@ -22,6 +23,9 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
 
     public AzureQueueAzuriteTests(ITestOutputHelper output) => _output = output;
 
+    private static readonly TimeSpan ProbeLimit = TimeSpan.FromSeconds(60);
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
+
     public async Task InitializeAsync()
     {
         if (!DockerFactAttribute.IsDockerAvailable && !DockerFactAttribute.IsCi)
@@ -34,104 +38,92 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
             throw new InvalidOperationException("Docker is required in CI: the integration tier must not be skipped.");
         }
 
-        // The container start is retried ONCE, and only for a cancellation, a Docker API timeout or a ResourceReaper failure inside StartAsync (the Docker daemon or the
-        // reaper container being slow): the half-started container is disposed first and the first failure goes to the test output. Anything else (a pull or
-        // authentication error, a probe timeout, an assertion) is never retried.
-        for (var attempt = 1; ; attempt++)
-        {
-            // --skipApiVersionCheck: the SDK may use a newer Storage API version than this Azurite build lists.
-            _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite@sha256:0a47e12e3693483cef5c71f35468b91d751611f172d2f97414e9c69113b106d9") // 3.34.0
-                .WithCommand("--skipApiVersionCheck")
-                .Build();
-            try
-            {
-                await new Diag(_output, "Azurite container").RunAsync("start the Azurite container", StartLimit, _ => _azurite!.StartAsync());
-                break;
-            }
-            catch (Exception ex) when (attempt == 1 && IsTransientStartFailure(ex))
-            {
-                _output.WriteLine($"[{nameof(AzureQueueAzuriteTests)}] the first start failed ({ex.GetType().Name}: {ex.Message}); disposing the half-started container and retrying once");
-                await DisposeQuietly();
-            }
-            catch (Exception ex)
-            {
-                var tail = await LogTailAsync();
-                await DisposeQuietly(); // a half-started container must not outlive a failed start
-                if (ex is TimeoutException)
-                {
-                    throw new TimeoutException($"Azurite did not start within {StartLimit.TotalSeconds:F0}s ({ex.Message}). Container log tail: {tail}", ex);
-                }
+        // One retry only, for a failure a second container can cure (see AzuriteReadiness.IsRetryable): a cancellation, a Docker timeout, a ResourceReaper failure, a
+        // port that is already allocated, or a FOREIGN listener answering on the port. The first failure goes to the test output and the half-started container is
+        // always disposed; a probe timeout, an assertion and a pull or authentication error are never retried.
+        await AzuriteReadiness.RunWithRetryAsync(
+            StartAndProbeAsync,
+            DisposeQuietly,
+            message => _output.WriteLine($"[{nameof(AzureQueueAzuriteTests)}] {message}"));
+    }
 
-                throw new InvalidOperationException($"{nameof(AzureQueueAzuriteTests)}: the Azurite container could not be started ({ex.GetType().Name}: {ex.Message}). " +
-                                                    $"If Docker Desktop is paused, unpause it. Container log tail: {tail}", ex);
-            }
-        }
-
-        // "Started, port mapped" is not "the queue service answers": wait until a real queue request (create and delete a probe queue) succeeds.
+    private async Task StartAndProbeAsync(int attempt)
+    {
+        // --skipApiVersionCheck: the SDK may use a newer Storage API version than this Azurite build lists.
+        // The ports are bound to 127.0.0.1 only: Docker then allocates free LOOPBACK ports, and an unrelated process that listens on the same port number on
+        // loopback (it can shadow a 0.0.0.0 binding) cannot be picked.
+        _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite@sha256:0a47e12e3693483cef5c71f35468b91d751611f172d2f97414e9c69113b106d9") // 3.34.0
+            .WithCommand("--skipApiVersionCheck")
+            .WithCreateParameterModifier(BindToLoopback)
+            .Build();
         try
         {
-            await WaitForQueueServiceAsync();
+            await new Diag(_output, "Azurite container").RunAsync("start the Azurite container", StartLimit, token => _azurite!.StartAsync(token));
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            await DisposeQuietly();
-            throw;
+            var tail = await LogTailAsync();
+            if (ex is TimeoutException)
+            {
+                throw new TimeoutException($"Azurite did not start within {StartLimit.TotalSeconds:F0}s ({ex.Message}). Container log tail: {tail}", ex);
+            }
+
+            throw new InvalidOperationException($"{nameof(AzureQueueAzuriteTests)}: the Azurite container could not be started ({ex.GetType().Name}: {ex.Message}). " +
+                                                $"If Docker Desktop is paused, unpause it. Container log tail: {tail}", ex);
         }
+
+        // "Started, port mapped" is not "the queue service answers": check that AZURITE answers, then do a real queue round trip.
+        await AzuriteReadiness.WaitForAzuriteAsync(Http, QueueEndpoint(), QueueRoundTripAsync, DescribeAsync, ProbeLimit, TimeSpan.FromMilliseconds(250));
     }
 
-    private static bool IsTransientStartFailure(Exception ex)
+    private static void BindToLoopback(CreateContainerParameters parameters)
     {
-        for (var inner = ex; inner != null; inner = inner.InnerException)
+        if (parameters.HostConfig?.PortBindings is null)
         {
-            if (inner is OperationCanceledException || inner is TimeoutException || inner is ResourceReaperException)
+            return;
+        }
+
+        foreach (var bindings in parameters.HostConfig.PortBindings.Values)
+        {
+            foreach (var binding in bindings)
             {
-                return true;
+                binding.HostIP = "127.0.0.1";
             }
         }
-
-        return false;
     }
 
-    // The last lines of the container log; a failing log read must never hide the start failure it is meant to explain.
+    // The queue endpoint exactly as the SDK will use it (host and mapped port come from the connection string).
+    private Uri QueueEndpoint()
+    {
+        var match = Regex.Match(_azurite!.GetConnectionString(), "QueueEndpoint=([^;]+)");
+        return match.Success ? new Uri(match.Groups[1].Value) : throw new InvalidOperationException("The Azurite connection string has no QueueEndpoint.");
+    }
+
+    private async Task QueueRoundTripAsync()
+    {
+        var probe = new QueueClient(_azurite!.GetConnectionString(), "readiness-probe", new QueueClientOptions
+        {
+            Retry = { MaxRetries = 0, NetworkTimeout = TimeSpan.FromSeconds(5) },
+        });
+        await probe.CreateIfNotExistsAsync();
+        await probe.DeleteIfExistsAsync();
+    }
+
+    private async Task<string> DescribeAsync() =>
+        $"Mapped queue port: {_azurite!.GetMappedPublicPort(AzuriteBuilder.QueuePort)}. Container log tail (stdout): {await LogTailAsync()}";
+
+    // The last lines of the container's STDOUT (the first slot of the (Stdout, Stderr) tuple); a failing log read must never hide the failure it is meant to explain.
     private async Task<string> LogTailAsync()
     {
         try
         {
-            var (_, logs) = await _azurite!.GetLogsAsync();
-            return logs[^Math.Min(logs.Length, 600)..];
+            var (stdout, _) = await _azurite!.GetLogsAsync();
+            return stdout[^Math.Min(stdout.Length, 600)..];
         }
         catch (Exception ex)
         {
             return $"(the container log could not be read: {ex.GetType().Name}: {ex.Message})";
         }
-    }
-
-    // The container reports started before the emulator's queue endpoint answers a PUT (the failure was a 404 "Cannot PUT /devstoreaccount1/..."). Poll a real
-    // request with a short backoff until it works, at most one minute; the timeout names the last error.
-    private async Task WaitForQueueServiceAsync()
-    {
-        var watch = Stopwatch.StartNew();
-        Exception? last = null;
-        while (watch.Elapsed < TimeSpan.FromSeconds(60))
-        {
-            try
-            {
-                var probe = new QueueClient(_azurite!.GetConnectionString(), "readiness-probe", new QueueClientOptions
-                {
-                    Retry = { MaxRetries = 0, NetworkTimeout = TimeSpan.FromSeconds(5) },
-                });
-                await probe.CreateIfNotExistsAsync();
-                await probe.DeleteIfExistsAsync();
-                return;
-            }
-            catch (Exception ex)
-            {
-                last = ex;
-                await Task.Delay(250);
-            }
-        }
-
-        throw new TimeoutException($"The Azurite queue service did not answer a request within 60s (last error: {last?.GetType().Name}: {last?.Message}).", last);
     }
 
     private async Task DisposeQuietly()
@@ -145,7 +137,7 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
         }
         catch (Exception)
         {
-            // the original start failure is the useful error
+            // the original failure is the useful error
         }
         finally
         {

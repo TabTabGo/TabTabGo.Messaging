@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http;
 using DotNet.Testcontainers.Containers;
 
@@ -30,8 +31,13 @@ internal static class AzuriteReadiness
     /// <summary>The queue service never answered in time. Never retried: a retry would hide a slow or broken emulator.</summary>
     internal sealed class ProbeTimeoutException(string message, Exception? inner) : TimeoutException(message, inner);
 
-    /// <summary>Asks the endpoint for the account's queue list without credentials and says who answered.</summary>
-    internal static async Task<(ListenerKind Kind, string Detail)> IdentifyAsync(HttpClient http, Uri queueEndpoint, CancellationToken cancellationToken)
+    /// <summary>
+    /// Asks the endpoint for the account's queue list without credentials and says who answered. <paramref name="cancellationToken"/> is the probe's OWN deadline: when it
+    /// fires (or an HttpClient timeout does) nobody answered in time and the result is <see cref="ListenerKind.NotAnswering"/>. Only a cancellation of
+    /// <paramref name="callerToken"/> (the test's) propagates.
+    /// </summary>
+    internal static async Task<(ListenerKind Kind, string Detail)> IdentifyAsync(
+        HttpClient http, Uri queueEndpoint, CancellationToken cancellationToken, CancellationToken callerToken = default)
     {
         try
         {
@@ -49,9 +55,9 @@ internal static class AzuriteReadiness
         {
             return (ListenerKind.NotAnswering, ex.Message);
         }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!callerToken.IsCancellationRequested)
         {
-            return (ListenerKind.NotAnswering, ex.Message);
+            return (ListenerKind.NotAnswering, $"no answer in time ({ex.GetType().Name})");
         }
     }
 
@@ -67,15 +73,19 @@ internal static class AzuriteReadiness
         Func<Task<string>> describe,
         TimeSpan limit,
         TimeSpan backoff,
-        int wrongListenerLimit = 3)
+        int wrongListenerLimit = 3,
+        TimeSpan? probeTimeout = null,
+        CancellationToken cancellationToken = default)
     {
         var watch = Stopwatch.StartNew();
         Exception? last = null;
         var wrong = 0;
         while (watch.Elapsed < limit)
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            var (kind, detail) = await IdentifyAsync(http, queueEndpoint, cts.Token);
+            cancellationToken.ThrowIfCancellationRequested();
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(probeTimeout ?? TimeSpan.FromSeconds(5));
+            var (kind, detail) = await IdentifyAsync(http, queueEndpoint, cts.Token, cancellationToken);
             if (kind == ListenerKind.WrongListener)
             {
                 if (++wrong >= wrongListenerLimit)
@@ -95,7 +105,7 @@ internal static class AzuriteReadiness
                         await queueRoundTrip();
                         return;
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                     {
                         last = ex;
                     }
@@ -106,7 +116,7 @@ internal static class AzuriteReadiness
                 }
             }
 
-            await Task.Delay(backoff);
+            await Task.Delay(backoff, cancellationToken);
         }
 
         string extra;
@@ -125,8 +135,36 @@ internal static class AzuriteReadiness
     }
 
     /// <summary>
+    /// The container ports are published on 127.0.0.1 only when the Docker host that Testcontainers talks to is the local machine: localhost, any
+    /// 127.0.0.0/8 or ::1 address, or a local unix socket / named pipe. A remote or non-loopback host (docker-in-docker, a remote DOCKER_HOST, a
+    /// TESTCONTAINERS_HOST_OVERRIDE such as 192.168.1.56, host.docker.internal, a gateway IP) must keep the default binding, or the connection is refused.
+    /// </summary>
+    internal static bool IsLoopbackDockerHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return false;
+        }
+
+        var value = host.Trim();
+        if (value.StartsWith("unix:", StringComparison.OrdinalIgnoreCase) || value.StartsWith("npipe:", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (value.Contains("://", StringComparison.Ordinal) && Uri.TryCreate(value, UriKind.Absolute, out var uri))
+        {
+            value = uri.Host;
+        }
+
+        value = value.Trim('[', ']');
+        return value.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(value, out var address) && IPAddress.IsLoopback(address));
+    }
+
+    /// <summary>
     /// True for the failures a second container can cure: a wrong listener, a cancellation, a Docker timeout, a ResourceReaper failure, a port that
-    /// is already allocated or an address already in use. Never for a probe timeout, an assertion, or a pull or authentication error.
+    /// is already allocated or an address already in use. Never for a probe timeout, an assertion, or a pull or authentication error. A cancellation counts only when it
+    /// comes from the START step: the probe turns its own cancellations into "not answering", and a caller cancellation is excluded by <see cref="RunWithRetryAsync"/>.
     /// </summary>
     internal static bool IsRetryable(Exception ex)
     {
@@ -155,7 +193,7 @@ internal static class AzuriteReadiness
     /// Runs <paramref name="attempt"/>; when the FIRST attempt fails with a retryable failure the first failure is logged, <paramref name="cleanup"/> disposes whatever it
     /// left behind, and the attempt runs once more (a new container is a new random port). Any other failure, and the second failure, clean up and rethrow.
     /// </summary>
-    internal static async Task RunWithRetryAsync(Func<int, Task> attempt, Func<Task> cleanup, Action<string> log)
+    internal static async Task RunWithRetryAsync(Func<int, Task> attempt, Func<Task> cleanup, Action<string> log, CancellationToken cancellationToken = default)
     {
         for (var number = 1; ; number++)
         {
@@ -164,7 +202,7 @@ internal static class AzuriteReadiness
                 await attempt(number);
                 return;
             }
-            catch (Exception ex) when (number == 1 && IsRetryable(ex))
+            catch (Exception ex) when (number == 1 && !cancellationToken.IsCancellationRequested && IsRetryable(ex))
             {
                 log($"the first attempt failed ({ex.GetType().Name}: {ex.Message}); disposing the container and retrying once on a new port");
                 await cleanup();

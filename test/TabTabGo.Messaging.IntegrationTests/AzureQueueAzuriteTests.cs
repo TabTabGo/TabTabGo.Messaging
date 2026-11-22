@@ -23,7 +23,8 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
     public AzureQueueAzuriteTests(ITestOutputHelper output) => _output = output;
 
     private static readonly TimeSpan ProbeLimit = TimeSpan.FromSeconds(60);
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
+    // No HttpClient timeout: the probe's own 5-second token is the one clear source of a timeout (a hung listener is "not answering", see AzuriteReadiness).
+    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     public async ValueTask InitializeAsync()
     {
@@ -43,7 +44,8 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
         await AzuriteReadiness.RunWithRetryAsync(
             StartAndProbeAsync,
             DisposeQuietly,
-            message => _output.WriteLine($"[{nameof(AzureQueueAzuriteTests)}] {message}"));
+            message => _output.WriteLine($"[{nameof(AzureQueueAzuriteTests)}] {message}"),
+            TestContext.Current.CancellationToken);
     }
 
     private async Task StartAndProbeAsync(int attempt)
@@ -53,7 +55,7 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
         // loopback (it can shadow a 0.0.0.0 binding) cannot be picked.
         _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite@sha256:0a47e12e3693483cef5c71f35468b91d751611f172d2f97414e9c69113b106d9") // 3.34.0
             .WithCommand("--skipApiVersionCheck")
-            .WithCreateParameterModifier(BindToLoopback)
+            .WithCreateParameterModifier(parameters => BindToLoopback(parameters, _azurite!.Hostname))
             .Build();
         try
         {
@@ -72,11 +74,21 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
         }
 
         // "Started, port mapped" is not "the queue service answers": check that AZURITE answers, then do a real queue round trip.
-        await AzuriteReadiness.WaitForAzuriteAsync(Http, QueueEndpoint(), QueueRoundTripAsync, DescribeAsync, ProbeLimit, TimeSpan.FromMilliseconds(250));
+        await AzuriteReadiness.WaitForAzuriteAsync(Http, QueueEndpoint(), QueueRoundTripAsync, DescribeAsync, ProbeLimit, TimeSpan.FromMilliseconds(250), cancellationToken: TestContext.Current.CancellationToken);
     }
 
-    private static void BindToLoopback(CreateContainerParameters parameters)
+    // Loopback only when the Docker host Testcontainers addresses (the container's Hostname: the TESTCONTAINERS_HOST_OVERRIDE, DOCKER_HOST or local socket value) is the local
+    // machine. For a remote or non-loopback host (docker-in-docker, a gateway IP, host.docker.internal) the default binding stays and the readiness probe's wrong-listener
+    // check is the protection.
+    private void BindToLoopback(CreateContainerParameters parameters, string host)
     {
+        var loopback = AzuriteReadiness.IsLoopbackDockerHost(host);
+        _output.WriteLine($"[{nameof(AzureQueueAzuriteTests)}] Docker host '{host}': ports bound to {(loopback ? "127.0.0.1" : "the default interfaces")}");
+        if (!loopback || parameters.HostConfig?.PortBindings is null)
+        {
+            return;
+        }
+
         foreach (var bindings in parameters.HostConfig.PortBindings.Values)
         {
             foreach (var binding in bindings)

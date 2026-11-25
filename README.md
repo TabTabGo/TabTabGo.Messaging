@@ -111,6 +111,7 @@ section shapes in `appsettings` do not change.
 | B8-4 | `MessageException` derives from Core's `ApiException` (status 500, `Code` = `ErrorCode`). Core renders `Message` to API clients whatever the status, so `Message` is now a **generic, client-safe text chosen from the error code**; the text you pass (provider error text, status lines) is kept redacted (email addresses and digit runs of four or more digits (phone numbers, OTPs) replaced, 200 characters) in the new `Detail` property and in `ToString()` for server-side logs, and is never serialised. Code that read provider text from `ex.Message` must read `ex.Detail` or the inner exception |
 | B8-5 | the FCM package and `Notification.Configuration` are gone |
 | B8-6 | SMTP attachment content types come from MimeKit's table |
+| B8-10 | SmartSmsGateway sends from the `from` argument (the first sender's phone number in `SendMessage`), with `SenderId` as the fallback, so set `Senders` only to a gateway-registered sender id (or leave it empty). A top-level `OK` with every recipient answer failed throws `MessageException` `MESSAGING_TEXT_SSG_SEND_ERROR`; a partial success returns `Properties["failed"]`. SMTP and SendGrid failed results, `OnError` callbacks and `SendCompleted` results carry a `MessageException` (`SEND_MESSAGE_EMAIL_FAILED`, generic `Message`, provider text redacted in `Detail`) or a redacted copy instead of the raw `SmtpException` / `Exception`: read `result.Exception` as `MessageException.Detail` and stop testing `result.Exception is SmtpException`. The Azure queue log line names the queue only, never the payload |
 
 `InnerException` of any `MessageException` is a redacted copy of the provider exception (type name inside the message, stack frames kept), never the raw provider exception; the same applies to B8-4 below.
 
@@ -158,7 +159,7 @@ not part of this branch.
 
 ## 5. Send contract and error codes
 
-v8 keeps the 6.x send behaviour. The single send contract (throw `MessageException` on a provider failure, no
+v8 keeps the 6.x send behaviour, except B8-10. The single send contract (throw `MessageException` on a provider failure, no
 retries) arrives on v10 (ADR 0005). Status codes per error code arrive on v10; on v8 `MessageException` is HTTP 500.
 
 ## 6. Logging and redaction

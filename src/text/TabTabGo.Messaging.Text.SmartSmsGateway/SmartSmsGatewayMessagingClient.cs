@@ -88,16 +88,20 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
             var failedAnswers = 0;
             foreach (var responsesToken in responsesTokens)
             {
-                if (responsesToken.First == null) continue;
-                messageIds.Add(responsesToken.First["messageid"]?.ToString());
-                if (responsesToken.First["status"]?.ToString() != "OK")
+                // Every answer is read (one per recipient), so a mixed result is counted as it is.
+                foreach (var answer in responsesToken.Children())
                 {
-                    failedAnswers++;
-                    errorMessageBuilder.Append(responsesToken.First["error"]?.ToString());
-                }
-                else
-                {
-                    okAnswers++;
+                    var id = answer["messageid"]?.ToString();
+                    if (id != null) messageIds.Add(id);
+                    if (answer["status"]?.ToString() != "OK")
+                    {
+                        failedAnswers++;
+                        errorMessageBuilder.Append(answer["error"]?.ToString());
+                    }
+                    else
+                    {
+                        okAnswers++;
+                    }
                 }
             }
 

@@ -64,7 +64,7 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
             var messageIds = new List<string>();
 
             message.receiver = new JArray(recipients.ToArray());
-            message.sender = _options.SenderId;
+            message.sender = from; // the `from` argument, with the configured SenderId as the fallback (set at the top of the method)
 
             var jRequest = JObject.FromObject(new
             {
@@ -84,18 +84,33 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
                 : JObject.Parse(strResponseMessage);
             var responsesTokens = responseMessage.SelectTokens("$.data.responses");
             var errorMessageBuilder = new StringBuilder();
+            var okAnswers = 0;
+            var failedAnswers = 0;
             foreach (var responsesToken in responsesTokens)
             {
                 if (responsesToken.First == null) continue;
                 messageIds.Add(responsesToken.First["messageid"]?.ToString());
                 if (responsesToken.First["status"]?.ToString() != "OK")
                 {
+                    failedAnswers++;
                     errorMessageBuilder.Append(responsesToken.First["error"]?.ToString());
+                }
+                else
+                {
+                    okAnswers++;
                 }
             }
 
             var responseStatus = responseMessage.SelectToken("$.data.status")?.Value<string>();
             if (responseStatus is "OK" or "SUCCESS")
+            {
+                // The top-level status says the gateway accepted the request, not that a number was reached: when every per-recipient answer failed, nothing was sent.
+                if (failedAnswers > 0 && okAnswers == 0)
+                {
+                    throw new MessageException(errorMessageBuilder.Length > 0 ? errorMessageBuilder.ToString() : "The gateway rejected every recipient",
+                        code: "MESSAGING_TEXT_SSG_SEND_ERROR");
+                }
+
                 return new MessageResult()
                 {
                     IdentifierToken = messageIds.ToArray(),
@@ -103,9 +118,13 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
                     Properties = new Dictionary<string, object>()
                     {
                         {"status", responseStatus},
+                        // A partial success (some recipients failed) is a success; the failures are counted like the Twilio sender does.
+                        {"failed", failedAnswers},
                         {"error", new MessageException(errorMessageBuilder.ToString()).Detail} // the gateway text: redacted and capped, never raw
                     }
                 };
+            }
+
             if (errorMessageBuilder.Length > 0)
             {
                 throw new MessageException(errorMessageBuilder.ToString(),

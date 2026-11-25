@@ -39,4 +39,14 @@ public class ImapRegistrationTests : OfflineTest
 
         Assert.Contains(DiHelper.StartupFailures(provider), f => f.Contains(missing));
     }
+
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("-00:00:01")]
+    public void NonPositiveTimeout_FailsStartupValidation(string timeout)
+    {
+        using var provider = DiHelper.Provider(s => s.AddTabTabGoImapEmail(DiHelper.Section(("Server", "h"), ("UserName", "u"), ("Password", "p"), ("Timeout", timeout))));
+
+        Assert.Contains(DiHelper.StartupFailures(provider), f => f.Contains("Timeout"));
+    }
 }

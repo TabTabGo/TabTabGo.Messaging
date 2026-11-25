@@ -114,4 +114,65 @@ public class EmailRound2Tests : OfflineTest
         Assert.Equal(new[] { MessageEvent.Draft, MessageEvent.Fail }, service.Events);
         Assert.Equal(CancellationToken.None, service.StatusTokens[1]);
     }
+
+    private sealed class FromClient : BaseEmailMessagingClient
+    {
+        public MailAddress? From { get; private set; }
+
+        public FromClient(EmailConfiguration config)
+            : base(NullLogger<BaseEmailMessagingClient>.Instance, Options.Create(config), null)
+        {
+        }
+
+        public override Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to, IEnumerable<MailAddress>? cc,
+            IEnumerable<MailAddress>? bcc, string subject, string body, bool isBodyHtml, List<KeyValuePair<string, Stream>>? files,
+            MessagePriority messagePriority = MessagePriority.Normal, CancellationToken cancellationToken = default)
+        {
+            From = from;
+            return Task.FromResult(new MessageResult { Succeeded = true });
+        }
+    }
+
+    [Fact]
+    public async Task SendEmail_StringOverload_WithoutFromEmail_IsTheDocumentedArgumentException()
+    {
+        var client = new FromClient(new EmailConfiguration());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => client.SendEmail(new[] { "to@example.test" }, null, null, "s", "b", false, null));
+    }
+
+    [Fact]
+    public async Task SendEmail_StringOverload_KeepsTheConfiguredDisplayName()
+    {
+        var client = new FromClient(new EmailConfiguration { FromEmail = "default@example.test", FromEmailDisplay = "Default Sender" });
+
+        await client.SendEmail(new[] { "to@example.test" }, null, null, "s", "b", false, null);
+
+        Assert.Equal("default@example.test", client.From!.Address);
+        Assert.Equal("Default Sender", client.From.DisplayName);
+    }
+
+    [Fact]
+    public async Task SendMessage_Cancelled_RecordsFailWithNone_AndRethrowsTheCancellationUnwrapped()
+    {
+        var service = new RecordingMessageService<EmailMessage>();
+        using var cts = new CancellationTokenSource();
+        var client = new Client(service) { Behaviour = _ => { cts.Cancel(); throw new OperationCanceledException(cts.Token); } };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.SendMessage(Email(), cts.Token));
+
+        var failIndex = service.Events.IndexOf(MessageEvent.Fail);
+        Assert.True(failIndex >= 0);
+        Assert.Equal(CancellationToken.None, service.StatusTokens[failIndex]);
+    }
+
+    [Fact]
+    public async Task SendMessage_CancelledAndTheFailStatusThrows_StillRethrowsTheCancellation()
+    {
+        var service = new RecordingMessageService<EmailMessage> { ThrowOn = e => e == MessageEvent.Fail };
+        using var cts = new CancellationTokenSource();
+        var client = new Client(service) { Behaviour = _ => { cts.Cancel(); throw new OperationCanceledException(cts.Token); } };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.SendMessage(Email(), cts.Token));
+    }
 }

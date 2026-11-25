@@ -92,4 +92,28 @@ public class TextRound2Tests : OfflineTest
         Assert.True(failIndex >= 0);
         Assert.Equal(CancellationToken.None, service.StatusTokens[failIndex]);
     }
+
+    [Fact]
+    public async Task SendMessage_Cancelled_RecordsFailWithNone_AndRethrowsTheCancellationUnwrapped()
+    {
+        var service = new RecordingMessageService<TextMessage>();
+        using var cts = new CancellationTokenSource();
+        var client = new Client(service) { Behaviour = _ => { cts.Cancel(); throw new OperationCanceledException(cts.Token); } };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.SendMessage(Text(), cts.Token));
+
+        var failIndex = service.Events.IndexOf(MessageEvent.Fail);
+        Assert.True(failIndex >= 0);
+        Assert.Equal(CancellationToken.None, service.StatusTokens[failIndex]);
+    }
+
+    [Fact]
+    public async Task SendMessage_CancelledAndTheFailStatusThrows_StillRethrowsTheCancellation()
+    {
+        var service = new RecordingMessageService<TextMessage> { ThrowOn = e => e == MessageEvent.Fail };
+        using var cts = new CancellationTokenSource();
+        var client = new Client(service) { Behaviour = _ => { cts.Cancel(); throw new OperationCanceledException(cts.Token); } };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.SendMessage(Text(), cts.Token));
+    }
 }

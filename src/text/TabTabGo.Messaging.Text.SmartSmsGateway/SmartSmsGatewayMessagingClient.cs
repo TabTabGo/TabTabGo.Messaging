@@ -113,6 +113,8 @@ public class SmartSmsGatewayMessagingClient : BaseTextMessagingClient
         var responseMessage = string.IsNullOrEmpty(responseText) ? new JObject() : JObject.Parse(responseText);
         var messageIds = new List<string>();
         var errors = new StringBuilder();
+        var okAnswers = 0;
+        var failedAnswers = 0;
         // MSG-52: every answer is read, not only the first.
         foreach (var answerList in responseMessage.SelectTokens("$.data.responses"))
         {
@@ -122,7 +124,12 @@ public class SmartSmsGatewayMessagingClient : BaseTextMessagingClient
                 if (id != null) messageIds.Add(id);
                 if (answer["status"]?.ToString() != "OK")
                 {
+                    failedAnswers++;
                     errors.Append(answer["error"]?.ToString());
+                }
+                else
+                {
+                    okAnswers++;
                 }
             }
         }
@@ -130,6 +137,12 @@ public class SmartSmsGatewayMessagingClient : BaseTextMessagingClient
         var responseStatus = responseMessage.SelectToken("$.data.status")?.Value<string>();
         if (responseStatus is "OK" or "SUCCESS")
         {
+            // The top-level status says the gateway accepted the request, not that a number was reached: when every per-recipient answer failed, nothing was sent.
+            if (failedAnswers > 0 && okAnswers == 0)
+            {
+                throw new MessageException(errors.Length > 0 ? errors.ToString() : "The gateway rejected every recipient", code: "MESSAGING_TEXT_SSG_SEND_ERROR");
+            }
+
             return new MessageResult
             {
                 IdentifierToken = messageIds.ToArray(),
@@ -137,6 +150,8 @@ public class SmartSmsGatewayMessagingClient : BaseTextMessagingClient
                 Properties = new Dictionary<string, object>
                 {
                     { "status", responseStatus },
+                    // A partial success (some recipients failed) is a success; the failures are counted like the Twilio sender does.
+                    { "failed", failedAnswers },
                     // The gateway's own error text: redacted and capped like every other provider text (never raw).
                     { "error", new MessageException(errors.ToString()).Detail },
                 },

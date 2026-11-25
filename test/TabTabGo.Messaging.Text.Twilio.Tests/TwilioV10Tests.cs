@@ -198,4 +198,43 @@ public class TwilioV10Tests : OfflineTest
         Assert.DoesNotContain("971501234567", log.Text);
         Assert.DoesNotContain("482913", log.Text);
     }
+
+    private static string Param(Request request, string name)
+    {
+        foreach (var (field, value) in request.PostParams)
+        {
+            if (field == name)
+            {
+                return value;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    [Theory]
+    [InlineData("+10000000000", "whatsapp:+10000000000")]
+    [InlineData("whatsapp:+10000000000", "whatsapp:+10000000000")]
+    [InlineData("WhatsApp:+10000000000", "WhatsApp:+10000000000")]
+    public async Task WhatsApp_Prefix_IsAddedOnlyWhenMissing_ForSenderAndRecipient(string sender, string expectedFrom)
+    {
+        var (rest, seen) = Rest();
+        var client = new TwilioWhatsAppMessagingClient(Options.Create(Config(sender: sender)), new CapturingLogger<TwilioSmsMessagingClient>(), null, rest.Object);
+
+        await client.SendText(new[] { "whatsapp:" + Number, "+15550100" }, "hi");
+
+        Assert.Equal(2, seen.Count);
+        Assert.All(seen, r => Assert.Equal(expectedFrom, Param(r, "From")));
+        Assert.Equal(new[] { "whatsapp:+15550100", "whatsapp:" + Number }.OrderBy(x => x), seen.Select(r => Param(r, "To")).OrderBy(x => x));
+    }
+
+    [Fact]
+    public async Task Send_FailedWithoutAnErrorCode_UsesTheUnknownCode_NotABareTwilioPrefix()
+    {
+        var (rest, _) = Rest(r => new Response(HttpStatusCode.Created, "{\"sid\":\"SM1\",\"status\":\"failed\",\"error_code\":null,\"error_message\":null}"));
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => Sms(rest).SendText(new[] { Number }, "hi"));
+
+        Assert.Equal("TWILIO_UNKNOWN", ex.Code);
+    }
 }

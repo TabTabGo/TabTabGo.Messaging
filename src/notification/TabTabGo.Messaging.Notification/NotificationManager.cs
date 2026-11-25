@@ -177,8 +177,9 @@ public class NotificationManager : INotificationMessaging
 
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception)
         {
+            // Cancellation included (the same as email and text): Fail is recorded with CancellationToken.None, then the original exception propagates unwrapped.
             if (record)
             {
                 await RecordFailAsync(message).ConfigureAwait(false);

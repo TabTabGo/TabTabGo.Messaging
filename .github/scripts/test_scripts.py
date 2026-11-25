@@ -126,6 +126,31 @@ class InspectTests(unittest.TestCase):
             errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")
             self.assertTrue(any("nuspec version 9.9.9" in e for e in errors), errors)
 
+    def rewrite_nuspec(self, folder: Path, new_text: bytes):
+        pkg = sorted(folder.glob("*.nupkg"))[0]
+        with zipfile.ZipFile(pkg) as z:
+            data = {n: z.read(n) for n in z.namelist()}
+        with zipfile.ZipFile(pkg, "w") as z:
+            for n, b in data.items():
+                z.writestr(n, new_text if n.endswith(".nuspec") and "/" not in n else b)
+
+    def test_a_nuspec_without_metadata_or_malformed_fails_with_a_clear_error_not_a_traceback(self):
+        for text, expected in (
+            (b'<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"></package>', "no metadata element"),
+            (b'<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata></metadata></package>', "no id"),
+            (b"<package><metadata>", "not well-formed XML"),
+        ):
+            for with_version in (False, True):
+                with self.subTest(expected=expected, with_version=with_version):
+                    with tempfile.TemporaryDirectory() as d:
+                        folder = Path(d)
+                        make(folder)
+                        self.rewrite_nuspec(folder, text)
+                        version = sorted(folder.glob("*.nupkg"))[0].name.split(".")[-4:-1] if with_version else None
+                        version = ".".join(version) if version else None
+                        errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", False, version)
+                        self.assertTrue(any(expected in e for e in errors), errors)
+
     def test_zero_or_two_root_nuspec_files_fail_closed(self):
         for extra in (0, 2):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as d:

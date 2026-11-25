@@ -287,7 +287,7 @@ pattern-based filter for provider error text. It masks the shapes listed above a
   carriage return, U+2028, U+2029 or NEL as the line break after a scheme (LF and CRLF are handled); a next-line token padded with a single `=` followed by more text on that line
   (`Authorization: ApiKey` newline `Zm9v...MA= trailing`); a processing instruction between an element start tag and its text.
 - Patch list (deferred, the filter is frozen): `MessageRedaction.Redact` handles a regex timeout only; a broader `catch (Exception) { return "[redacted]"; }` hardening is deferred to the next patch.
-- Patch list (deferred, from the review fix round): a SmartSmsGateway answer whose `responses` is an array inside an array is not read; a display name that contains `"` arrives with literal backslashes after `MailAddress` formatting; an IMAP `Timeout` below one millisecond is rounded to zero by MailKit.
+- Patch list (deferred, from the review fix round): a SmartSmsGateway `responses` entry that is itself an array throws a raw `ArgumentException` instead of a `MessageException`; a display name that contains `"` arrives with literal backslashes after `MailAddress` formatting; an IMAP `Timeout` below one millisecond is truncated to 0 ms by the client and times out at once (the validator should require at least 1 ms).
 - An `Authorization:` header value runs to the end of its line: it swallows the start tag of a credential element that begins later on that line, so the value of that element,
   when it is on the NEXT line, is not masked (`Authorization: ApiKey, <setting name="Password">` newline `<value>x</value>`: the value stays).
 

@@ -153,7 +153,17 @@ public class SmtpEmailMessagingClient : BaseEmailMessagingClient
             }
 
             await client.SendAsync(mime, cancellationToken).ConfigureAwait(false);
-            await client.DisconnectAsync(true, cancellationToken).ConfigureAwait(false);
+
+            // The relay has accepted the message: the send is DELIVERED from here on. A QUIT or socket failure while disconnecting must never turn it into a failed
+            // send (the caller would retry and the recipient would get a duplicate); `using` disposes the client either way. Type name only: never the message.
+            try
+            {
+                await client.DisconnectAsync(true, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception disconnectError)
+            {
+                _smtpLogger.LogWarning("SMTP disconnect after a delivered message failed: {ExceptionType}", disconnectError.GetType().Name);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

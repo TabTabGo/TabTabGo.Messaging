@@ -95,6 +95,24 @@ public class SmtpSendTests : OfflineTest
     }
 
     [Fact]
+    public async Task Send_DisconnectFailsAfterTheRelayAccepted_StillSucceeds_AndLogsOnlyTheTypeName()
+    {
+        var rig = new Rig();
+        rig.Client.Setup(c => c.DisconnectAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("QUIT dropped for secret.person@example.test"));
+        var logger = new CapturingLogger<SmtpEmailMessagingClient>();
+
+        var result = await Send(Client(rig, null, logger));
+
+        Assert.True(result.Succeeded);
+        Assert.Null(result.Exception);
+        Assert.Single(rig.Sent);
+        Assert.Contains("IOException", logger.Text);
+        Assert.DoesNotContain("secret.person", logger.Text);
+        rig.Client.Verify(c => c.Dispose(), Times.Once);
+    }
+
+    [Fact]
     public async Task Send_PlainText_HasATextBody()
     {
         var rig = new Rig();

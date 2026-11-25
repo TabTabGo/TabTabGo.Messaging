@@ -49,4 +49,35 @@ public class NotificationRound2Tests : OfflineTest
 
         Assert.Equal(CancellationToken.None, service.StatusTokens[service.Events.IndexOf(MessageEvent.Fail)]);
     }
+
+    [Fact]
+    public async Task Notify_Cancelled_RecordsFailWithNone_AndRethrowsTheCancellationUnwrapped()
+    {
+        var service = new RecordingMessageService<NotificationMessage>();
+        using var cts = new CancellationTokenSource();
+        var manager = Manager(service, _ =>
+        {
+            cts.Cancel();
+            throw new OperationCanceledException(cts.Token);
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.Notify(new[] { Device() }, "body", "title", cancellationToken: cts.Token));
+
+        Assert.Equal(new[] { MessageEvent.Draft, MessageEvent.Fail }, service.Events);
+        Assert.Equal(CancellationToken.None, service.StatusTokens[service.Events.IndexOf(MessageEvent.Fail)]);
+    }
+
+    [Fact]
+    public async Task Notify_CancelledAndTheFailStatusThrows_StillRethrowsTheCancellation()
+    {
+        var service = new RecordingMessageService<NotificationMessage> { ThrowOn = e => e == MessageEvent.Fail };
+        using var cts = new CancellationTokenSource();
+        var manager = Manager(service, _ =>
+        {
+            cts.Cancel();
+            throw new OperationCanceledException(cts.Token);
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.Notify(new[] { Device() }, "body", "title", cancellationToken: cts.Token));
+    }
 }

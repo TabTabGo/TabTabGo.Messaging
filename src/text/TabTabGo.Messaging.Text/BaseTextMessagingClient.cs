@@ -106,7 +106,18 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
             _logger.LogTrace("Message {MessageId} sent to {RecipientCount} recipients", message.Id, numbers.Count);
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            // A cancelled send is a failed send: the row must not stay at Created (the same as email). Recorded with CancellationToken.None, then the
+            // cancellation propagates unwrapped.
+            if (record)
+            {
+                await RecordFailAsync(message).ConfigureAwait(false);
+            }
+
+            throw;
+        }
+        catch (Exception ex)
         {
             // A MessageException is already redacted (its text is safe to log); any other exception can carry the number or
             // the body, so only its type is logged.

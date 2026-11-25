@@ -57,7 +57,7 @@ internal static class TwilioSender
         {
             var resource = await MessageResource.CreateAsync(options, client).WaitAsync(cancellationToken).ConfigureAwait(false);
             return resource.Status == MessageResource.StatusEnum.Failed
-                ? new Outcome(resource.Sid, "TWILIO_" + resource.ErrorCode,
+                ? new Outcome(resource.Sid, "TWILIO_" + (resource.ErrorCode?.ToString() ?? "UNKNOWN"),
                     $"Twilio {channel} failed: Sid={resource.Sid}, ErrorCode={resource.ErrorCode}, Message={resource.ErrorMessage}")
                 : new Outcome(resource.Sid, null, null);
         }

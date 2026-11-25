@@ -55,6 +55,13 @@ public class TwilioWhatsAppMessagingClient : BaseTextMessagingClient
         _restClient = new Lazy<ITwilioRestClient>(() => restClientFactory(_options), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
+    // A configured sender may already carry the channel prefix (whatsapp:+1...): it is added only when missing, for the sender and the recipient.
+    internal static string WithPrefix(string? number)
+    {
+        var value = (number ?? string.Empty).Trim();
+        return value.StartsWith("whatsapp:", StringComparison.OrdinalIgnoreCase) ? value : "whatsapp:" + value;
+    }
+
     /// <summary>The REST client in use (tests).</summary>
     internal ITwilioRestClient RestClient => _restClient.Value;
 
@@ -69,10 +76,10 @@ public class TwilioWhatsAppMessagingClient : BaseTextMessagingClient
 
         CreateMessageOptions Build(string to)
         {
-            var messageOptions = new CreateMessageOptions(new PhoneNumber($"whatsapp:{to}")) { Body = body };
+            var messageOptions = new CreateMessageOptions(new PhoneNumber(WithPrefix(to))) { Body = body };
             if (string.IsNullOrEmpty(_options.MessagingServiceSid))
             {
-                messageOptions.From = new PhoneNumber($"whatsapp:{from}");
+                messageOptions.From = new PhoneNumber(WithPrefix(from));
             }
             else
             {

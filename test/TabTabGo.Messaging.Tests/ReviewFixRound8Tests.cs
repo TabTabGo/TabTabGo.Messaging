@@ -48,6 +48,19 @@ public class ReviewFixRound8Tests : OfflineTest
     }
 
     [Fact]
+    public async Task SmartSms_TopLevelOkAndOneAnswerFailedOfTwo_IsASuccess_WithTheFailedCountOfOne()
+    {
+        var handler = new RecordedHttpMessageHandler().Respond(HttpStatusCode.OK,
+            "{\"data\":{\"status\":\"OK\",\"responses\":[{\"messageid\":\"a\",\"status\":\"OK\"},{\"status\":\"ERROR\",\"error\":\"invalid number\"}]}}");
+
+        var result = await Smart(handler).SendText(new[] { "+1", "+2" }, "hi");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, Convert.ToInt32(result.Properties["failed"]));
+        Assert.Equal(new[] { "a" }, (string[])result.IdentifierToken);
+    }
+
+    [Fact]
     public async Task SmartSms_TopLevelOkAndAllAnswersOk_HasNoFailures()
     {
         var handler = new RecordedHttpMessageHandler().Respond(HttpStatusCode.OK,

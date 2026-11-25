@@ -20,7 +20,7 @@ registered together with different servers; `IOptions<EmailConfiguration>` still
 
 ## Configure
 
-`ImapConfiguration` / `EmailConfiguration`: `Server`, `ServerPort`, `EnableSSL`, `Security` (`Auto` follows `EnableSSL`: implicit TLS, or STARTTLS when offered when it is false; `StartTls` requires STARTTLS and fails instead of falling back to clear text; `SslOnConnect`; `None`), `UserName`, `Password` (from your secret store), `AllowInvalidCertificates` (default false; self-signed dev servers only), `Timeout`.
+`ImapConfiguration` / `EmailConfiguration`: `Server`, `ServerPort`, `EnableSSL`, `Security` (`Auto` follows `EnableSSL`: implicit TLS, or STARTTLS when offered when it is false; `StartTls` requires STARTTLS and fails instead of falling back to clear text; `SslOnConnect`; `None`), `UserName`, `Password` (from your secret store), `AllowInvalidCertificates` (default false; self-signed dev servers only), `Timeout` (must be positive; `InfiniteTimeSpan` is refused at start-up by design: MailKit would accept it, but unbounded network calls are not allowed).
 
 ## Use
 

@@ -72,7 +72,7 @@ namespace TabTabGo.Messaging.Notification.Expo
                 try
                 {
                     response = await client.PostAsync(config.PushUrl,
-                        new StringContent(body.ToString(), System.Text.Encoding.UTF8, "application/json"));
+                        new StringContent(body.ToString(), System.Text.Encoding.UTF8, "application/json"), cancellationToken);
                 }
                 catch (Exception ex)
                 {

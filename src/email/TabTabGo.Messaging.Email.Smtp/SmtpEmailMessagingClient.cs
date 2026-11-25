@@ -11,6 +11,7 @@ using System.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TabTabGo.Messaging.Enums;
+using TabTabGo.Messaging.Exceptions;
 using TabTabGo.Messaging.Models;
 
 namespace TabTabGo.Messaging.Email.Smtp
@@ -248,9 +249,9 @@ namespace TabTabGo.Messaging.Email.Smtp
             {
                 //TODO Add TTG error handler number
                 result.Succeeded = false;
-                string msg = $@"Failed to send email. {x.ToString()}";
-                result.Exception = new Exception(msg, x);
-                RaiseError(msg, result.IdentifierToken);
+                // A MessageException (redacted Detail, redacted inner copy): a caller that logs result.Exception cannot leak an address or a server reply.
+                result.Exception = new MessageException($"Failed to send email. {x.GetType().Name}: {x.Message}", x, "SEND_MESSAGE_EMAIL_FAILED");
+                RaiseError(((MessageException) result.Exception).Detail, result.IdentifierToken);
             }
 
             //while calling async, ignore this result, and use the one supplied in OnSuccess/OnError callbacks
@@ -283,7 +284,7 @@ namespace TabTabGo.Messaging.Email.Smtp
                 {
                     IdentifierToken = identifierToken,
                     Succeeded = false,
-                    Exception = new Exception(message)
+                    Exception = new MessageException(message, "SEND_MESSAGE_EMAIL_FAILED") // the text is redacted by the exception
                 };
                 errorCallback.Invoke(result);
             }
@@ -301,7 +302,7 @@ namespace TabTabGo.Messaging.Email.Smtp
             if ((e.Cancelled || e.Error != null) && errorCallback != null)
             {
                 result.Succeeded = false;
-                result.Exception = e.Error;
+                result.Exception = MessageException.Sanitize(e.Error);
 
                 if (errorCallback != null)
                     errorCallback.Invoke(result);

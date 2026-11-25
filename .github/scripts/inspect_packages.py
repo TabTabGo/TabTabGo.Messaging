@@ -45,10 +45,10 @@ def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool, 
             if not nuspec_name:
                 continue
             names = z.namelist()
-            root = ET.fromstring(z.read(nuspec_name))
-            ns = {"n": root.tag.split("}")[0].strip("{")}
-            meta = root.find("n:metadata", ns)
-            pid = meta.findtext("n:id", namespaces=ns)
+            parsed = read_metadata(z, nuspec_name, pkg.name, errors)
+            if parsed is None:
+                continue
+            meta, ns, pid = parsed
             ids.add(pid)
             if not any(n.startswith(f"lib/{tfm}/") for n in names):
                 errors.append(f"{pid}: no lib/{tfm}/ folder")
@@ -72,7 +72,7 @@ def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool, 
                     errors.append(f"{pid}: TabTabGo.Core range '{dep_range}' != '{core_range}'")
                 if stable and "-" in lower_bound(dep_range):
                     errors.append(f"{pid}: stable package has pre-release/-local dependency {dep_id} {dep_range}")
-    if core_declared is not None and "TabTabGo.Messaging" in ids and "TabTabGo.Messaging" not in core_declared:
+    if "TabTabGo.Messaging" in ids and "TabTabGo.Messaging" not in core_declared:
         errors.append("TabTabGo.Messaging does not declare a TabTabGo.Core dependency")
     if ids and ids != EXPECTED_IDS:
         errors.append(f"package ids differ: missing {sorted(EXPECTED_IDS - ids)}, unexpected {sorted(ids - EXPECTED_IDS)}")
@@ -94,6 +94,26 @@ def root_nuspec(z: zipfile.ZipFile, name: str, errors: list):
     return roots[0]
 
 
+def read_metadata(z: zipfile.ZipFile, nuspec_name: str, name: str, errors: list):
+    """(metadata element, namespace map, package id) of the root nuspec, or None with a clear error: malformed XML, no metadata element or no id
+    must fail closed with a readable message, never as a traceback."""
+    try:
+        root = ET.fromstring(z.read(nuspec_name))
+    except ET.ParseError as ex:
+        errors.append(f"{name}: the nuspec is not well-formed XML ({ex})")
+        return None
+    ns = {"n": root.tag.split("}")[0].strip("{")}
+    meta = root.find("n:metadata", ns)
+    if meta is None:
+        errors.append(f"{name}: the nuspec has no metadata element")
+        return None
+    pid = meta.findtext("n:id", namespaces=ns)
+    if not pid:
+        errors.append(f"{name}: the nuspec metadata has no id")
+        return None
+    return meta, ns, pid
+
+
 def version_errors(folder: Path, version: str) -> list:
     """Every package file of the folder: the name is <id>.<version>.nupkg|snupkg and the nuspec says <version>. Fails closed on an empty version,
     on a file that is not a zip, and on zero or several root nuspec files."""
@@ -112,13 +132,12 @@ def version_errors(folder: Path, version: str) -> list:
                 if nuspec:
                     # The nuspec is the one `dotnet pack` wrote in the tag run (stdlib ElementTree does not resolve external entities; anyone who can
                     # change this file can already change what is published), so the stdlib parser is enough here.
-                    root = ET.fromstring(z.read(nuspec))
-                    ns = {"n": root.tag.split("}")[0].strip("{")}
-                    meta = root.find("n:metadata", ns)
-                    pid = meta.findtext("n:id", namespaces=ns)
-                    declared = meta.findtext("n:version", namespaces=ns)
-                    if declared != version:
-                        errors.append(f"{f.name}: nuspec version {declared} != {version}")
+                    parsed = read_metadata(z, nuspec, f.name, errors)
+                    if parsed is not None:
+                        meta, ns, pid = parsed
+                        declared = meta.findtext("n:version", namespaces=ns)
+                        if declared != version:
+                            errors.append(f"{f.name}: nuspec version {declared} != {version}")
         if pid is None:  # no readable nuspec: the id is what the name says
             pid = stem[: -len(version) - 1] if stem.endswith("." + version) else stem
         if f.name != f"{pid}.{version}{suffix}":

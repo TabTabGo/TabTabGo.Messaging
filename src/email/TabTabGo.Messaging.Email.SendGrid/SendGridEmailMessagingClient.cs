@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using SendGrid;
+using TabTabGo.Messaging.Exceptions;
 using System.Threading;
 
 using Microsoft.Extensions.Logging;
@@ -117,7 +118,7 @@ namespace TabTabGo.Messaging.Email.SendGrid
             else
             {
                 var data = await response.Body.ReadAsStringAsync();
-                return new MessageResult {Exception = new Exception(data), Succeeded = false};
+                return new MessageResult {Exception = new MessageException(data, "SEND_MESSAGE_EMAIL_FAILED"), Succeeded = false}; // redacted: the provider body can carry addresses
             }
         }
 

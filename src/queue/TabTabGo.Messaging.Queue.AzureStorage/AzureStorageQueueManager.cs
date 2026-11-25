@@ -44,14 +44,14 @@ namespace TabTabGo.Messaging.Queue.AzureStorage
                 }
                 
                 // Get queue... create if does not exist.
-                _logger.Log(LogLevel.Information, "Adding message " + message.ToString() + " to queue " + queueName);
+                _logger.LogInformation("Adding a message to queue {QueueName}", queueName); // never the payload (B10-13)
                 var queueClient = _queueClientFactory(Configuration.ConnectionString, queueName);
                 await queueClient.CreateIfNotExistsAsync(new Dictionary<string, string>(), cancellationToken);
                 if (queueClient.Exists(cancellationToken))
                 {
                     await queueClient.SendMessageAsync(JsonConvert.SerializeObject(message), cancellationToken);
                 }
-                _logger.Log(LogLevel.Information, "Message " + message.ToString() + "added to queue " + queueName);
+                _logger.LogInformation("Message added to queue {QueueName}", queueName);
             }
             catch (Exception ex)
             {

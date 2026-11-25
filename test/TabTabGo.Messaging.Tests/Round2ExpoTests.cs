@@ -64,4 +64,29 @@ public class Round2ExpoTests : OfflineTest
 
         Assert.Equal(expected, ((MessageException)results[users[0]].Exception!).Code);
     }
+
+    private sealed class HangUntilCancelled : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task Push_PassesTheCancellationTokenToThePost()
+    {
+        var provider = new ExpoNotificationProvider(
+            Options.Create(new ExpoConfiguration { PushUrl = "https://push.example.test/send", MaxMessageSendPerRequest = 100 }),
+            () => new HttpClient(new HangUntilCancelled(), disposeHandler: false));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+
+        var push = provider.PushNotification(Users(1), new NotificationMessage { Subject = "s", Body = "b" }, cts.Token);
+        var finished = await Task.WhenAny(push, Task.Delay(TimeSpan.FromSeconds(20)));
+
+        Assert.Same(push, finished); // without the token the post would wait for the HttpClient timeout
+        var results = await push;
+        Assert.All(results.Values, r => Assert.False(r.Succeeded));
+    }
 }

@@ -20,7 +20,7 @@ services.AddTabTabGoSmtpEmail(configuration.GetSection("Email"));   // or o => {
 
 ## Configure
 
-`EmailConfiguration`: `Server`, `ServerPort` (0 selects 587 with SSL and 25 without), `EnableSSL`, `Security` (`Auto`: port 465 is implicit TLS, other ports use STARTTLS; or `None`, `StartTls`, `SslOnConnect`), `UserName`, `Password` (from your secret store), `AllowInvalidCertificates` (default false, logs a warning), `Timeout` (30 s), `FromEmail`, `FromEmailDisplay`.
+`EmailConfiguration`: `Server`, `ServerPort` (0 selects 587 with SSL and 25 without), `EnableSSL`, `Security` (`Auto`: port 465 is implicit TLS, other ports use STARTTLS; or `None`, `StartTls`, `SslOnConnect`), `UserName`, `Password` (from your secret store), `AllowInvalidCertificates` (default false, logs a warning), `Timeout` (30 s), `FromEmail`, `FromEmailDisplay`. **On 10 / 11 `AllowInvalidCertificates` also disables SMTP server-certificate validation** (it was IMAP-only on 8.0.1), and a warning is logged on each send; a host that set it only for IMAP must bind IMAP and SMTP to separate configuration sections.
 
 ## Use
 
@@ -39,7 +39,7 @@ No retry. The callback overloads await the send. `successCallback` / `errorCallb
 
 ## Changelog
 
-- **11.0.0-rc.1** - net11.0; `TabTabGo.Core` `[11.0.0, 12.0.0)`; Microsoft.Extensions 11.0.0. No API change relative to 10.0.0.
+- **11.0.0** - net11.0; `TabTabGo.Core` `[11.0.0, 12.0.0)`; Microsoft.Extensions 11.0.0. No API change relative to 10.0.0.
 - **10.0.0** - net10.0 line: `TabTabGo.Core` `[10.0.0, 11.0.0)`; see the solution README (section 4) for the migration table of this release.
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.

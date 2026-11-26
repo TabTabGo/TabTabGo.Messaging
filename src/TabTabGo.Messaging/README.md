@@ -38,7 +38,7 @@ code (400, 404, 502, 503; 500 otherwise); `MessagingErrorCodes` lists the codes.
 
 ## Changelog
 
-- **11.0.0-rc.1** - net11.0; `TabTabGo.Core` `[11.0.0, 12.0.0)`; Microsoft.Extensions 11.0.0. No API change relative to 10.0.0.
+- **11.0.0** - net11.0; `TabTabGo.Core` `[11.0.0, 12.0.0)`; Microsoft.Extensions 11.0.0. No API change relative to 10.0.0.
   The redaction filter is best effort and not complete: it does not mask secrets under other names, JSON embedded two or more levels
   deep, array elements after the first, quoted Bearer tokens, keys that contain a space or `\/` escapes. Treat `Detail` as an internal
   diagnostic (solution README, section 6).

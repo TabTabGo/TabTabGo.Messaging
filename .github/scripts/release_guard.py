@@ -2,8 +2,8 @@
 """Release guard (spec 8.3, ADR 0006): validates a release tag before anything is built or published.
 
 Checks: tag syntax (ASCII digits, no leading zeros, one line); the tagged commit is on origin/releases/vMAJ.MIN.x/*; Directory.Build.props TargetFramework is
-netMAJ.0; the tag is a stable vMAJOR.MINOR.PATCH (pre-release suffixes and build metadata are refused) and equals VersionPrefix; the global.json SDK major equals MAJ. Writes `version` and `prerelease`
-to $GITHUB_OUTPUT. With --stable-only the tag must not be a pre-release (used by the dispatch publish).
+netMAJ.0; the tag is a stable vMAJOR.MINOR.PATCH (pre-release suffixes and build metadata are refused) and equals VersionPrefix; the global.json SDK major equals MAJ. Writes `version`, `tfm` and `core_range`
+to $GITHUB_OUTPUT. --stable-only is accepted for the dispatch publish; every tag is stable-only now.
 """
 import argparse
 import json
@@ -59,9 +59,6 @@ def guard(tag: str, sha: str, root: Path, stable_only: bool, check_branch: bool 
     if not m:
         fail(f"tag {tag!r} refused: only stable vMAJOR.MINOR.PATCH tags are released (ASCII digits, no leading zeros, no pre-release suffix, no build metadata)")
     major, minor, patch = (int(m.group(i)) for i in (1, 2, 3))
-    prerelease = False  # kept as an output for the workflow: a pre-release tag cannot pass the tag grammar any more
-    if stable_only and prerelease:
-        fail("this publish path accepts stable tags only")
 
     if check_branch:
         # No `git fetch` here: the checkout has fetch-depth 0 (every branch and tag), and with persist-credentials off a fetch would fail
@@ -74,7 +71,7 @@ def guard(tag: str, sha: str, root: Path, stable_only: bool, check_branch: bool 
     tfm = prop(root, "TargetFramework")
     if tfm != f"net{major}.0":
         fail(f"TargetFramework is {tfm} but the tag major {major} requires net{major}.0")
-    # The FULL tag version is compared with the declared version (prefix plus suffix), so a -rc tag can only pass with a matching suffix.
+    # The FULL tag version is compared with the declared version (prefix plus suffix), so a tag can only pass when it equals the declared version.
     prefix = prop(root, "VersionPrefix")
     suffix = optional_prop(root, "VersionSuffix")
     declared = prefix + (f"-{suffix}" if suffix else "")
@@ -84,7 +81,7 @@ def guard(tag: str, sha: str, root: Path, stable_only: bool, check_branch: bool 
     if int(sdk.split(".")[0]) != major:
         fail(f"global.json SDK {sdk} does not match tag major {major}")
 
-    return {"version": tag[1:], "prerelease": "true" if prerelease else "false", "tfm": tfm, "core_range": core_range(root)}
+    return {"version": tag[1:], "tfm": tfm, "core_range": core_range(root)}
 
 
 def main() -> int:

@@ -373,7 +373,7 @@ Three tiers (ADR 0004):
   `USE_TRUSTED_PUBLISHING`. **Owner action:** delete the `NUGET_KEY` secret after the first successful trusted publish.
 - `ci.yml` validates pull requests (never publishes, no secrets). `release.yml` runs on a `v*` tag, checks the tag
   against the release branch, the TFM, `VersionPrefix` and `global.json`, builds, tests, packs and inspects the 12
-  packages, then publishes (pre-releases automatically, stable releases after approval).
+  packages, then publishes (stable releases only, after approval).
 
 ## 9. License
 

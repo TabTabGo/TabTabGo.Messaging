@@ -14,7 +14,7 @@ public static class EmailSmtpServiceCollectionExtensions
     /// <summary>
     /// Registers <see cref="SmtpEmailMessagingClient"/> as <see cref="IEmailMessagingClient"/> (scoped) and the
     /// <see cref="ISmtpClientFactory"/> (singleton, kept if one is already registered). <c>Server</c> is required, <c>ServerPort</c>
-    /// must be 0 to 65535 and <c>Timeout</c> positive; a failure stops the host at start-up.
+    /// must be 0 to 65535 and <c>Timeout</c> at least 1 millisecond; a failure stops the host at start-up.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="section">The configuration section that holds the <see cref="EmailConfiguration"/>.</param>

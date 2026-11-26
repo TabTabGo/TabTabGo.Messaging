@@ -118,12 +118,21 @@ public class SmartSmsGatewayMessagingClient : BaseTextMessagingClient
         // MSG-52: every answer is read, not only the first.
         foreach (var answerList in responseMessage.SelectTokens("$.data.responses"))
         {
+            // "responses": null is "no answers" (R100); anything but an array (an object, a scalar) is a malformed reply.
+            if (answerList is not JArray)
+            {
+                if (answerList.Type == JTokenType.Null) continue;
+                throw new MessageException("SmartSmsGateway returned a responses value that is not an array", code: "MESSAGING_TEXT_SSG_SEND_ERROR");
+            }
+
             foreach (var answer in answerList.Children())
             {
-                // F1: an entry that is not an object (an array or a bare value) cannot be read by key; it is a malformed answer, not a crash.
+                // F1 / M1: an entry that is not an object counts as a failed answer, so the partial-success rule decides: an earlier delivered recipient is not discarded.
                 if (answer is not JObject)
                 {
-                    throw new MessageException("SmartSmsGateway returned an answer that is not an object", code: "MESSAGING_TEXT_SSG_SEND_ERROR");
+                    failedAnswers++;
+                    errors.Append("malformed answer");
+                    continue;
                 }
 
                 var id = answer["messageid"]?.ToString();

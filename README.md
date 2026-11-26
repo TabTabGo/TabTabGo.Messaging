@@ -146,6 +146,8 @@ Notes for 8.0.1 callers:
   are two entries), returns exactly one result per message, never throws for a request-level error body, an unreadable
   gateway page or a transport failure (those become failed results carrying a redacted `MessageException`);
   results follow the order of the messages sent.
+- **SmartSmsGateway malformed answers.** A `responses` entry that is not a JSON object (an array or a bare value) is a
+  `MessageException` (`MESSAGING_TEXT_SSG_SEND_ERROR`) instead of a raw `ArgumentException`.
 - **`NotificationManager.Notify(..., save: false)`** now honours the flag (it was always saved); `Broadcast(NotificationMessage,
   saveMessage: false)` counts failures and throws when every push failed.
 - Log privacy and masking (no message body, number, address or subject in logs and exception text; secrets masked) are

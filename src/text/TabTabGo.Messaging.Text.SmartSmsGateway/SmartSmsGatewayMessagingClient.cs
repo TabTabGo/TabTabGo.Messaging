@@ -91,6 +91,13 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
                 // Every answer is read (one per recipient), so a mixed result is counted as it is.
                 foreach (var answer in responsesToken.Children())
                 {
+                    // F1: an entry that is not an object (an array or a bare value) cannot be read by key; it is a malformed answer, not a crash.
+                    if (answer is not JObject)
+                    {
+                        throw new MessageException("SmartSmsGateway returned an answer that is not an object",
+                            code: "MESSAGING_TEXT_SSG_SEND_ERROR");
+                    }
+
                     var id = answer["messageid"]?.ToString();
                     if (id != null) messageIds.Add(id);
                     if (answer["status"]?.ToString() != "OK")

@@ -47,6 +47,19 @@ public class ReviewFixRound8Tests : OfflineTest
         Assert.Contains("invalid number", ex.Detail);
     }
 
+    [Theory]
+    [InlineData("[[{\"status\":\"OK\"}]]")]
+    [InlineData("[\"x\"]")]
+    [InlineData("[1]")]
+    public async Task SmartSms_AnAnswerThatIsNotAnObject_IsAMessageException(string responses)
+    {
+        var handler = new RecordedHttpMessageHandler().Respond(HttpStatusCode.OK, "{\"data\":{\"status\":\"OK\",\"responses\":" + responses + "}}");
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => Smart(handler).SendText(new[] { "+1" }, "hi"));
+
+        Assert.Equal("MESSAGING_TEXT_SSG_SEND_ERROR", ex.Code);
+    }
+
     [Fact]
     public async Task SmartSms_TopLevelOkAndOneAnswerFailedOfTwo_IsASuccess_WithTheFailedCountOfOne()
     {

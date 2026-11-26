@@ -32,7 +32,7 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 |---|---|---|---|---|
 | v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.0.1, 9.0.0)` | 8.0.0, then 8.0.1 |
 | v10 (this) | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0 |
-| v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0-rc.N |
+| v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0 |
 
 .NET 8 support ends 2026-11-10. A Messaging line is tagged only after its `TabTabGo.Core` line is on nuget.org.
 Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabGo.Core` 8 or later.
@@ -46,8 +46,8 @@ fails restore with NU1605 or compile with CS0234):
 
 1. Every `TabTabGo.Core` reference in the repo moves from `8.0.1-alpha-01` to `8.0.1`. The companions
    `TabTabGo.Core.Services`, `TabTabGo.Data.EF`, `TabTabGo.Core.Api` and `TabTabGo.Core.Country` are also
-   `8.0.1-alpha-01`, and **no stable 8.0.1 exists for them on nuget.org yet** (checked 2026-11-04): they move together
-   with Core once published (`--companions-to <version>`).
+   `8.0.1-alpha-01` until their stable versions exist; 8.0.1 is the first stable version of Messaging 8 (8.0.0 is tagged but not
+   published): they move together with Core (`--companions-to <version>`).
 2. Direct pins at or above the floor Messaging 8 and Core 8.0.1 need: `Newtonsoft.Json` 13.0.4,
    `Azure.Storage.Queues` 12.25.0 (the pin of `Azure.Storage.Queues` below that fails against
    `TabTabGo.Messaging.Queue.AzureStorage`), `Microsoft.AspNetCore.JsonPatch` 8.0.33,
@@ -169,6 +169,7 @@ Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change
 | B10-8 | `MobileParticipant` equality includes `Token` and `NotificationProvider` | sets and dictionaries of mobile participants |
 | B10-9 | `MessageResult.Exception` and `MessageFile.Content` are not serialised (either JSON engine) | persisted results lose stack traces (intended) |
 | B10-10 | IMAP: strict certificates (`AllowInvalidCertificates` is the opt-out); the client is `IDisposable` / `IAsyncDisposable`; `SendEmail` throws `NotSupportedException`; connect, login and a missing folder throw `MessageException` (`MESSAGING_IMAP_CONNECT_FAILED`, `MESSAGING_IMAP_LOGIN_FAILED`, `MESSAGING_IMAP_FOLDER_NOT_FOUND`, 404) instead of `Exception`; SORT is used only when the server offers it; attachment bytes are the decoded content | catch `MessageException`; dispose the client |
+| B10-10a | `EmailConfiguration.AllowInvalidCertificates` was IMAP-only on 8.0.1. On 10 / 11 it ALSO disables SMTP certificate validation (a warning on each send). **What to do:** a host that sets it only for IMAP binds IMAP and SMTP to separate configuration sections, so the SMTP section keeps the default (false). |
 | B10-12 | Expo payload: priority `Low` is sent as `normal` (and `Normal` as `default`), `badge` is numeric, `ttl` and `expiration` are separate fields (the default `ttl` is left out when the message has its own `expiration`), the caller's `Properties` are untouched, results follow the order of the devices given (not `DisplayName`), the HTTP status decides success | none |
 | B10-13 | logs and exception text contain no bodies, numbers, addresses, subjects, tokens or queue payloads | log queries that searched message text |
 | B10-14 | the `BaseEmailMessagingClient` / `BaseTextMessagingClient` constructors and abstract members keep their shape (nullable annotations only) | none |

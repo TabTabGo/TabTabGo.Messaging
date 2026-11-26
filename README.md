@@ -440,7 +440,7 @@ python3 scripts/mutation-check.py             # mutation table, on a scratch clo
   (ASCII digits, no leading zeros) against the release branch, the TFM, `VersionPrefix[-VersionSuffix]` (the full tag version) and
   `global.json`; it builds with warnings as errors, runs apicompat, the tiers, the coverage gate and the audit (no allow-list), packs and
   inspects the 12 packages, then publishes after `check_not_published.py` (a version already on nuget.org fails the re-run);
-  pre-releases automatically, stable releases through the protected environment or the dispatch fallback. Publishing uses trusted
+  stable releases through the protected environment or the dispatch fallback. Publishing uses trusted
   publishing; every action is pinned by SHA. Nothing is pushed, tagged or published from a developer machine.
 - **Stable publishing fails closed**: the `publish-stable` job needs `STABLE_PUBLISH_MODE` = `environment` (public repository,
   `nuget-stable` environment with a required reviewer); otherwise the only stable path is the `workflow_dispatch` run from `master` or

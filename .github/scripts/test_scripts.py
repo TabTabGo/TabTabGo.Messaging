@@ -269,7 +269,7 @@ class GuardTests(unittest.TestCase):
                 raise
 
     def test_stable_and_prerelease_compare_the_full_version(self):
-        self.assertEqual({"version": "10.0.0", "prerelease": "false", "tfm": "net10.0", "core_range": "[10.0.0, 11.0.0)"}, self.guard("v10.0.0"))
+        self.assertEqual({"version": "10.0.0", "tfm": "net10.0", "core_range": "[10.0.0, 11.0.0)"}, self.guard("v10.0.0"))
 
     def test_only_stable_tags_are_released(self):
         for tag in ("v11.0.0-rc.1", "v11.0.0-beta.1", "v11.0.0-alpha.1", "v11.0.0-ci.5", "v11.0.0-preview.1", "v11.0.0+build.7", "v11.0.0-rc.1+b"):
@@ -500,8 +500,8 @@ class WorkflowHygieneTests(unittest.TestCase):
     def test_publish_fails_closed_when_the_trusted_login_returns_no_key(self):
         # No silent fallback to the long-lived NUGET_KEY: the key is chosen in the shell and an empty choice stops the job.
         self.assertNotIn("steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY", self.text)
-        self.assertEqual(3, self.text.count("no NuGet API key"))
-        self.assertEqual(3, self.text.count("TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}"))
+        self.assertEqual(2, self.text.count("no NuGet API key"))
+        self.assertEqual(2, self.text.count("TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}"))
 
     def job(self, name):
         """The text of one top-level job of release.yml (up to the next job, or the end)."""
@@ -517,8 +517,9 @@ class WorkflowHygieneTests(unittest.TestCase):
         # The two stable paths are exclusive: environment mode runs publish-stable only, any other value runs the dispatch only.
         self.assertIn("vars.STABLE_PUBLISH_MODE == 'environment'", self.job("publish-stable").split("runs-on:")[0])
 
-    def test_prerelease_publish_is_gated_by_the_nuget_prerelease_environment(self):
-        self.assertIn("environment: nuget-prerelease", self.job("publish-prerelease"))
+    def test_release_workflow_has_no_prerelease_publish_path(self):
+        for needle in ("publish-prerelease", "nuget-prerelease", "--prerelease"):
+            self.assertNotIn(needle, self.text)
 
     def test_dispatch_validates_with_the_scripts_of_the_dispatch_ref_not_of_the_tag(self):
         dispatch = self.job("publish-stable-dispatch")

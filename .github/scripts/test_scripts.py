@@ -270,7 +270,15 @@ class GuardTests(unittest.TestCase):
 
     def test_stable_and_prerelease_compare_the_full_version(self):
         self.assertEqual({"version": "10.0.0", "prerelease": "false", "tfm": "net10.0", "core_range": "[10.0.0, 11.0.0)"}, self.guard("v10.0.0"))
-        self.assertEqual("true", self.guard("v11.0.0-rc.1", tfm="net11.0", prefix="11.0.0", suffix="rc.1", sdk="11.0.100", rng="[11.0.0, 12.0.0)")["prerelease"])
+
+    def test_only_stable_tags_are_released(self):
+        for tag in ("v11.0.0-rc.1", "v11.0.0-beta.1", "v11.0.0-alpha.1", "v11.0.0-ci.5", "v11.0.0-preview.1", "v11.0.0+build.7", "v11.0.0-rc.1+b"):
+            out = io.StringIO()
+            with self.subTest(tag=tag), contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                with tempfile.TemporaryDirectory() as d:
+                    self.repo(d, **dict(tfm="net11.0", prefix="11.0.0", sdk="11.0.100", rng="[11.0.0, 12.0.0)"))
+                    rg.guard(tag, "deadbeef", Path(d), False, check_branch=False)
+            self.assertIn("only stable vMAJOR.MINOR.PATCH tags are released", out.getvalue())
 
     def test_the_whole_tag_must_equal_prefix_and_suffix(self):
         v11 = dict(tfm="net11.0", prefix="11.0.0", sdk="11.0.100", rng="[11.0.0, 12.0.0)")

@@ -283,7 +283,7 @@
       "tabtabgo.messaging.notification": {
         "type": "Project",
         "dependencies": {
-          "TabTabGo.Messaging": "[11.0.0-rc.1, )"
+          "TabTabGo.Messaging": "[11.0.0, )"
         }
       },
       "tabtabgo.messaging.testkit": {
@@ -293,7 +293,7 @@
           "Microsoft.Extensions.DependencyInjection": "[11.0.0, )",
           "Microsoft.Extensions.Logging": "[11.0.0, )",
           "MimeKit": "[5.0.0, )",
-          "TabTabGo.Messaging": "[11.0.0-rc.1, )"
+          "TabTabGo.Messaging": "[11.0.0, )"
         }
       },
       "Microsoft.Extensions.Logging": {

@@ -296,13 +296,13 @@
           "Microsoft.Extensions.DependencyInjection": "[11.0.0, )",
           "Microsoft.Extensions.Logging": "[11.0.0, )",
           "MimeKit": "[5.0.0, )",
-          "TabTabGo.Messaging": "[11.0.0-rc.1, )"
+          "TabTabGo.Messaging": "[11.0.0, )"
         }
       },
       "tabtabgo.messaging.text": {
         "type": "Project",
         "dependencies": {
-          "TabTabGo.Messaging": "[11.0.0-rc.1, )"
+          "TabTabGo.Messaging": "[11.0.0, )"
         }
       },
       "tabtabgo.messaging.text.smartsmsgateway": {
@@ -311,7 +311,7 @@
           "Microsoft.Extensions.Http": "[11.0.0, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[11.0.0, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Text": "[11.0.0-rc.1, )"
+          "TabTabGo.Messaging.Text": "[11.0.0, )"
         }
       },
       "Microsoft.Extensions.Configuration.Binder": {

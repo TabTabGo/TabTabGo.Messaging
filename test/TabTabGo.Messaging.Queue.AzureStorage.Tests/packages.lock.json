@@ -349,7 +349,7 @@
       "tabtabgo.messaging.queue": {
         "type": "Project",
         "dependencies": {
-          "TabTabGo.Messaging": "[11.0.0-rc.1, )"
+          "TabTabGo.Messaging": "[11.0.0, )"
         }
       },
       "tabtabgo.messaging.queue.azurestorage": {
@@ -358,7 +358,7 @@
           "Azure.Storage.Queues": "[12.28.1, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[11.0.0, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Queue": "[11.0.0-rc.1, )"
+          "TabTabGo.Messaging.Queue": "[11.0.0, )"
         }
       },
       "tabtabgo.messaging.testkit": {
@@ -368,7 +368,7 @@
           "Microsoft.Extensions.DependencyInjection": "[11.0.0, )",
           "Microsoft.Extensions.Logging": "[11.0.0, )",
           "MimeKit": "[5.0.0, )",
-          "TabTabGo.Messaging": "[11.0.0-rc.1, )"
+          "TabTabGo.Messaging": "[11.0.0, )"
         }
       },
       "Azure.Storage.Queues": {

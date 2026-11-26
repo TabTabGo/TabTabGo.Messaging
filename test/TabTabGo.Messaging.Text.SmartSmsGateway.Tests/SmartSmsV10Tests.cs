@@ -117,6 +117,20 @@ public class SmartSmsV10Tests : OfflineTest
         Assert.NotNull(three);
     }
 
+    [Theory]
+    [InlineData("[[{\"status\":\"OK\"}]]")]
+    [InlineData("[\"x\"]")]
+    [InlineData("[1]")]
+    public async Task SendText_AnAnswerThatIsNotAnObject_IsAMessageException(string responses)
+    {
+        var body = "{\"data\":{\"status\":\"OK\",\"responses\":" + responses + "}}";
+        var (client, _, _) = Rig((HttpStatusCode.OK, body));
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendText(new[] { "+1" }, "hi"));
+
+        Assert.Equal("MESSAGING_TEXT_SSG_SEND_ERROR", ex.Code);
+    }
+
     [Fact]
     public async Task SendText_TopLevelOkButEveryRecipientFailed_IsAnError_NotSent()
     {

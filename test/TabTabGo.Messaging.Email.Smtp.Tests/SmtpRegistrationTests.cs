@@ -51,6 +51,22 @@ public class SmtpRegistrationTests : OfflineTest
     }
 
     [Fact]
+    public async Task SubMillisecondTimeout_FailsStartupValidation()
+    {
+        using var provider = DiHelper.Provider(s => s.AddTabTabGoSmtpEmail(o => { o.Server = "h"; o.Timeout = TimeSpan.FromMicroseconds(500); }));
+
+        Assert.Contains(await DiHelper.StartupFailuresAsync(provider), f => f.Contains("Timeout"));
+    }
+
+    [Fact]
+    public async Task OneMillisecondTimeout_PassesStartupValidation()
+    {
+        using var provider = DiHelper.Provider(s => s.AddTabTabGoSmtpEmail(o => { o.Server = "h"; o.Timeout = TimeSpan.FromMilliseconds(1); }));
+
+        Assert.DoesNotContain(await DiHelper.StartupFailuresAsync(provider), f => f.Contains("Timeout"));
+    }
+
+    [Fact]
     public async Task NonPositiveTimeout_FailsStartupValidation()
     {
         using var provider = DiHelper.Provider(s => s.AddTabTabGoSmtpEmail(o => { o.Server = "h"; o.Timeout = TimeSpan.Zero; }));

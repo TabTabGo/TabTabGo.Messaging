@@ -95,6 +95,20 @@ public class SmtpSendTests : OfflineTest
     }
 
     [Fact]
+    public async Task Send_DisplayNameWithQuotes_ArrivesUnescaped()
+    {
+        var rig = new Rig();
+        const string name = "He said \"hi\"";
+
+        await Client(rig).SendEmail(new MailAddress("from@example.test", name), new[] { new MailAddress("to@example.test", name) },
+            Array.Empty<MailAddress>(), Array.Empty<MailAddress>(), "s", "b", false, null);
+
+        var mime = Assert.Single(rig.Sent);
+        Assert.Equal(name, mime.From.Mailboxes.Single().Name);
+        Assert.Equal(name, mime.To.Mailboxes.Single().Name);
+    }
+
+    [Fact]
     public async Task Send_DisconnectFailsAfterTheRelayAccepted_StillSucceeds_AndLogsOnlyTheTypeName()
     {
         var rig = new Rig();

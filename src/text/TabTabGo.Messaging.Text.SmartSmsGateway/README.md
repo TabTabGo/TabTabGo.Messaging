@@ -29,7 +29,7 @@ var result = await client.SendText(new[] { "+971500000000" }, "Hello", from: "AL
 
 ## Errors
 
-Every answer of the gateway is read (one id per recipient). A gateway error is a `MessageException` (`MESSAGING_TEXT_SSG_SEND_ERROR`). When the gateway answers `OK` but EVERY recipient answer failed, the send throws that same `MessageException`; when only some recipients failed the result is a success and `Properties["failed"]` holds the number of failed answers; an HTTP or transport failure is `MESSAGING_TEXT_SEND_FAILED`; an unsupported content type is `MESSAGING_TEXT_SSG_NOT_SUPPORTED_TYPE`.
+Every answer of the gateway is read (one id per recipient). A gateway error is a `MessageException` (`MESSAGING_TEXT_SSG_SEND_ERROR`), and so is an answer that is not a JSON object (an array or a bare value inside `responses`). When the gateway answers `OK` but EVERY recipient answer failed, the send throws that same `MessageException`; when only some recipients failed the result is a success and `Properties["failed"]` holds the number of failed answers; an HTTP or transport failure is `MESSAGING_TEXT_SEND_FAILED`; an unsupported content type is `MESSAGING_TEXT_SSG_NOT_SUPPORTED_TYPE`.
 
 ## Limitations
 

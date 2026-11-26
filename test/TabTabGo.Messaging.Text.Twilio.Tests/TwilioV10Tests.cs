@@ -215,7 +215,8 @@ public class TwilioV10Tests : OfflineTest
     [Theory]
     [InlineData("+10000000000", "whatsapp:+10000000000")]
     [InlineData("whatsapp:+10000000000", "whatsapp:+10000000000")]
-    [InlineData("WhatsApp:+10000000000", "WhatsApp:+10000000000")]
+    [InlineData("WhatsApp:+10000000000", "whatsapp:+10000000000")]
+    [InlineData("WHATSAPP:+10000000000", "whatsapp:+10000000000")]
     public async Task WhatsApp_Prefix_IsAddedOnlyWhenMissing_ForSenderAndRecipient(string sender, string expectedFrom)
     {
         var (rest, seen) = Rest();

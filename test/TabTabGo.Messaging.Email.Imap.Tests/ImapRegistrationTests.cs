@@ -43,10 +43,24 @@ public class ImapRegistrationTests : OfflineTest
     [Theory]
     [InlineData("00:00:00")]
     [InlineData("-00:00:01")]
+    [InlineData("00:00:00.0005")]
     public void NonPositiveTimeout_FailsStartupValidation(string timeout)
     {
         using var provider = DiHelper.Provider(s => s.AddTabTabGoImapEmail(DiHelper.Section(("Server", "h"), ("UserName", "u"), ("Password", "p"), ("Timeout", timeout))));
 
         Assert.Contains(DiHelper.StartupFailures(provider), f => f.Contains("Timeout"));
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData(null, false)]
+    public void AllowInvalidCertificates_BindsFromConfiguration_AndDefaultsToSecure(string? value, bool expected)
+    {
+        var entries = new List<(string, string?)> { ("Server", "h"), ("UserName", "u"), ("Password", "p") };
+        if (value is not null) entries.Add(("AllowInvalidCertificates", value));
+        using var provider = DiHelper.Provider(s => s.AddTabTabGoImapEmail(DiHelper.Section(entries.ToArray())));
+
+        Assert.Equal(expected, provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ImapConfiguration>>().Value.AllowInvalidCertificates);
     }
 }

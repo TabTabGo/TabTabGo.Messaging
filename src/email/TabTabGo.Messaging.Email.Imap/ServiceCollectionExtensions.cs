@@ -67,7 +67,8 @@ public static class EmailImapServiceCollectionExtensions
             if (string.IsNullOrWhiteSpace(options.Password)) failures.Add("EmailConfiguration.Password is required.");
             if (options.ServerPort is < 0 or > 65535) failures.Add("EmailConfiguration.ServerPort must be between 0 and 65535.");
             // MailKit takes a positive number of milliseconds (-1 would mean infinite, which the client never sets): start-up fails here, not when the client is resolved.
-            if (options.Timeout <= TimeSpan.Zero) failures.Add("EmailConfiguration.Timeout must be positive.");
+            // The client passes whole milliseconds to MailKit: a positive value below 1 ms would truncate to 0, which MailKit refuses.
+            if (options.Timeout < TimeSpan.FromMilliseconds(1)) failures.Add("EmailConfiguration.Timeout must be positive (at least 1 millisecond).");
             return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
         }
     }

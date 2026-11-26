@@ -16,7 +16,7 @@ dotnet add package TabTabGo.Messaging.Email.Smtp
 services.AddTabTabGoSmtpEmail(configuration.GetSection("Email"));   // or o => { o.Server = ...; }
 ```
 
-`Server` is required, `ServerPort` must be 0 to 65535 and `Timeout` positive; a failure stops the host at start-up.
+`Server` is required, `ServerPort` must be 0 to 65535 and `Timeout` at least 1 millisecond; a failure stops the host at start-up.
 
 ## Configure
 

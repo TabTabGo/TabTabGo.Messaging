@@ -59,7 +59,9 @@ public class TwilioWhatsAppMessagingClient : BaseTextMessagingClient
     internal static string WithPrefix(string? number)
     {
         var value = (number ?? string.Empty).Trim();
-        return value.StartsWith("whatsapp:", StringComparison.OrdinalIgnoreCase) ? value : "whatsapp:" + value;
+        // Twilio documents the lower-case channel prefix: a prefix given in any case is normalised to it (R92 d).
+        const string prefix = "whatsapp:";
+        return value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? prefix + value[prefix.Length..] : prefix + value;
     }
 
     /// <summary>The REST client in use (tests).</summary>

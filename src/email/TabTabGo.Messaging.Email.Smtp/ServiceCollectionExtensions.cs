@@ -66,7 +66,8 @@ public static class EmailSmtpServiceCollectionExtensions
             var failures = new List<string>();
             if (string.IsNullOrWhiteSpace(options.Server)) failures.Add("EmailConfiguration.Server is required.");
             if (options.ServerPort is < 0 or > 65535) failures.Add("EmailConfiguration.ServerPort must be between 0 and 65535.");
-            if (options.Timeout <= TimeSpan.Zero) failures.Add("EmailConfiguration.Timeout must be positive.");
+            // The client passes whole milliseconds to MailKit: a positive value below 1 ms would truncate to 0, which MailKit refuses.
+            if (options.Timeout < TimeSpan.FromMilliseconds(1)) failures.Add("EmailConfiguration.Timeout must be positive (at least 1 millisecond).");
             return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
         }
     }

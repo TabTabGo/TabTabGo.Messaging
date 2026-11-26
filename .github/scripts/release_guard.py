@@ -2,7 +2,7 @@
 """Release guard (spec 8.3, ADR 0006): validates a release tag before anything is built or published.
 
 Checks: tag syntax (ASCII digits, no leading zeros, one line); the tagged commit is on origin/releases/vMAJ.MIN.x/*; Directory.Build.props TargetFramework is
-netMAJ.0; the full tag version equals VersionPrefix[-VersionSuffix]; the global.json SDK major equals MAJ. Writes `version` and `prerelease`
+netMAJ.0; the tag is a stable vMAJOR.MINOR.PATCH (pre-release suffixes and build metadata are refused) and equals VersionPrefix; the global.json SDK major equals MAJ. Writes `version` and `prerelease`
 to $GITHUB_OUTPUT. With --stable-only the tag must not be a pre-release (used by the dispatch publish).
 """
 import argparse
@@ -16,7 +16,8 @@ from pathlib import Path
 
 # ASCII digits only and no leading zeros: \d also matches other scripts' digits, and v010.0.0 / rc.01 are not canonical.
 NUM = r"(0|[1-9][0-9]*)"
-TAG_RE = re.compile(rf"^v{NUM}\.{NUM}\.{NUM}(-(rc|preview)\.{NUM})?$", re.ASCII)
+# Stable tags only (owner decision 2026-11-26): any pre-release suffix (-rc, -beta, -alpha, -ci, ...) and any build metadata (+...) is refused.
+TAG_RE = re.compile(rf"^v{NUM}\.{NUM}\.{NUM}$", re.ASCII)
 
 
 def fail(msg: str) -> None:
@@ -56,9 +57,9 @@ def guard(tag: str, sha: str, root: Path, stable_only: bool, check_branch: bool 
     # fullmatch on one line: `$` would accept a trailing newline.
     m = TAG_RE.fullmatch(tag) if "\n" not in tag else None
     if not m:
-        fail("tag does not match vMAJOR.MINOR.PATCH[-rc|preview.N] (ASCII digits, no leading zeros)")
+        fail(f"tag {tag!r} refused: only stable vMAJOR.MINOR.PATCH tags are released (ASCII digits, no leading zeros, no pre-release suffix, no build metadata)")
     major, minor, patch = (int(m.group(i)) for i in (1, 2, 3))
-    prerelease = m.group(4) is not None
+    prerelease = False  # kept as an output for the workflow: a pre-release tag cannot pass the tag grammar any more
     if stable_only and prerelease:
         fail("this publish path accepts stable tags only")
 

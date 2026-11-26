@@ -31,8 +31,8 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 | Line | Branch | TFM | `TabTabGo.Core` | Version |
 |---|---|---|---|---|
 | v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.0.1, 9.0.0)` | 8.0.0, then 8.0.1 |
-| v10 | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0-rc.1, 10.0.0 |
-| v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0-rc.N |
+| v10 | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0 |
+| v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0 |
 
 .NET 8 support ends 2026-11-10. A Messaging line is tagged only after its `TabTabGo.Core` line is on nuget.org.
 Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabGo.Core` 8 or later.
@@ -46,8 +46,8 @@ fails restore with NU1605 or compile with CS0234):
 
 1. Every `TabTabGo.Core` reference in the repo moves from `8.0.1-alpha-01` to `8.0.1`. The companions
    `TabTabGo.Core.Services`, `TabTabGo.Data.EF`, `TabTabGo.Core.Api` and `TabTabGo.Core.Country` are also
-   `8.0.1-alpha-01`, and **no stable 8.0.1 exists for them on nuget.org yet** (checked 2026-11-04): they move together
-   with Core once published (`--companions-to <version>`).
+   `8.0.1-alpha-01` until their stable versions exist; 8.0.1 is the first stable version of Messaging 8 (8.0.0 is tagged but not
+   published): they move together with Core (`--companions-to <version>`).
 2. Direct pins at or above the floor Messaging 8 and Core 8.0.1 need: `Newtonsoft.Json` 13.0.4,
    `Azure.Storage.Queues` 12.25.0 (the pin of `Azure.Storage.Queues` below that fails against
    `TabTabGo.Messaging.Queue.AzureStorage`), `Microsoft.AspNetCore.JsonPatch` 8.0.33,
@@ -138,6 +138,9 @@ Notes for 8.0.1 callers:
   `services.AddHttpClient("TabTabGo.Messaging.SendGrid")` to control the `HttpClient`; without a factory a shared client
   with a 2-minute connection lifetime is used. The package now references `Microsoft.Extensions.Http`.
 - The email failure code stays `SEND_MESSAGE_EMAIL_FAILED` (renamed on v10).
+- **Inherited 6.x behaviour, not changed in 8.0.1.** The `IEnumerable<string>` `SendEmail` overload without a `from` drops
+  `FromEmailDisplay` (the sender is the bare `FromEmail`). The WhatsApp client always prepends `whatsapp:` to the sender and
+  the recipients; an already prefixed number gets a second prefix (the prefix normalising of R92 d is v10 / v11 only).
 - **IMAP fails closed.** `ImapEmailMessagingClient` now validates the server certificate with the system trust store and
   rejects an invalid one. Dev servers with a self-signed certificate set `EmailConfiguration.AllowInvalidCertificates = true`
   (a warning is logged each time it is used).

@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.guard.outputs.version }}
+      sha: ${{ steps.sha.outputs.sha }}
       tfm: ${{ steps.guard.outputs.tfm }}
       core_range: ${{ steps.guard.outputs.core_range }}
     steps:
@@ -30,6 +31,10 @@ jobs:
         env:
           GIT_TERMINAL_PROMPT: '0'
         run: python3 .github/scripts/release_guard.py "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+      # The commit the guard just validated (GITHUB_SHA is fixed when the tag push triggers the run). Privileged jobs use THIS value,
+      # never the tag name, because a tag can be moved while a job waits for approval.
+      - id: sha
+        run: echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
   build-pack:
     needs: guard
@@ -73,7 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.guard.outputs.sha }}
           sparse-checkout: .github/scripts
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -84,6 +89,14 @@ jobs:
         env:
           VERSION: ${{ needs.guard.outputs.version }}
         run: python3 .github/scripts/check_not_published.py --dir artifacts --version "$VERSION"
+      - name: The tag must still point at the validated commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ needs.guard.outputs.sha }}
+        run: |
+          now=$(gh api "repos/${GITHUB_REPOSITORY}/commits/refs/tags/${TAG}" --jq .sha)
+          [ -n "$SHA" ] && [ "$now" = "$SHA" ] || { echo "::error::tag ${TAG} now resolves to '${now}', not to the validated commit '${SHA}'"; exit 1; }
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         if: vars.USE_TRUSTED_PUBLISHING == 'true'
@@ -99,10 +112,19 @@ jobs:
           if [ "$TRUSTED" = "true" ]; then KEY="$TRUSTED_KEY"; else KEY="$FALLBACK_KEY"; fi
           [ -n "$KEY" ] || { echo "::error::no NuGet API key (trusted publishing login returned nothing, or NUGET_KEY is not set)"; exit 1; }
           dotnet nuget push "artifacts/*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: The tag must still point (again, right before the release) at the validated commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ needs.guard.outputs.sha }}
+        run: |
+          now=$(gh api "repos/${GITHUB_REPOSITORY}/commits/refs/tags/${TAG}" --jq .sha)
+          [ -n "$SHA" ] && [ "$now" = "$SHA" ] || { echo "::error::tag ${TAG} now resolves to '${now}', not to the validated commit '${SHA}'"; exit 1; }
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" artifacts/*
+          TAG: ${{ github.ref_name }}
+        run: gh release create "${TAG}" --verify-tag --repo "${GITHUB_REPOSITORY}" artifacts/*
 
   # Fallback approval (private repository on the Free plan): a dispatch run by an allow-listed actor publishes the
   # exact bytes the tag run built. It is skipped when STABLE_PUBLISH_MODE is 'environment', so the reviewer-gated
@@ -188,6 +210,13 @@ jobs:
         env:
           VERSION: ${{ steps.guard.outputs.version }}
         run: python3 "${RUNNER_TEMP}/trusted-scripts/check_not_published.py" --dir "${RUNNER_TEMP}/artifacts" --version "$VERSION"
+      - name: The tag must still point at the validated commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.tag.outputs.sha }}
+        run: |
+          now=$(gh api "repos/${GITHUB_REPOSITORY}/commits/refs/tags/${TAG}" --jq .sha)
+          [ -n "$SHA" ] && [ "$now" = "$SHA" ] || { echo "::error::tag ${TAG} now resolves to '${now}', not to the validated commit '${SHA}'"; exit 1; }
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         if: vars.USE_TRUSTED_PUBLISHING == 'true'
@@ -206,6 +235,13 @@ jobs:
           # are not found from here) and name the source explicitly.
           cd "${RUNNER_TEMP}/artifacts"
           dotnet nuget push "*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: The tag must still point (again, right before the release) at the validated commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.tag.outputs.sha }}
+        run: |
+          now=$(gh api "repos/${GITHUB_REPOSITORY}/commits/refs/tags/${TAG}" --jq .sha)
+          [ -n "$SHA" ] && [ "$now" = "$SHA" ] || { echo "::error::tag ${TAG} now resolves to '${now}', not to the validated commit '${SHA}'"; exit 1; }
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

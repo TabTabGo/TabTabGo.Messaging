@@ -438,6 +438,26 @@ class WorkflowHygieneTests(unittest.TestCase):
         for needle in ("publish-prerelease", "nuget-prerelease", "--prerelease"):
             self.assertNotIn(needle, self.text)
 
+    def test_publish_jobs_checkout_before_download_or_download_outside_the_workspace(self):
+        stable = self.job("publish-stable")
+        self.assertLess(stable.index("actions/checkout@"), stable.index("actions/download-artifact@"))
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertIn('--dir "${RUNNER_TEMP}/artifacts"', dispatch)
+
+    def test_privileged_jobs_use_the_validated_sha_and_recheck_the_tag(self):
+        self.assertIn("sha: ${{ steps.sha.outputs.sha }}", self.job("guard"))
+        stable = self.job("publish-stable")
+        self.assertIn("ref: ${{ needs.guard.outputs.sha }}", stable)
+        self.assertNotIn("refs/tags", stable.split("- name: The tag must still point")[0])
+        for name in ("publish-stable", "publish-stable-dispatch"):
+            job = self.job(name)
+            self.assertEqual(2, job.count("- name: The tag must still point"), name)
+            self.assertIn("commits/refs/tags/${TAG}", job)
+            self.assertLess(job.index("- name: The tag must still point"), job.index("dotnet nuget push"), name)
+            release = job[job.index("gh release create"):]
+            self.assertIn("--verify-tag", release.split("\n")[0], name)
+            self.assertLess(job.rindex("- name: The tag must still point"), job.index("gh release create"), name)
+
     def test_dispatch_validates_with_the_scripts_of_the_dispatch_ref_not_of_the_tag(self):
         dispatch = self.job("publish-stable-dispatch")
         self.assertLess(dispatch.index("cp -R .github/scripts"), dispatch.index("git checkout --detach"))

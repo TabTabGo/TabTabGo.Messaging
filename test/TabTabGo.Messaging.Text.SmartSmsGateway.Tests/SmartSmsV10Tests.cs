@@ -132,6 +132,43 @@ public class SmartSmsV10Tests : OfflineTest
     }
 
     [Fact]
+    public async Task SendText_ANullEntryAfterADeliveredOne_IsAPartialSuccess_NotAThrow()
+    {
+        const string body = "{\"data\":{\"status\":\"OK\",\"responses\":[{\"status\":\"OK\",\"messageid\":\"1\"},null]}}";
+        var (client, _, _) = Rig((HttpStatusCode.OK, body));
+
+        var result = await client.SendText(new[] { "+1", "+2" }, "hi");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, Convert.ToInt32(result.Properties!["failed"]));
+        Assert.Equal(new[] { "1" }, (string[])result.IdentifierToken!);
+    }
+
+    [Theory]
+    [InlineData("{\"status\":\"OK\"}")]
+    [InlineData("\"x\"")]
+    [InlineData("1")]
+    public async Task SendText_ResponsesThatIsNotAnArray_IsAMessageException(string responses)
+    {
+        var body = "{\"data\":{\"status\":\"OK\",\"responses\":" + responses + "}}";
+        var (client, _, _) = Rig((HttpStatusCode.OK, body));
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendText(new[] { "+1" }, "hi"));
+
+        Assert.Equal("MESSAGING_TEXT_SSG_SEND_ERROR", ex.Code);
+    }
+
+    [Fact]
+    public async Task SendText_NullResponses_StaysNoAnswers()
+    {
+        var (client, _, _) = Rig((HttpStatusCode.OK, "{\"data\":{\"status\":\"OK\",\"responses\":null}}"));
+
+        var result = await client.SendText(new[] { "+1" }, "hi");
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
     public async Task SendText_TopLevelOkButEveryRecipientFailed_IsAnError_NotSent()
     {
         const string body = "{\"data\":{\"status\":\"OK\",\"responses\":[{\"status\":\"ERROR\",\"error\":\"invalid number\"}]}}";

@@ -153,6 +153,16 @@ public class EmailRound2Tests : OfflineTest
     }
 
     [Fact]
+    public async Task SendEmail_StringOverload_QuotedConfiguredDisplayName_ArrivesUnescaped()
+    {
+        var client = new FromClient(new EmailConfiguration { FromEmail = "default@example.test", FromEmailDisplay = "He said \"hi\"" });
+
+        await client.SendEmail(new[] { "to@example.test" }, null, null, "s", "b", false, null);
+
+        Assert.Equal("He said \"hi\"", client.From!.DisplayName);
+    }
+
+    [Fact]
     public async Task SendMessage_Cancelled_RecordsFailWithNone_AndRethrowsTheCancellationUnwrapped()
     {
         var service = new RecordingMessageService<EmailMessage>();

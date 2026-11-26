@@ -43,10 +43,17 @@ public class ImapRegistrationTests : OfflineTest
     [Theory]
     [InlineData("00:00:00")]
     [InlineData("-00:00:01")]
-    [InlineData("00:00:00.0005")]
     public async Task NonPositiveTimeout_FailsStartupValidation(string timeout)
     {
         using var provider = DiHelper.Provider(s => s.AddTabTabGoImapEmail(DiHelper.Section(("Server", "h"), ("UserName", "u"), ("Password", "p"), ("Timeout", timeout))));
+
+        Assert.Contains(await DiHelper.StartupFailuresAsync(provider), f => f.Contains("Timeout"));
+    }
+
+    [Fact]
+    public async Task SubMillisecondTimeout_FailsStartupValidation()
+    {
+        using var provider = DiHelper.Provider(s => s.AddTabTabGoImapEmail(DiHelper.Section(("Server", "h"), ("UserName", "u"), ("Password", "p"), ("Timeout", "00:00:00.0005"))));
 
         Assert.Contains(await DiHelper.StartupFailuresAsync(provider), f => f.Contains("Timeout"));
     }

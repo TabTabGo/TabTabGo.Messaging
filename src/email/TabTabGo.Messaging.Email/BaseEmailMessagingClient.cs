@@ -81,8 +81,12 @@ public abstract class BaseEmailMessagingClient : IEmailMessagingClient
         IEnumerable<string>? bcc, string subject, string body, bool isBodyHtml,
         List<KeyValuePair<string, Stream>>? files, CancellationToken cancellationToken = default(CancellationToken))
     {
-        // ConfiguredFrom: the documented ArgumentException when FromEmail is unset, and FromEmailDisplay is kept (the display form parses back in the string overload).
-        return SendEmail(ConfiguredFrom().ToString(), to, cc, bcc, subject, body, isBodyHtml, files, cancellationToken);
+        // ConfiguredFrom: the documented ArgumentException when FromEmail is unset, and FromEmailDisplay is kept. The MailAddress overload is called
+        // directly: a MailAddress.ToString() / string round trip would leave a quoted display name escaped (He said \"hi\").
+        return SendEmail(ConfiguredFrom(), to.Select(t => new MailAddress(t)),
+            (cc ?? Enumerable.Empty<string>()).Select(t => new MailAddress(t)),
+            (bcc ?? Enumerable.Empty<string>()).Select(t => new MailAddress(t)), subject, body, isBodyHtml,
+            files, MessagePriority.Normal, cancellationToken);
     }
 
     /// <summary>

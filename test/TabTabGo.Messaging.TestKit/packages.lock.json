@@ -101,7 +101,7 @@
         "type": "Project",
         "dependencies": {
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Core": "[10.0.0-local.2614f6b, )"
+          "TabTabGo.Core": "[10.0.0, 11.0.0)"
         }
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
@@ -128,9 +128,9 @@
       },
       "TabTabGo.Core": {
         "type": "CentralTransitive",
-        "requested": "[10.0.0-local.2614f6b, )",
-        "resolved": "10.0.0-local.2614f6b",
-        "contentHash": "0RiTjAN4KEzjdn4UDFdUTYebcbS7sjqV3t7EIuwHvlhRQKJy3iUSdb5NV+bY6IFS7W85Wn8nBPVXT0iS3QZpAg==",
+        "requested": "[10.0.0, 11.0.0)",
+        "resolved": "10.0.0",
+        "contentHash": "A2DYluF56b/ozp0nzAvv4zONkvr7LG6GuewMEunjGG0tvcYSddjcs0sCdt+1trnXivRx4VWAoCQUgbJ1v+hfFA==",
         "dependencies": {
           "Microsoft.AspNetCore.JsonPatch": "10.0.14",
           "Microsoft.Extensions.Logging.Abstractions": "10.0.14",

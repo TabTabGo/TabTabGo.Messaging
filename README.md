@@ -351,7 +351,7 @@ Three tiers (ADR 0004):
 
 - `global.json` pins the SDK line; `Directory.Build.props` holds the version (`VersionPrefix`) and metadata;
   `Directory.Packages.props` holds all package versions (Central Package Management).
-- `TabTabGo.Core` is resolved from the bounded range `[8.0.1, 9.0.0)`. Until Core 8.0.1 is on nuget.org, build against a
+- `TabTabGo.Core` is resolved from the bounded range `[8.0.1, 9.0.0)`. `TabTabGo.Core` 8.0.1 is on nuget.org, so a plain restore uses it. To build against an unreleased Core, use a
   local pack:
 
   ```
@@ -361,10 +361,13 @@ Three tiers (ADR 0004):
   ```
 
   A package that depends on a `-local` Core is refused by `release.yml`.
-- **Pre-tag condition for v8.0.0:** after `TabTabGo.Core` 8.0.1 is on nuget.org, generate and commit
-  `packages.lock.json` for every project with `dotnet restore -p:RestorePackagesWithLockFile=true` (a plain restore never
-  creates the first lock file, because the lock file is only used once it exists). `release.yml` requires them and
+- **Lock files:** `packages.lock.json` is committed for every project (generated against nuget.org with
+  `dotnet restore -p:RestorePackagesWithLockFile=true`, Core 8.0.1). After changing a package version, delete the lock files and
+  regenerate them the same way. `release.yml` requires them and
   restores in locked mode with no unlocked fallback; `ci.yml` locks as soon as they exist.
+- **Indirect security fixes are direct references:** a vulnerable transitive package is fixed by a direct `PackageReference` with the
+  patched version in `Directory.Packages.props` (Twilio -> `Microsoft.Bcl.Memory`, Email.Smtp and Email.Imap ->
+  `Microsoft.Bcl.Cryptography`); transitive pinning stays off.
 - **Stable publishing fails closed.** The `publish-stable` job runs only when the repository variable
   `STABLE_PUBLISH_MODE` is exactly `environment` (public repository, `nuget-stable` environment with a required
   reviewer). Otherwise the only stable path is the `workflow_dispatch` run of `release.yml` (input `tag`), which must run

@@ -10,9 +10,9 @@
       },
       "TabTabGo.Core": {
         "type": "Direct",
-        "requested": "[11.0.0-local.1575cd8, )",
-        "resolved": "11.0.0-local.1575cd8",
-        "contentHash": "+2k69Bu87W731RZyDjWcDXqvHXytQ0tjnI1vWttCShpE0SJYF5DTxDuXgApsHA1R1S1heuBS2XUXIL59Igxv1Q==",
+        "requested": "[11.0.0, 12.0.0)",
+        "resolved": "11.0.0",
+        "contentHash": "Or4b+bdhhetAcw6El+Nh39w0zw5JfC7zVq1v8R4DySyGDtGiKS7larD+vkteDOnHXSHoz0E997zxsT0nYvnDdw==",
         "dependencies": {
           "Microsoft.AspNetCore.JsonPatch": "11.0.0",
           "Newtonsoft.Json": "13.0.4"

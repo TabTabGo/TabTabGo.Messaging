@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>TabTabGo.Messaging.Text.Twilio</PackageId>
+    <Title>TabTabGo.Messaging.Text.Twilio</Title>
+    <Description>Twilio SMS and WhatsApp clients for TabTabGo messaging.</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Twilio" />
+    <PackageReference Include="Microsoft.Bcl.Memory" />
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TabTabGo.Messaging.Text\TabTabGo.Messaging.Text.csproj" />
+  </ItemGroup>
+
+</Project>

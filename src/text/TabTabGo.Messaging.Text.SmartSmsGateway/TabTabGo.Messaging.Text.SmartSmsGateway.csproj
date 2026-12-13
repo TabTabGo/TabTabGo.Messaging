@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>TabTabGo.Messaging.Text.SmartSmsGateway</PackageId>
+    <Title>TabTabGo.Messaging.Text.SmartSmsGateway</Title>
+    <Description>SmartSmsGateway SMS client for TabTabGo messaging.</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TabTabGo.Messaging.Text\TabTabGo.Messaging.Text.csproj" />
+  </ItemGroup>
+
+</Project>

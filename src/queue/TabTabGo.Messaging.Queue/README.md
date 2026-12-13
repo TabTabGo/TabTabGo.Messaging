@@ -1,0 +1,36 @@
+# TabTabGo.Messaging.Queue
+
+The queue port (`IQueueManager`), `QueueManager` and `QueueException`.
+
+## Install
+
+```
+dotnet add package TabTabGo.Messaging.Queue
+```
+
+## Register
+
+Register a provider (`.AzureStorage`) as `IQueueManager`.
+
+## Configure
+
+None here.
+
+## Use
+
+```csharp
+await queue.AddToQueue(new { Id = 1 }, "orders");
+```
+
+## Errors
+
+`QueueException : MessageException : ApiException`, code `MESSAGING_QUEUE_SEND_FAILED`.
+
+## Limitations
+
+Fire-and-forget enqueue; no retry.
+
+## Changelog
+
+- **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
+  net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.

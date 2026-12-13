@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>TabTabGo.Messaging.Queue</PackageId>
+    <Title>TabTabGo.Messaging.Queue</Title>
+    <Description>Queue port and QueueException for TabTabGo messaging.</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\TabTabGo.Messaging\TabTabGo.Messaging.csproj" />
+  </ItemGroup>
+
+</Project>

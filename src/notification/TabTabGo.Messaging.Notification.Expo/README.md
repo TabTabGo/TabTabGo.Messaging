@@ -35,3 +35,4 @@ Expo receipts are not fetched. v8 keeps the 6.x payload behaviour (custom data c
 
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
+- **8.0.1** - MSG-60 notifications with custom data or files no longer crash; MSG-31 two devices of one user no longer crash the result map; MSG-61 results are paired with the right users and a failed batch fails every message of it.

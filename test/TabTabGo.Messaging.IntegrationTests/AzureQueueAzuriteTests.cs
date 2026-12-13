@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using Docker.DotNet.Models;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Azure.Core;
 using Azure.Storage.Queues;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -14,6 +16,7 @@ namespace TabTabGo.Messaging.IntegrationTests;
 public sealed class AzureQueueAzuriteTests : IAsyncLifetime
 {
     private static readonly TimeSpan StartLimit = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan StepLimit = TimeSpan.FromSeconds(30);
 
     private readonly ITestOutputHelper _output;
     private AzuriteContainer? _azurite;
@@ -57,10 +60,7 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
             .Build();
         try
         {
-            using var limit = new CancellationTokenSource(StartLimit);
-            var watch = Stopwatch.StartNew();
-            await _azurite!.StartAsync(limit.Token);
-            _output.WriteLine($"[{nameof(AzureQueueAzuriteTests)}] the Azurite container started in {watch.Elapsed.TotalSeconds:F1}s");
+            await new Diag(_output, "Azurite container").RunAsync("start the Azurite container", StartLimit, token => _azurite!.StartAsync(token));
         }
         catch (Exception ex)
         {
@@ -160,24 +160,35 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
         }
     }
 
+    // One retry and a 10 s network timeout, so a broken connection fails within ~20 s with the Azure SDK's own error
+    // instead of waiting through the default exponential retries.
+    private QueueClient FastClient(string queueName) => new(_azurite!.GetConnectionString(), queueName, new QueueClientOptions
+    {
+        Retry = { MaxRetries = 1, NetworkTimeout = TimeSpan.FromSeconds(10), Mode = RetryMode.Fixed, Delay = TimeSpan.FromSeconds(1) },
+    });
+
     private AzureStorageQueueManager Manager() => new(
         Options.Create(new AzureStorageConfiguration { ConnectionString = _azurite!.GetConnectionString() }),
-        NullLogger<AzureStorageQueueManager>.Instance);
+        NullLogger<AzureStorageQueueManager>.Instance,
+        (_, queueName) => FastClient(queueName));
 
-    private QueueClient Queue(string name) => new(_azurite!.GetConnectionString(), name);
+    private QueueClient Queue(string name) => FastClient(name);
 
-    private static async Task<string> ReceiveSingle(QueueClient queue)
+    private async Task AddAsync<T>(T message, string queue, [CallerMemberName] string test = "") =>
+        await new Diag(_output, test).RunAsync($"AddToQueue({queue})", StepLimit, token => Manager().AddToQueue(message, queue, token));
+
+    private async Task<string> ReceiveSingle(string queue, [CallerMemberName] string test = "")
     {
-        var received = await queue.ReceiveMessagesAsync(1);
+        var received = await new Diag(_output, test).RunAsync($"receive from {queue}", StepLimit, token => Queue(queue).ReceiveMessagesAsync(1, cancellationToken: token));
         return Assert.Single(received.Value).MessageText;
     }
 
     [DockerFact]
     public async Task Azurite_AddToQueue_CreatesQueue()
     {
-        await Manager().AddToQueue("hello", "created-by-manager");
+        await AddAsync("hello", "created-by-manager");
 
-        Assert.True((await Queue("created-by-manager").ExistsAsync()).Value);
+        Assert.True((await new Diag(_output).RunAsync("queue exists", StepLimit, token => Queue("created-by-manager").ExistsAsync(token))).Value);
     }
 
     [DockerFact]
@@ -185,13 +196,13 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
     {
         // The 6.x wire format: JsonConvert.SerializeObject(message) with default settings, no Base64.
         var id = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
-        await Manager().AddToQueue(id, "wire-guid");
-        await Manager().AddToQueue(42, "wire-int");
-        await Manager().AddToQueue(new Order { Id = 7, Name = "x", Tags = new[] { "a", "b" } }, "wire-poco");
+        await AddAsync(id, "wire-guid");
+        await AddAsync(42, "wire-int");
+        await AddAsync(new Order { Id = 7, Name = "x", Tags = new[] { "a", "b" } }, "wire-poco");
 
-        Assert.Equal("\"0f8fad5b-d9cb-469f-a165-70867728950e\"", await ReceiveSingle(Queue("wire-guid")));
-        Assert.Equal("42", await ReceiveSingle(Queue("wire-int")));
-        Assert.Equal("{\"Id\":7,\"Name\":\"x\",\"Tags\":[\"a\",\"b\"]}", await ReceiveSingle(Queue("wire-poco")));
+        Assert.Equal("\"0f8fad5b-d9cb-469f-a165-70867728950e\"", await ReceiveSingle("wire-guid"));
+        Assert.Equal("42", await ReceiveSingle("wire-int"));
+        Assert.Equal("{\"Id\":7,\"Name\":\"x\",\"Tags\":[\"a\",\"b\"]}", await ReceiveSingle("wire-poco"));
     }
 
     private sealed class Order

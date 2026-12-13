@@ -34,9 +34,8 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
         var from = message.Senders.FirstOrDefault();
         if (_messageService != null)
         {
+            message = await _messageService.Create(message, cancellationToken);
         }
-
-        message = await _messageService.Create(message, cancellationToken);
 
         try
         {

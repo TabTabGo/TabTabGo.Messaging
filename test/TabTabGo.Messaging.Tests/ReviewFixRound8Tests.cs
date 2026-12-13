@@ -47,6 +47,58 @@ public class ReviewFixRound8Tests : OfflineTest
         Assert.Contains("invalid number", ex.Detail);
     }
 
+    [Theory]
+    [InlineData("[[{\"status\":\"OK\"}]]")]
+    [InlineData("[\"x\"]")]
+    [InlineData("[1]")]
+    public async Task SmartSms_AnAnswerThatIsNotAnObject_IsAMessageException(string responses)
+    {
+        var handler = new RecordedHttpMessageHandler().Respond(HttpStatusCode.OK, "{\"data\":{\"status\":\"OK\",\"responses\":" + responses + "}}");
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => Smart(handler).SendText(new[] { "+1" }, "hi"));
+
+        Assert.Equal("MESSAGING_TEXT_SSG_SEND_ERROR", ex.Code);
+    }
+
+    [Fact]
+    public async Task SmartSms_ANullEntryAfterADeliveredOne_IsAPartialSuccess_NotAThrow()
+    {
+        var handler = new RecordedHttpMessageHandler().Respond(HttpStatusCode.OK,
+            "{\"data\":{\"status\":\"OK\",\"responses\":[{\"status\":\"OK\",\"messageid\":\"1\"},null]}}");
+
+        var result = await Smart(handler).SendText(new[] { "+1", "+2" }, "hi");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, Convert.ToInt32(result.Properties["failed"]));
+        Assert.Equal(new[] { "1" }, (string[])result.IdentifierToken);
+    }
+
+    [Theory]
+    [InlineData("{\"status\":\"OK\"}")]
+    [InlineData("\"x\"")]
+    [InlineData("1")]
+    public async Task SmartSms_ResponsesThatIsNotAnArray_IsAMessageException(string responses)
+    {
+        var handler = new RecordedHttpMessageHandler().Respond(HttpStatusCode.OK, "{\"data\":{\"status\":\"OK\",\"responses\":" + responses + "}}");
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => Smart(handler).SendText(new[] { "+1" }, "hi"));
+
+        Assert.Equal("MESSAGING_TEXT_SSG_SEND_ERROR", ex.Code);
+    }
+
+    [Fact]
+    public async Task SmartSms_FailureFirstThenOk_IsAPartialSuccess_WithTheOkId()
+    {
+        var handler = new RecordedHttpMessageHandler().Respond(HttpStatusCode.OK,
+            "{\"data\":{\"status\":\"OK\",\"responses\":[{\"status\":\"ERROR\",\"error\":\"invalid number\"},{\"messageid\":\"b\",\"status\":\"OK\"}]}}");
+
+        var result = await Smart(handler).SendText(new[] { "+1", "+2" }, "hi");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, Convert.ToInt32(result.Properties["failed"]));
+        Assert.Equal(new[] { "b" }, (string[])result.IdentifierToken);
+    }
+
     [Fact]
     public async Task SmartSms_TopLevelOkAndOneAnswerFailedOfTwo_IsASuccess_WithTheFailedCountOfOne()
     {

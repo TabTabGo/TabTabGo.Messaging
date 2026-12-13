@@ -242,10 +242,38 @@ namespace TabTabGo.Messaging.Email.Imap
             }
         }
 
-        private bool CertificateValidator(object sender, X509Certificate certificate, X509Chain chain,
+        /// <summary>Test seam (InternalsVisibleTo): a short MailKit timeout, in milliseconds.</summary>
+        internal void SetTimeout(int milliseconds) => imapClient.Timeout = milliseconds;
+
+        /// <summary>Test seam (InternalsVisibleTo): disconnects and disposes the underlying MailKit client.</summary>
+        internal void Close()
+        {
+            try
+            {
+                if (imapClient.IsConnected) imapClient.Disconnect(true);
+            }
+            finally
+            {
+                imapClient.Dispose();
+            }
+        }
+
+        internal bool CertificateValidator(object sender, X509Certificate certificate, X509Chain chain,
             SslPolicyErrors sslPolicyErrors)
         {
-            //accept all certificates
+            // MSG-32: the system validation decides; AllowInvalidCertificates is an explicit opt-out.
+            if (sslPolicyErrors == SslPolicyErrors.None)
+            {
+                return true;
+            }
+
+            if (!config.AllowInvalidCertificates)
+            {
+                return false;
+            }
+
+            _logger.LogWarning("IMAP server certificate has errors ({SslPolicyErrors}) and AllowInvalidCertificates is set: accepting it",
+                sslPolicyErrors);
             return true;
         }
 

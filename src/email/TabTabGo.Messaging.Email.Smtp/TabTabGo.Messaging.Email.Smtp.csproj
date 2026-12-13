@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <PackageReference Include="MimeKit" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 
   <ItemGroup>

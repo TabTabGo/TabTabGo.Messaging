@@ -91,6 +91,7 @@ public class MessageException : ApiException
         "NOTIFICATION_PROVIDERS_NOT_FOUND" => "No notification provider is available.",
         "NOTIFICATION_FAILED" => "The notification could not be delivered.",
         "SEND_MESSAGE_EMAIL_FAILED" or "MESSAGING_EMAIL_SEND_FAILED" => "The email could not be sent.",
+        "MESSAGING_NO_RECIPIENTS" => "The message has no recipients.",
         "MESSAGING_QUEUE_SEND_FAILED" => "The message could not be queued.",
         _ => GenericText,
     };

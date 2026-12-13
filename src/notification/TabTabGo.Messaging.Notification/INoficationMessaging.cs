@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -29,6 +29,7 @@ public interface INotificationMessaging : IMessageClient<NotificationMessage>
         string? referenceNo = null,
         CancellationToken cancellationToken = default);
 
+    [System.Obsolete("Broadcast(string, string, ...) has no recipients, so it always throws MESSAGING_NO_RECIPIENTS. Use Notify(...) with recipients or Broadcast(NotificationMessage, ...).")]
     Task<bool> Broadcast(string body,
         string title,
         MessagePriority messagePriority = MessagePriority.Normal,

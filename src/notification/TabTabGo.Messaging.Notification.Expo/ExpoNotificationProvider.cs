@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
@@ -15,14 +15,21 @@ namespace TabTabGo.Messaging.Notification.Expo
     public class ExpoNotificationProvider : INotificationProvider
     {
         private readonly ExpoConfiguration _configuration;
+        private readonly Func<HttpClient> _httpClientFactory;
 
         public string Provider => "Expo";
 
         public ExpoNotificationProvider(
             IOptions<ExpoConfiguration> configuration
-        )
+        ) : this(configuration, () => new HttpClient())
+        {
+        }
+
+        /// <summary>Test seam (InternalsVisibleTo): supplies the HTTP transport.</summary>
+        internal ExpoNotificationProvider(IOptions<ExpoConfiguration> configuration, Func<HttpClient> httpClientFactory)
         {
             _configuration = configuration.Value;
+            _httpClientFactory = httpClientFactory;
         }
 
         public async Task<IDictionary<MobileParticipant, MessageResult>> PushNotification(
@@ -32,38 +39,42 @@ namespace TabTabGo.Messaging.Notification.Expo
             var config = _configuration;
 
             var expoMessage = MapExpoMessage(message, config);
-            var expoMessages = users.OrderBy(ud => ud.DisplayName).Select(ud => GetExpoMessage(ud.Token, expoMessage));
-            int total = expoMessages.Count();
+            // MSG-61: one ordered list drives both the messages sent and the pairing of results with users.
+            var orderedUsers = users.OrderBy(ud => ud.DisplayName).ToList();
+            var expoMessages = orderedUsers.Select(ud => GetExpoMessage(ud.Token, expoMessage)).ToList();
+            int total = expoMessages.Count;
             int numberBatches = (int) Math.Ceiling((decimal) total / config.MaxMessageSendPerRequest);
             var results = new List<MessageResult>();
             for (int i = 0; i < numberBatches; i++)
             {
                 var messages = expoMessages.Skip(i * config.MaxMessageSendPerRequest)
-                    .Take(config.MaxMessageSendPerRequest);
+                    .Take(config.MaxMessageSendPerRequest).ToList();
                 results.AddRange(await PushNotification(messages, config, cancellationToken));
             }
             //TODO handle the message error 
             // Should add to queue to get message status 
 
             //TODO find better way to join message sent and user
-            var userMessageResult = new Dictionary<MobileParticipant, MessageResult>();
-            for (int i = 0; i < users.Count(); i++)
+            // MSG-31: Participant.Equals ignores the device token, so two devices of one user are "equal";
+            // the dictionary compares by reference (the signature is unchanged).
+            var userMessageResult = new Dictionary<MobileParticipant, MessageResult>(ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < orderedUsers.Count; i++)
             {
-                if (i < results.Count())
+                if (i < results.Count)
                 {
-                    userMessageResult.Add(users.ElementAt(i), results[i]);
+                    userMessageResult[orderedUsers[i]] = results[i];
                 }
             }
 
             return userMessageResult;
         }
 
-        private async Task<IEnumerable<MessageResult>> PushNotification(IEnumerable<JObject> messages,
+        private async Task<IEnumerable<MessageResult>> PushNotification(IList<JObject> messages,
             ExpoConfiguration config, CancellationToken cancellationToken)
         {
             HttpResponseMessage response = null;
             var results = new List<MessageResult>();
-            using (var client = new HttpClient())
+            using (var client = _httpClientFactory())
             {
                 //client.Headers.Add("accept", "application/json");
                 //client.Headers.Add("accept-encoding", "gzip, deflate");
@@ -76,11 +87,13 @@ namespace TabTabGo.Messaging.Notification.Expo
                 }
                 catch (Exception ex)
                 {
-                    results.Add(new MessageResult {Exception = ex, Succeeded = false});
+                    // MSG-61: a transport failure fails every message of the batch, so later results stay aligned.
+                    results.AddRange(messages.Select(_ => new MessageResult {Exception = MessageException.Sanitize(ex), Succeeded = false}));
                 }
             }
 
             if (response != null)
+            try
             {
                 //if(response.StatusCode == HttpStatusCode.OK || response.StatusCode == HttpStatusCode.Created || response.StatusCode == HttpStatusCode.Accepted)
                 {
@@ -120,6 +133,22 @@ namespace TabTabGo.Messaging.Notification.Expo
                         }
                     }
                 }
+            }
+            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or NullReferenceException or InvalidCastException or InvalidOperationException or System.Net.Http.HttpRequestException or System.IO.IOException)
+            {
+                // A gateway page (HTML), an unexpected shape (a "data" element that is not an object throws InvalidOperationException), or a connection that
+                // broke while the body was read: this batch fails, the results of the batches already sent are kept.
+                results.Clear();
+                results.Add(new MessageResult { Succeeded = false, Exception = new MessageException("Expo response could not be read", ex, "EXPO_BAD_RESPONSE") });
+            }
+
+            // MSG-61: exactly one result per message, whatever Expo answered (a request-level {"errors":[...]} body
+            // carries fewer entries than messages and would shift every later batch).
+            if (results.Count != messages.Count)
+            {
+                var firstError = results.FirstOrDefault(r => r.Exception != null)?.Exception;
+                var detail = results.Count == 0 ? "Expo returned no result" : $"Expo returned {results.Count} result(s) for {messages.Count} message(s)";
+                return messages.Select(_ => new MessageResult { Succeeded = false, Exception = new MessageException(detail, firstError, "EXPO_BAD_RESPONSE") }).ToList();
             }
 
             return results;
@@ -268,7 +297,7 @@ namespace TabTabGo.Messaging.Notification.Expo
         /// <param name="message"></param>
         /// <param name="config"></param>
         /// <returns></returns>
-        private JObject MapExpoMessage(NotificationMessage message, ExpoConfiguration config)
+        internal static JObject MapExpoMessage(NotificationMessage message, ExpoConfiguration config)
         {
             dynamic expoMsg = new JObject();
 
@@ -333,12 +362,12 @@ namespace TabTabGo.Messaging.Notification.Expo
 
             if (message.Properties != null && message.Properties.Any())
             {
-                expoMsg.data = message.Properties;
+                expoMsg.data = JObject.FromObject(message.Properties); // MSG-60: a dictionary is not a JToken
             }
 
             if (message.Files != null && message.Files.Any())
             {
-                expoMsg.data.files = message.Files.Select(f => f.FileName).ToArray();
+                expoMsg.data.files = JArray.FromObject(message.Files.Select(f => f.FileName).ToArray());
             }
 
             // Add title and message 

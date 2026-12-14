@@ -43,7 +43,7 @@ public class RedactionCompoundTests : OfflineTest
     [InlineData("tokenizer: ok")]
     [InlineData("design: modern")]
     [InlineData("password_hash is stored")]
-    [InlineData("key=value")]
+    [InlineData("monkey=value")]
     public void Redact_OrdinaryTextWithSimilarWords_IsKept(string input) => Assert.Equal(input, MessageRedaction.Redact(input));
 
     // An unterminated quoted value cannot be bounded: it is masked to the end of the line (the next line is untouched).

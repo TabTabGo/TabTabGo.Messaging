@@ -1,36 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <IsTestProject>true</IsTestProject>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="xunit" />
-    <PackageReference Include="xunit.runner.visualstudio" />
-    <PackageReference Include="coverlet.collector" />
-    <PackageReference Include="Moq" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Using Include="Xunit" />
-  </ItemGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\TabTabGo.Messaging.TestKit\TabTabGo.Messaging.TestKit.csproj" />
     <ProjectReference Include="..\..\src\TabTabGo.Messaging\TabTabGo.Messaging.csproj" />
-    <ProjectReference Include="..\..\src\email\TabTabGo.Messaging.Email\TabTabGo.Messaging.Email.csproj" />
-    <ProjectReference Include="..\..\src\email\TabTabGo.Messaging.Email.Smtp\TabTabGo.Messaging.Email.Smtp.csproj" />
-    <ProjectReference Include="..\..\src\email\TabTabGo.Messaging.Email.Imap\TabTabGo.Messaging.Email.Imap.csproj" />
-    <ProjectReference Include="..\..\src\email\TabTabGo.Messaging.Email.SendGrid\TabTabGo.Messaging.Email.SendGrid.csproj" />
-    <ProjectReference Include="..\..\src\text\TabTabGo.Messaging.Text\TabTabGo.Messaging.Text.csproj" />
-    <ProjectReference Include="..\..\src\text\TabTabGo.Messaging.Text.Twilio\TabTabGo.Messaging.Text.Twilio.csproj" />
-    <ProjectReference Include="..\..\src\text\TabTabGo.Messaging.Text.SmartSmsGateway\TabTabGo.Messaging.Text.SmartSmsGateway.csproj" />
-    <ProjectReference Include="..\..\src\notification\TabTabGo.Messaging.Notification\TabTabGo.Messaging.Notification.csproj" />
-    <ProjectReference Include="..\..\src\notification\TabTabGo.Messaging.Notification.Expo\TabTabGo.Messaging.Notification.Expo.csproj" />
-    <ProjectReference Include="..\..\src\queue\TabTabGo.Messaging.Queue\TabTabGo.Messaging.Queue.csproj" />
-    <ProjectReference Include="..\..\src\queue\TabTabGo.Messaging.Queue.AzureStorage\TabTabGo.Messaging.Queue.AzureStorage.csproj" />
+    <ProjectReference Include="..\..\src\email/TabTabGo.Messaging.Email\TabTabGo.Messaging.Email.csproj" />
+    <ProjectReference Include="..\..\src\email/TabTabGo.Messaging.Email.Smtp\TabTabGo.Messaging.Email.Smtp.csproj" />
+    <ProjectReference Include="..\..\src\email/TabTabGo.Messaging.Email.Imap\TabTabGo.Messaging.Email.Imap.csproj" />
+    <ProjectReference Include="..\..\src\email/TabTabGo.Messaging.Email.SendGrid\TabTabGo.Messaging.Email.SendGrid.csproj" />
+    <ProjectReference Include="..\..\src\text/TabTabGo.Messaging.Text\TabTabGo.Messaging.Text.csproj" />
+    <ProjectReference Include="..\..\src\text/TabTabGo.Messaging.Text.Twilio\TabTabGo.Messaging.Text.Twilio.csproj" />
+    <ProjectReference Include="..\..\src\text/TabTabGo.Messaging.Text.SmartSmsGateway\TabTabGo.Messaging.Text.SmartSmsGateway.csproj" />
+    <ProjectReference Include="..\..\src\notification/TabTabGo.Messaging.Notification\TabTabGo.Messaging.Notification.csproj" />
+    <ProjectReference Include="..\..\src\notification/TabTabGo.Messaging.Notification.Expo\TabTabGo.Messaging.Notification.Expo.csproj" />
+    <ProjectReference Include="..\..\src\queue/TabTabGo.Messaging.Queue\TabTabGo.Messaging.Queue.csproj" />
+    <ProjectReference Include="..\..\src\queue/TabTabGo.Messaging.Queue.AzureStorage\TabTabGo.Messaging.Queue.AzureStorage.csproj" />
   </ItemGroup>
 
 </Project>

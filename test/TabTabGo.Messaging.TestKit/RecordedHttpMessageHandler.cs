@@ -33,6 +33,13 @@ public sealed class RecordedHttpMessageHandler : HttpMessageHandler
         return this;
     }
 
+    /// <summary>Queues a prepared response (for example one whose content throws while it is read).</summary>
+    public RecordedHttpMessageHandler Respond(HttpResponseMessage response)
+    {
+        _responses.Enqueue(response);
+        return this;
+    }
+
     /// <summary>Queues a transport failure: the request throws instead of returning a response.</summary>
     public RecordedHttpMessageHandler Throw(Exception error)
     {

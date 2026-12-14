@@ -69,7 +69,7 @@ public class AzureQueueTests : OfflineTest
 
         var ex = await Assert.ThrowsAsync<QueueException>(() => manager.AddToQueue(1, "orders"));
 
-        Assert.Contains("AzureStorageConnection", ex.InnerException!.Message);
+        Assert.Contains("connection string is not configured", ex.InnerException!.Message);
     }
 
     [Fact]

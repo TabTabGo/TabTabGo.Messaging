@@ -17,7 +17,7 @@ public class ErrorPropagationTests : OfflineTest
     {
         public override Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to,
             IEnumerable<MailAddress> cc, IEnumerable<MailAddress> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, Enums.MessagePriority messagePriority = Enums.MessagePriority.Normal,
+            List<KeyValuePair<string, Stream>>? files, Enums.MessagePriority messagePriority = Enums.MessagePriority.Normal,
             CancellationToken cancellationToken = default) => Task.FromResult(result);
     }
 

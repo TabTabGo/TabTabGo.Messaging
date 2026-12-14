@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\TabTabGo.Messaging.TestKit\TabTabGo.Messaging.TestKit.csproj" />
+    <ProjectReference Include="..\..\src\email/TabTabGo.Messaging.Email.Imap\TabTabGo.Messaging.Email.Imap.csproj" />
+  </ItemGroup>
+
+</Project>

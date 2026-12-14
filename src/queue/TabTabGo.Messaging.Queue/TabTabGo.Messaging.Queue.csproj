@@ -8,6 +8,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Queue.Tests" />
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+    <InternalsVisibleTo Include="TabTabGo.Messaging.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\TabTabGo.Messaging\TabTabGo.Messaging.csproj" />
   </ItemGroup>
 

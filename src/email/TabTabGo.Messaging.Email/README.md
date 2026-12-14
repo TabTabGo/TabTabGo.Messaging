@@ -20,6 +20,7 @@ Register one provider package (`.Smtp` or `.SendGrid`) as `IEmailMessagingClient
 | `Server`, `ServerPort`, `EnableSSL` | relay host, port, TLS |
 | `UserName`, `Password` | credentials (from your secret store) |
 | `FromEmail`, `FromEmailDisplay` | default sender |
+| `Security`, `AllowInvalidCertificates`, `Timeout` | TLS mode, certificate opt-out (default false), network timeout (30 s) |
 
 ## Use - write your own provider
 
@@ -41,16 +42,17 @@ public class GraphEmailSender : BaseEmailMessagingClient
 
 ## Errors
 
-Provider failures are reported in `MessageResult`; `SendMessage` throws `MessageException` in the cases listed in the
-6.x behaviour (unchanged on v8).
+`SendEmail` reports a provider failure in `MessageResult`. `SendMessage` and `Broadcast` return `true` or throw `MessageException`
+(`MESSAGING_NO_RECIPIENTS` 400, `MESSAGING_EMAIL_SEND_FAILED` 502), with or without an `IMessageService`; `Fail` is recorded once.
+`UpdateMessage` throws `NotSupportedException`. The sender defaults to `FromEmail`; without either an `ArgumentException` is thrown.
 
 ## Limitations
 
-v8 keeps the 6.x behaviour of the base client; the bug fixes (MSG-11, MSG-12 in 8.0.1; the rest on v10) are tracked in
-the solution README.
+No retry. `EmailConfiguration` gained `Security` (`Auto`, `None`, `StartTls`, `SslOnConnect`), `AllowInvalidCertificates` and `Timeout`.
 
 ## Changelog
 
+- **10.0.0** - net10.0; `TabTabGo.Core` `[10.0.0, 11.0.0)`; see the solution README (section 4) for the migration table of this release.
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
 - **8.0.1** - MSG-11 a failed send now throws `MessageException` (`SEND_MESSAGE_EMAIL_FAILED`) with or without an `IMessageService`; MSG-12 `null` cc/bcc no longer throws in the `string` overload; `EmailConfiguration.AllowInvalidCertificates` added (default false).

@@ -353,3 +353,8 @@ MigrationBackup/
 .idea/
 *.local.json
 .local-nuget/
+nuget.local.config
+artifacts/
+coverage/
+TestResults/
+compat/*.raw.xml

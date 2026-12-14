@@ -36,4 +36,48 @@ public class RedactionJsonShapeTests : OfflineTest
     [Fact]
     public void Redact_JsonOutsideTheSecret_IsKept() =>
         Assert.StartsWith("{\"user\":\"a\",\"password\":\"[secret]\"", MessageRedaction.Redact("{\"user\":\"a\",\"password\":\"p\\\"w}x\",\"n\":1}"));
+
+    // R23 (a): compound credential names, where \b does not fire after '_' and '-' only matters at the name's start.
+    [Theory]
+    [InlineData("client_secret=Zq9Xk4", "Zq9Xk4")]
+    [InlineData("refresh_token: Zq9Xk4", "Zq9Xk4")]
+    [InlineData("access_token=Zq9Xk4&x=1", "Zq9Xk4")]
+    [InlineData("AccountKey=Zq9Xk4==;EndpointSuffix=core.windows.net", "Zq9Xk4")]
+    [InlineData("SharedAccessKey=Zq9Xk4", "Zq9Xk4")]
+    [InlineData("GET /x?sig=Zq9Xk4&se=2030", "Zq9Xk4")]
+    [InlineData("clientSecret=Zq9Xk4", "Zq9Xk4")]
+    [InlineData("Client-Secret: Zq9Xk4", "Zq9Xk4")]
+    [InlineData("CLIENT_SECRET=Zq9Xk4", "Zq9Xk4")]
+    [InlineData("{\"client_secret\":\"Zq9Xk4\",\"user\":\"a\"}", "Zq9Xk4")]
+    [InlineData("{\"clientSecret\":\"Zq9Xk4\"}", "Zq9Xk4")]
+    [InlineData("{\"refreshToken\":Zq9Xk4}", "Zq9Xk4")]
+    [InlineData("{\"signature\":\"Zq9Xk4\"}", "Zq9Xk4")]
+    public void Redact_CompoundCredentialNames(string input, string secret) =>
+        Assert.DoesNotContain(secret, MessageRedaction.Redact(input));
+
+    [Theory]
+    [InlineData("design=Zq9Xk4")]
+    [InlineData("The tokenizer failed at step two")]
+    [InlineData("signature check failed")]
+    public void Redact_OrdinaryTextWithSimilarWords_IsKept(string input) =>
+        Assert.Equal(input, MessageRedaction.Redact(input));
+
+    // R23 (b): an unterminated quote masks to the end of the line.
+    [Theory]
+    [InlineData("password=\"abc def ghi", "def")]
+    [InlineData("password='abc def ghi", "ghi")]
+    [InlineData("{\"password\":\"abc def ghi", "def")]
+    public void Redact_UnterminatedQuote_MasksToTheEndOfTheLine(string input, string leaked) =>
+        Assert.DoesNotContain(leaked, MessageRedaction.Redact(input));
+
+    [Fact]
+    public void Redact_UnterminatedQuote_KeepsTheNextLine() =>
+        Assert.EndsWith("next line ok", MessageRedaction.Redact("password=\"abc def\nnext line ok"));
+
+    // R23 (c): an all-lower-case token after Authorization: Basic (no digit, no upper-case letter).
+    [Theory]
+    [InlineData("Authorization: Basic dxnlcjpwyxnzzzzz", "dxnlcjpwyxnzzzzz")]
+    [InlineData("authorization: basic dxnlcjpwyxnzzzzz rejected", "dxnlcjpwyxnzzzzz")]
+    public void Redact_AuthorizationBasic_LowerCaseToken(string input, string token) =>
+        Assert.DoesNotContain(token, MessageRedaction.Redact(input));
 }

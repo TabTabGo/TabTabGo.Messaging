@@ -8,7 +8,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TabTabGo.Messaging.Email;
 using TabTabGo.Messaging.Email.Imap;
-using Xunit.Abstractions;
 
 namespace TabTabGo.Messaging.IntegrationTests;
 
@@ -36,7 +35,7 @@ public sealed class ImapCertificateTests : IDisposable
         request.CertificateExtensions.Add(names.Build());
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false));
         using var selfSigned = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        _certificate = new X509Certificate2(selfSigned.Export(X509ContentType.Pfx));
+        _certificate = X509CertificateLoader.LoadPkcs12(selfSigned.Export(X509ContentType.Pkcs12), null);
 
         _listener.Start();
         _server = Task.Run(ServeAsync);
@@ -123,14 +122,15 @@ public sealed class ImapCertificateTests : IDisposable
         var client = ShortClient(allowInvalid: false);
         try
         {
-            var ex = await Assert.ThrowsAsync<Exception>(() => new Diag(_output).RunBlockingAsync(
+            var ex = await Assert.ThrowsAsync<TabTabGo.Messaging.Exceptions.MessageException>(() => new Diag(_output).RunBlockingAsync(
                 "IMAP Connect to the loopback TLS listener (must be rejected)", TimeSpan.FromSeconds(20), () => client.Connect("127.0.0.1", Port, true)));
 
-            Assert.Contains("Failed to connect to IMAP server", ex.Message);
+            Assert.Equal("MESSAGING_IMAP_CONNECT_FAILED", ex.Code);
+            Assert.Contains("SslHandshake", ex.InnerException!.Message);
         }
         finally
         {
-            client.Close();
+            client.Dispose();
         }
     }
 
@@ -145,7 +145,7 @@ public sealed class ImapCertificateTests : IDisposable
         }
         finally
         {
-            client.Close();
+            client.Dispose();
         }
     }
 

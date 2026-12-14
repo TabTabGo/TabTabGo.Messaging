@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       # Secret scan first, so a leaked key fails fast. The gitleaks GitHub Action needs a paid licence for
       # organisation repositories, so the CLI image runs (pinned by digest).
@@ -38,4 +39,4 @@ jobs:
         run: dotnet pack TabTabGo.Messaging.sln -c Release --no-build -p:Version=0.0.0-ci.${{ github.run_number }} -o artifacts/packages
 
       - name: Package inspection
-        run: python3 .github/scripts/inspect_packages.py artifacts/packages --expect 12 --tfm net8.0 --core-range "[8.0.1, 9.0.0)"
+        run: python3 .github/scripts/inspect_packages.py artifacts/packages --expect 12 --tfm net10.0 --core-range "[10.0.0, 11.0.0)" --version 0.0.0-ci.${{ github.run_number }}

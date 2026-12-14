@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Fails when `dotnet list package --vulnerable --include-transitive` or `--deprecated` reports anything.
 
-Parses `--format json` and fails on a non-zero exit code, on reported problems and on any finding. The only
-allow-list: the xunit family in projects under test/ (xunit 2.x is flagged Legacy on nuget.org; accepted on the v8
-line, ADR 0004). Every src project must be empty.
+Parses `--format json` and fails on a non-zero exit code, on reported problems and on any finding. There is no
+allow-list on this line: every project, tests included, must be empty.
 """
 import json
 import re
@@ -11,11 +10,6 @@ import subprocess
 import sys
 
 TIMEOUT_SECONDS = 600
-XUNIT = re.compile(r"^xunit(\.|$)", re.I)
-
-
-def is_test_project(path: str) -> bool:
-    return "/test/" in path.replace("\\", "/")
 
 
 def findings(report: dict, kind: str) -> list:
@@ -28,8 +22,6 @@ def findings(report: dict, kind: str) -> list:
         for framework in project.get("frameworks", []):
             for pkg in framework.get("topLevelPackages", []) + framework.get("transitivePackages", []):
                 if not pkg.get(kind):
-                    continue
-                if kind == "deprecationReasons" and XUNIT.match(pkg["id"]) and is_test_project(path):
                     continue
                 out.append(f"{path}: {pkg['id']} {pkg.get('resolvedVersion', '')} ({kind})")
     return out

@@ -11,7 +11,9 @@ public sealed class DockerFactAttribute : FactAttribute
     private static readonly Lazy<bool> DockerAvailable = new(Probe);
 
     /// <summary>Marks the test as skipped when Docker is not available (never on CI).</summary>
-    public DockerFactAttribute()
+    public DockerFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null,
+        [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (!IsDockerAvailable && !IsCi)
         {

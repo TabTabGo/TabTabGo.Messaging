@@ -13,10 +13,12 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SendGrid.Helpers.Mail;
 using TabTabGo.Messaging.Enums;
+using TabTabGo.Messaging.Exceptions;
 using TabTabGo.Messaging.Models;
 
 namespace TabTabGo.Messaging.Email.SendGrid
 {
+    /// <summary>Sends email through the SendGrid v3 API over the named <see cref="HttpClient"/> <see cref="HttpClientName"/>; failures are failed results with a sanitised <see cref="Exceptions.MessageException"/>.</summary>
     public class SendGridEmailMessagingClient : BaseEmailMessagingClient
     {
         /// <summary>Name of the <see cref="HttpClient"/> requested from <see cref="IHttpClientFactory"/>.</summary>
@@ -28,7 +30,7 @@ namespace TabTabGo.Messaging.Email.SendGrid
             new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) });
 
         private new readonly SendGridConfiguration _configuration;
-        private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IHttpClientFactory? _httpClientFactory;
         private readonly HttpClient _fallbackClient;
 
         /// <summary>
@@ -37,7 +39,7 @@ namespace TabTabGo.Messaging.Email.SendGrid
         /// instead of being ambiguous (CS0121).
         /// </summary>
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService)
+            IMessageService<EmailMessage>? messageService)
             : this(logger, options, messageService, null, SharedHttpClient)
         {
         }
@@ -48,20 +50,20 @@ namespace TabTabGo.Messaging.Email.SendGrid
         /// two-argument call binds here; a three-argument call binds to the constructor above.
         /// </summary>
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService = null, IHttpClientFactory httpClientFactory = null)
+            IMessageService<EmailMessage>? messageService = null, IHttpClientFactory? httpClientFactory = null)
             : this(logger, options, messageService, httpClientFactory, SharedHttpClient)
         {
         }
 
         /// <summary>Test seam (InternalsVisibleTo): the client used when no factory is registered.</summary>
         internal SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService, HttpClient fallbackClient)
+            IMessageService<EmailMessage>? messageService, HttpClient fallbackClient)
             : this(logger, options, messageService, null, fallbackClient)
         {
         }
 
         private SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService, IHttpClientFactory httpClientFactory, HttpClient fallbackClient)
+            IMessageService<EmailMessage>? messageService, IHttpClientFactory? httpClientFactory, HttpClient fallbackClient)
             : base(logger, options, messageService)
         {
             _configuration = options.Value;
@@ -69,13 +71,15 @@ namespace TabTabGo.Messaging.Email.SendGrid
             _fallbackClient = fallbackClient;
         }
 
-        public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
-            IEnumerable<string> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, CancellationToken cancellationToken = default)
+        /// <inheritdoc />
+        public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string>? cc,
+            IEnumerable<string>? bcc, string subject, string body, bool isBodyHtml,
+            List<KeyValuePair<string, Stream>>? files, CancellationToken cancellationToken = default)
         {
+            ArgumentNullException.ThrowIfNull(to);
             return SendEmail(
                 new MailAddress(from)
-                , to?.Select(a => new MailAddress(a))
+                , to.Select(a => new MailAddress(a))
                 , cc?.Select(a => new MailAddress(a))
                 , bcc?.Select(a => new MailAddress(a))
                 , subject
@@ -86,11 +90,18 @@ namespace TabTabGo.Messaging.Email.SendGrid
                 , cancellationToken);
         }
 
+        /// <inheritdoc />
         public override async Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to,
-            IEnumerable<MailAddress> cc, IEnumerable<MailAddress> bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, MessagePriority messagePriority = MessagePriority.Normal, CancellationToken cancellationToken = default)
+            IEnumerable<MailAddress>? cc, IEnumerable<MailAddress>? bcc, string subject, string body, bool isBodyHtml,
+            List<KeyValuePair<string, Stream>>? files, MessagePriority messagePriority = MessagePriority.Normal, CancellationToken cancellationToken = default)
         {
-            //var credentials = new NetworkCredential(username, pswd);
+            ArgumentNullException.ThrowIfNull(to);
+            var recipients = to.ToList();
+            if (recipients.Count == 0)
+            {
+                throw new ArgumentException("At least one recipient is required.", nameof(to));
+            }
+
             var clientOptions = new SendGridClientOptions { ApiKey = _configuration.ApiKey, UrlPath = _configuration.UrlPath };
             if (!string.IsNullOrEmpty(_configuration.Server)) clientOptions.Host = _configuration.Server;
             if (!string.IsNullOrEmpty(_configuration.Version)) clientOptions.Version = _configuration.Version;
@@ -101,7 +112,6 @@ namespace TabTabGo.Messaging.Email.SendGrid
             {
                 From = new EmailAddress(from.Address, from.DisplayName),
                 Subject = subject,
-                //TODO add to configure 
                 TrackingSettings = new TrackingSettings()
                 {
                     ClickTracking = new ClickTracking() {Enable = false},
@@ -110,25 +120,19 @@ namespace TabTabGo.Messaging.Email.SendGrid
                 }
             };
 
-            foreach (var toAddress in to)
+            foreach (var toAddress in recipients)
             {
                 msg.AddTo(toAddress.Address, toAddress.DisplayName);
             }
 
-            if (cc != null && cc.Any())
+            foreach (var address in cc ?? Enumerable.Empty<MailAddress>())
             {
-                foreach (var address in cc)
-                {
-                    msg.AddCc(address.Address, address.DisplayName);
-                }
+                msg.AddCc(address.Address, address.DisplayName);
             }
 
-            if (bcc != null && bcc.Any())
+            foreach (var address in bcc ?? Enumerable.Empty<MailAddress>())
             {
-                foreach (var address in bcc)
-                {
-                    msg.AddBcc(address.Address, address.DisplayName);
-                }
+                msg.AddBcc(address.Address, address.DisplayName);
             }
 
             if (isBodyHtml)
@@ -140,45 +144,78 @@ namespace TabTabGo.Messaging.Email.SendGrid
                 msg.PlainTextContent = body;
             }
 
-            if (files != null && files.Any())
+            // MSG-28: each attachment is awaited (no blocking wait) and read from the start of a seekable stream.
+            foreach (var file in files ?? new List<KeyValuePair<string, Stream>>())
             {
-                var attachTask = new List<Task>();
-                foreach (var file in files)
+                if (file.Value.CanSeek)
                 {
-                    attachTask.Add(msg.AddAttachmentAsync(file.Key, file.Value));
+                    file.Value.Position = 0;
                 }
 
-                Task.WaitAll(attachTask.ToArray());
+                await msg.AddAttachmentAsync(file.Key, file.Value, cancellationToken: cancellationToken).ConfigureAwait(false);
             }
 
-            // Disable click tracking.
+            // MSG-30: priority is sent as the two headers mail clients read.
+            switch (messagePriority)
+            {
+                case MessagePriority.High:
+                    msg.AddHeader("X-Priority", "1");
+                    msg.AddHeader("Importance", "high");
+                    break;
+                case MessagePriority.Low:
+                    msg.AddHeader("X-Priority", "5");
+                    msg.AddHeader("Importance", "low");
+                    break;
+            }
+
             // See https://sendgrid.com/docs/User_Guide/Settings/tracking.html
             msg.SetClickTracking(_configuration.EnableClickTracking, _configuration.EnableTextClickTracking);
 
-            var response = await sendGridClient.SendEmailAsync(msg);
-            if (response.StatusCode == HttpStatusCode.Accepted)
+            // EmailConfiguration.Timeout bounds the whole call (send and read of the answer); the caller's token still wins.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (_configuration.Timeout > TimeSpan.Zero && _configuration.Timeout != System.Threading.Timeout.InfiniteTimeSpan)
             {
-                return new MessageResult {Exception = null, Succeeded = true};
+                timeout.CancelAfter(_configuration.Timeout);
             }
-            else
+
+            try
             {
-                var data = await response.Body.ReadAsStringAsync();
-                return new MessageResult {Exception = new Exception(data), Succeeded = false};
+                var response = await sendGridClient.SendEmailAsync(msg, timeout.Token).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.Accepted)
+                {
+                    return new MessageResult {Exception = null, Succeeded = true};
+                }
+
+                var data = await response.Body.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                // An empty body (a gateway error, a 401 from a proxy) would leave no detail at all: the status code is always there.
+                var detail = string.IsNullOrWhiteSpace(data) ? $"SendGrid answered HTTP {(int)response.StatusCode} with no body" : data;
+                return Failed(new MessageException(detail, MessagingErrorCodes.EmailSendFailed));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+            {
+                // Type name only: the exception text can carry the request URL and server replies.
+                _logger.LogError("SendGrid send failed: {ExceptionType}", ex.GetType().Name);
+                return Failed(new MessageException("SendGrid transport failed", ex, MessagingErrorCodes.EmailSendFailed));
             }
         }
 
+        private static MessageResult Failed(MessageException error) => new()
+        {
+            Succeeded = false,
+            ErrorCode = MessagingErrorCodes.EmailSendFailed,
+            ErrorMessage = "The email could not be sent.",
+            Exception = error,
+        };
+
+        /// <inheritdoc />
         public override Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to, string subject,
             string body, bool isBodyHtml, CancellationToken cancellationToken = default)
         {
-            return SendEmail(from
-                , to
-                , null
-                , null
-                , subject
-                , body
-                , isBodyHtml
-                , null
-            );
+            return SendEmail(from, to, null, null, subject, body, isBodyHtml, null, MessagePriority.Normal, cancellationToken);
         }
     }
 }

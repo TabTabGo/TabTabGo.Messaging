@@ -56,8 +56,8 @@ public class ReviewRound801Tests : OfflineTest
         await Manager(one).Notify(new MobileParticipant { Token = "t" }, "b", "t");
         await Manager(many).Notify(new[] { new MobileParticipant { Token = "t" } }, "b", "t");
 
-        Assert.Equal(new[] { MessageEvent.Sent }, one.Events);
-        Assert.Equal(new[] { MessageEvent.Sent }, many.Events);
+        Assert.Equal(new[] { MessageEvent.Draft, MessageEvent.Sent }, one.Events);
+        Assert.Equal(new[] { MessageEvent.Draft, MessageEvent.Sent }, many.Events);
     }
 
     [Fact]

@@ -116,4 +116,102 @@ public class SmartSmsV10Tests : OfflineTest
         Assert.NotNull(two);
         Assert.NotNull(three);
     }
+
+    [Theory]
+    [InlineData("[[{\"status\":\"OK\"}]]")]
+    [InlineData("[\"x\"]")]
+    [InlineData("[1]")]
+    public async Task SendText_AnAnswerThatIsNotAnObject_IsAMessageException(string responses)
+    {
+        var body = "{\"data\":{\"status\":\"OK\",\"responses\":" + responses + "}}";
+        var (client, _, _) = Rig((HttpStatusCode.OK, body));
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendText(new[] { "+1" }, "hi"));
+
+        Assert.Equal("MESSAGING_TEXT_SSG_SEND_ERROR", ex.Code);
+    }
+
+    [Fact]
+    public async Task SendText_ANullEntryAfterADeliveredOne_IsAPartialSuccess_NotAThrow()
+    {
+        const string body = "{\"data\":{\"status\":\"OK\",\"responses\":[{\"status\":\"OK\",\"messageid\":\"1\"},null]}}";
+        var (client, _, _) = Rig((HttpStatusCode.OK, body));
+
+        var result = await client.SendText(new[] { "+1", "+2" }, "hi");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, Convert.ToInt32(result.Properties!["failed"]));
+        Assert.Equal(new[] { "1" }, (string[])result.IdentifierToken!);
+    }
+
+    [Theory]
+    [InlineData("{\"status\":\"OK\"}")]
+    [InlineData("\"x\"")]
+    [InlineData("1")]
+    public async Task SendText_ResponsesThatIsNotAnArray_IsAMessageException(string responses)
+    {
+        var body = "{\"data\":{\"status\":\"OK\",\"responses\":" + responses + "}}";
+        var (client, _, _) = Rig((HttpStatusCode.OK, body));
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendText(new[] { "+1" }, "hi"));
+
+        Assert.Equal("MESSAGING_TEXT_SSG_SEND_ERROR", ex.Code);
+    }
+
+    [Fact]
+    public async Task SendText_NullResponses_StaysNoAnswers()
+    {
+        var (client, _, _) = Rig((HttpStatusCode.OK, "{\"data\":{\"status\":\"OK\",\"responses\":null}}"));
+
+        var result = await client.SendText(new[] { "+1" }, "hi");
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task SendText_TopLevelOkButEveryRecipientFailed_IsAnError_NotSent()
+    {
+        const string body = "{\"data\":{\"status\":\"OK\",\"responses\":[{\"status\":\"ERROR\",\"error\":\"invalid number\"}]}}";
+        var (client, _, _) = Rig((HttpStatusCode.OK, body));
+
+        var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendText(new[] { "+1" }, "hi"));
+
+        Assert.Equal("MESSAGING_TEXT_SSG_SEND_ERROR", ex.Code);
+        Assert.Contains("invalid number", ex.Detail);
+    }
+
+    [Fact]
+    public async Task SendText_TopLevelOkAndSomeRecipientsFailed_IsASuccess_WithTheFailedCount()
+    {
+        const string body = "{\"data\":{\"status\":\"OK\",\"responses\":[{\"messageid\":\"a\",\"status\":\"OK\"},{\"status\":\"ERROR\",\"error\":\"invalid number\"}]}}";
+        var (client, _, _) = Rig((HttpStatusCode.OK, body));
+
+        var result = await client.SendText(new[] { "+1", "+2" }, "hi");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(new[] { "a" }, (string[])result.IdentifierToken!);
+        Assert.Equal(1, Convert.ToInt32(result.Properties!["failed"]));
+    }
+
+    [Fact]
+    public async Task SendText_AllRecipientsOk_IsASuccess_WithNoFailures()
+    {
+        var (client, _, _) = Rig((HttpStatusCode.OK, Ok));
+
+        var result = await client.SendText(new[] { "+1" }, "hi");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, Convert.ToInt32(result.Properties!["failed"]));
+    }
+
+    [Fact]
+    public async Task SendText_TopLevelOkWithNoAnswers_StaysASuccess()
+    {
+        var (client, _, _) = Rig((HttpStatusCode.OK, "{\"data\":{\"status\":\"OK\"}}"));
+
+        var result = await client.SendText(new[] { "+1" }, "hi");
+
+        Assert.True(result.Succeeded);
+        Assert.Empty((string[])result.IdentifierToken!);
+    }
 }

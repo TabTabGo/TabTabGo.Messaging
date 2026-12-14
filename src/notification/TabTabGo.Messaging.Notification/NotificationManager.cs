@@ -91,6 +91,20 @@ public class NotificationManager : INotificationMessaging
     public virtual Task<bool> UpdateMessage(Guid messageId, NotificationMessage message, CancellationToken cancellationToken = default) =>
         Task.FromException<bool>(new NotSupportedException("Notifications cannot be edited after sending"));
 
+    // The failure status is written with CancellationToken.None (the caller's token may be the reason for the failure), and a
+    // status service that throws must not replace the exception the caller is about to receive.
+    private async Task RecordFailAsync(NotificationMessage message)
+    {
+        try
+        {
+            await _messageService!.UpdateStatus(MessageEvent.Fail, message, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception statusError)
+        {
+            _logger.LogError("Could not record the Fail status: {ExceptionType}", statusError.GetType().Name);
+        }
+    }
+
     private async Task<bool> SendMessage(NotificationMessage message, bool saveMessage, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -163,11 +177,12 @@ public class NotificationManager : INotificationMessaging
 
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception)
         {
+            // Cancellation included (the same as email and text): Fail is recorded with CancellationToken.None, then the original exception propagates unwrapped.
             if (record)
             {
-                await _messageService!.UpdateStatus(MessageEvent.Fail, message, cancellationToken).ConfigureAwait(false);
+                await RecordFailAsync(message).ConfigureAwait(false);
             }
 
             throw;

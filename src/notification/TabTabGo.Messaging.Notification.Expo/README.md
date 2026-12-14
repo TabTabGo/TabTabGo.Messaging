@@ -37,7 +37,8 @@ Receipts are not fetched; no retry.
 
 ## Changelog
 
-- **10.0.0** - net10.0; `TabTabGo.Core` `[10.0.0, 11.0.0)`; see the solution README (section 4) for the migration table of this release.
+- **11.0.0** - net11.0; `TabTabGo.Core` `[11.0.0, 12.0.0)`; Microsoft.Extensions 11.0.0. No API change relative to 10.0.0.
+- **10.0.0** - net10.0 line: `TabTabGo.Core` `[10.0.0, 11.0.0)`; see the solution README (section 4) for the migration table of this release.
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
 - **8.0.1** - MSG-60 notifications with custom data or files no longer crash; MSG-31 two devices of one user no longer crash the result map; MSG-61 results are paired with the right users and a failed batch fails every message of it.

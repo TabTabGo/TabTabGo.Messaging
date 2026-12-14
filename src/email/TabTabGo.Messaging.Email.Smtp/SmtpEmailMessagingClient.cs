@@ -36,7 +36,7 @@ public class SmtpEmailMessagingClient : BaseEmailMessagingClient
     /// <summary>The password.</summary>
     public string? Password { get; set; }
 
-    /// <summary>The configured port (0 selects 587 with SSL, 25 without, per send; this value is never rewritten).</summary>
+    /// <summary>The configured port (0 selects 465 for <see cref="EmailSecurity.SslOnConnect"/>, 587 for <see cref="EmailSecurity.StartTls"/> and, for <see cref="EmailSecurity.Auto"/>, 587 with SSL and 25 without, per send; this value is never rewritten).</summary>
     public int Port { get; set; }
 
     /// <summary>Authenticate when <see cref="Username"/> is set. Default true.</summary>
@@ -137,7 +137,7 @@ public class SmtpEmailMessagingClient : BaseEmailMessagingClient
         try
         {
             using var mime = Build(from, to, cc, bcc, subject, body, isBodyHtml, files, replyTo, sender, priority);
-            var port = Port != 0 ? Port : enableSsl ? 587 : 25; // a local value: the instance Port is never rewritten (MSG-22)
+            var port = Port != 0 ? Port : DefaultPort(enableSsl, _configuration.Security); // a local value: the instance Port is never rewritten (MSG-22)
             using var client = _clientFactory.Create();
             client.Timeout = (int)Math.Min(int.MaxValue, _configuration.Timeout.TotalMilliseconds);
             if (_configuration.AllowInvalidCertificates)
@@ -153,7 +153,17 @@ public class SmtpEmailMessagingClient : BaseEmailMessagingClient
             }
 
             await client.SendAsync(mime, cancellationToken).ConfigureAwait(false);
-            await client.DisconnectAsync(true, cancellationToken).ConfigureAwait(false);
+
+            // The relay has accepted the message: the send is DELIVERED from here on. A QUIT or socket failure while disconnecting must never turn it into a failed
+            // send (the caller would retry and the recipient would get a duplicate); `using` disposes the client either way. Type name only: never the message.
+            try
+            {
+                await client.DisconnectAsync(true, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception disconnectError)
+            {
+                _smtpLogger.LogWarning("SMTP disconnect after a delivered message failed: {ExceptionType}", disconnectError.GetType().Name);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -172,6 +182,18 @@ public class SmtpEmailMessagingClient : BaseEmailMessagingClient
         (result.Succeeded ? onSuccess : onError)?.Invoke(result);
         return result;
     }
+
+    /// <summary>
+    /// The port used when none is configured: 465 for implicit TLS, 587 for STARTTLS, 25 for no encryption. With
+    /// <see cref="EmailSecurity.Auto"/> the SSL switch decides (587 with SSL, 25 without).
+    /// </summary>
+    internal static int DefaultPort(bool enableSsl, EmailSecurity security) => security switch
+    {
+        EmailSecurity.SslOnConnect => 465,
+        EmailSecurity.StartTls => 587,
+        EmailSecurity.None => 25,
+        _ => enableSsl ? 587 : 25,
+    };
 
     /// <summary>Maps the port, the SSL switch and the configured security to MailKit's socket options (B10-6).</summary>
     internal static SecureSocketOptions Resolve(int port, bool enableSsl, EmailSecurity security) => security switch

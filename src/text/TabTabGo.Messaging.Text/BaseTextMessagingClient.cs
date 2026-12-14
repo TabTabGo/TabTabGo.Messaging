@@ -51,6 +51,20 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
     public virtual Task<bool> UpdateMessage(Guid messageId, TextMessage message, CancellationToken cancellationToken = default) =>
         Task.FromException<bool>(new NotSupportedException("Text messages cannot be edited after sending"));
 
+    // The failure status is written with CancellationToken.None (the caller's token may be the reason for the failure), and a
+    // status service that throws must not replace the exception the caller is about to receive.
+    private async Task RecordFailAsync(TextMessage message)
+    {
+        try
+        {
+            await _messageService!.UpdateStatus(MessageEvent.Fail, message, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception statusError)
+        {
+            _logger.LogError("Could not record the Fail status of message {MessageId}: {ExceptionType}", message.Id, statusError.GetType().Name);
+        }
+    }
+
     private async Task<bool> SendCore(TextMessage message, bool save, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -62,8 +76,9 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
 
         var record = save && _messageService != null;
         var from = message.Senders?.FirstOrDefault()?.PhoneNumber;
-        if (record)
+        if (record && (message.Id == Guid.Empty || !await _messageService!.Exists(message.Id, cancellationToken).ConfigureAwait(false)))
         {
+            // A message that is already stored (a re-send) is not created again: that would duplicate its row.
             message = await _messageService!.Create(message, cancellationToken).ConfigureAwait(false);
         }
 
@@ -91,7 +106,18 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
             _logger.LogTrace("Message {MessageId} sent to {RecipientCount} recipients", message.Id, numbers.Count);
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            // A cancelled send is a failed send: the row must not stay at Created (the same as email). Recorded with CancellationToken.None, then the
+            // cancellation propagates unwrapped.
+            if (record)
+            {
+                await RecordFailAsync(message).ConfigureAwait(false);
+            }
+
+            throw;
+        }
+        catch (Exception ex)
         {
             // A MessageException is already redacted (its text is safe to log); any other exception can carry the number or
             // the body, so only its type is logged.
@@ -107,7 +133,7 @@ public abstract class BaseTextMessagingClient : ITextMessagingClient
 
             if (record)
             {
-                await _messageService!.UpdateStatus(MessageEvent.Fail, message, cancellationToken).ConfigureAwait(false);
+                await RecordFailAsync(message).ConfigureAwait(false);
             }
 
             if (ex is MessageException)

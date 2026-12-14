@@ -14,14 +14,15 @@ public static class EmailSmtpServiceCollectionExtensions
     /// <summary>
     /// Registers <see cref="SmtpEmailMessagingClient"/> as <see cref="IEmailMessagingClient"/> (scoped) and the
     /// <see cref="ISmtpClientFactory"/> (singleton, kept if one is already registered). <c>Server</c> is required, <c>ServerPort</c>
-    /// must be 0 to 65535 and <c>Timeout</c> positive; a failure stops the host at start-up.
+    /// must be 0 to 65535 and <c>Timeout</c> at least 1 millisecond; a failure stops the host at start-up.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="section">The configuration section that holds the <see cref="EmailConfiguration"/>.</param>
     public static IServiceCollection AddTabTabGoSmtpEmail(this IServiceCollection services, IConfiguration section)
     {
         ArgumentNullException.ThrowIfNull(section);
-        services.AddOptions<EmailConfiguration>().Bind(section);
+        MirrorLegacyOptions(services, o => o.Bind(section));
+        services.AddOptions<SmtpConfiguration>().Bind(section);
         return Register(services);
     }
 
@@ -31,30 +32,42 @@ public static class EmailSmtpServiceCollectionExtensions
     public static IServiceCollection AddTabTabGoSmtpEmail(this IServiceCollection services, Action<EmailConfiguration> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
-        services.AddOptions<EmailConfiguration>().Configure(configure);
+        MirrorLegacyOptions(services, o => o.Configure(configure));
+        services.AddOptions<SmtpConfiguration>().Configure(configure);
         return Register(services);
     }
 
     private static IServiceCollection Register(IServiceCollection services)
     {
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EmailConfiguration>, SmtpOptionsValidator>());
-        services.AddOptions<EmailConfiguration>().ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SmtpConfiguration>, SmtpOptionsValidator>());
+        services.AddOptions<SmtpConfiguration>().ValidateOnStart();
         services.TryAddSingleton<ISmtpClientFactory, SmtpClientFactory>();
         services.TryAddScoped<SmtpEmailMessagingClient>(p => new SmtpEmailMessagingClient(
-            p.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SmtpEmailMessagingClient>>(), p.GetRequiredService<IOptions<EmailConfiguration>>(),
+            p.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SmtpEmailMessagingClient>>(), new OptionsWrapper<EmailConfiguration>(p.GetRequiredService<IOptions<SmtpConfiguration>>().Value),
             p.GetService<IMessageService<EmailMessage>>(), p.GetRequiredService<ISmtpClientFactory>()));
         services.TryAddScoped<IEmailMessagingClient>(p => p.GetRequiredService<SmtpEmailMessagingClient>());
         return services;
     }
 
-    private sealed class SmtpOptionsValidator : IValidateOptions<EmailConfiguration>
+    // IOptions<EmailConfiguration> kept for 10.0 callers that read it: it mirrors the first provider registered and is never used by
+    // the clients, so a host that registers SMTP and IMAP with different servers gets two separate option sets.
+    private static void MirrorLegacyOptions(IServiceCollection services, Action<OptionsBuilder<EmailConfiguration>> bind)
     {
-        public ValidateOptionsResult Validate(string? name, EmailConfiguration options)
+        if (!services.Any(d => d.ServiceType == typeof(IConfigureOptions<EmailConfiguration>)))
+        {
+            bind(services.AddOptions<EmailConfiguration>());
+        }
+    }
+
+    private sealed class SmtpOptionsValidator : IValidateOptions<SmtpConfiguration>
+    {
+        public ValidateOptionsResult Validate(string? name, SmtpConfiguration options)
         {
             var failures = new List<string>();
             if (string.IsNullOrWhiteSpace(options.Server)) failures.Add("EmailConfiguration.Server is required.");
             if (options.ServerPort is < 0 or > 65535) failures.Add("EmailConfiguration.ServerPort must be between 0 and 65535.");
-            if (options.Timeout <= TimeSpan.Zero) failures.Add("EmailConfiguration.Timeout must be positive.");
+            // The client passes whole milliseconds to MailKit: a positive value below 1 ms would truncate to 0, which MailKit refuses.
+            if (options.Timeout < TimeSpan.FromMilliseconds(1)) failures.Add("EmailConfiguration.Timeout must be positive (at least 1 millisecond).");
             return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
         }
     }

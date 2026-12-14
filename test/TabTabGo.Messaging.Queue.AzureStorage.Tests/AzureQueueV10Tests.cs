@@ -150,14 +150,15 @@ public class AzureQueueV10Tests : OfflineTest
     }
 
     [Fact]
-    public async Task AddToQueue_PassesTheCancellationToken()
+    public async Task AddToQueue_PassesTheCancellationTokenToTheSend_AndNotToTheSharedCreate()
     {
         var rig = new Rig();
         using var cts = new CancellationTokenSource();
 
         await rig.Manager().AddToQueue(1, "q", cts.Token);
 
-        rig.Queue.Verify(q => q.CreateIfNotExistsAsync(It.IsAny<IDictionary<string, string>>(), cts.Token), Times.Once);
+        // The create is shared by every caller of the queue, so it is not tied to the first caller's token.
+        rig.Queue.Verify(q => q.CreateIfNotExistsAsync(It.IsAny<IDictionary<string, string>>(), CancellationToken.None), Times.Once);
         rig.Queue.Verify(q => q.SendMessageAsync(It.IsAny<string>(), cts.Token), Times.Once);
     }
 

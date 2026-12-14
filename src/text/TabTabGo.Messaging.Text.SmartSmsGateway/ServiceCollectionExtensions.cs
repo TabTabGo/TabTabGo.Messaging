@@ -50,7 +50,7 @@ public static class TextSmartSmsGatewayServiceCollectionExtensions
             var failures = new List<string>();
             if (string.IsNullOrWhiteSpace(options.Username)) failures.Add("SmartSmsGatewayConfiguration.Username is required.");
             if (string.IsNullOrWhiteSpace(options.Password)) failures.Add("SmartSmsGatewayConfiguration.Password is required.");
-            if (!Uri.TryCreate(options.RequestUrl, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https")) failures.Add("SmartSmsGatewayConfiguration.RequestUrl must be an absolute http or https URL.");
+            if (!Uri.TryCreate(options.RequestUrl, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps) failures.Add("SmartSmsGatewayConfiguration.RequestUrl must be an absolute https URL (the request carries the gateway credentials).");
             return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
         }
     }

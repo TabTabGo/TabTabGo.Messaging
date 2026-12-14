@@ -1,6 +1,0 @@
-<Project>
-  <!-- One warm-up of the redaction regexes per test process (see RedactionWarmup.cs); the same file on every line. -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'TabTabGo.Messaging.TestKit'">
-    <Compile Include="$(MSBuildThisFileDirectory)RedactionWarmup.cs" Link="RedactionWarmup.cs" />
-  </ItemGroup>
-</Project>

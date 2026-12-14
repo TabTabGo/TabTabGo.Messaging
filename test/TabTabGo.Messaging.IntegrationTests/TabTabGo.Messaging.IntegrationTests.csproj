@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Testcontainers.Azurite" />
+    <PackageReference Include="netDumbster" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\email\TabTabGo.Messaging.Email.Smtp\TabTabGo.Messaging.Email.Smtp.csproj" />
+    <ProjectReference Include="..\..\src\queue\TabTabGo.Messaging.Queue.AzureStorage\TabTabGo.Messaging.Queue.AzureStorage.csproj" />
+  </ItemGroup>
+
+</Project>

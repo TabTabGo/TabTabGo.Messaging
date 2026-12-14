@@ -1,0 +1,33 @@
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Bounded range for the v8 line (ADR 0007). A local build overrides it with
+         -p:TabTabGoCoreVersion=8.0.1-local.<sha> (tabtabgo/scripts/pack-core-local.py). -->
+    <TabTabGoCoreVersion Condition="'$(TabTabGoCoreVersion)' == ''">[8.0.1, 9.0.0)</TabTabGoCoreVersion>
+  </PropertyGroup>
+
+  <ItemGroup Label="Library">
+    <PackageVersion Include="TabTabGo.Core" Version="$(TabTabGoCoreVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="8.0.2" />
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageVersion Include="MailKit" Version="4.18.2" />
+    <PackageVersion Include="MimeKit" Version="4.18.2" />
+    <PackageVersion Include="SendGrid" Version="9.29.3" />
+    <PackageVersion Include="Twilio" Version="8.1.0" />
+    <PackageVersion Include="Microsoft.Bcl.Memory" Version="9.0.14" />
+    <PackageVersion Include="Azure.Storage.Queues" Version="12.25.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Test">
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+    <PackageVersion Include="Moq" Version="4.21.0" />
+    <PackageVersion Include="Testcontainers.Azurite" Version="4.16.0" />
+    <PackageVersion Include="netDumbster" Version="3.1.1" />
+  </ItemGroup>
+
+</Project>

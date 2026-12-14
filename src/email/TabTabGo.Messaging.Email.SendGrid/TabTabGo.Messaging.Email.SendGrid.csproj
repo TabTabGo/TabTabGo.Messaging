@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>TabTabGo.Messaging.Email.SendGrid</PackageId>
+    <Title>TabTabGo.Messaging.Email.SendGrid</Title>
+    <Description>SendGrid email client for TabTabGo messaging.</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SendGrid" />
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TabTabGo.Messaging.Email\TabTabGo.Messaging.Email.csproj" />
+  </ItemGroup>
+
+</Project>

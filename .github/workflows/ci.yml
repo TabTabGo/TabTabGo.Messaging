@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [master, 'features/**', 'releases/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read # no id-token, no secrets: fork pull requests are safe
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Secret scan first, so a leaked key fails fast. The gitleaks GitHub Action needs a paid licence for
+      # organisation repositories, so the CLI image runs (pinned by digest).
+      - name: Secret scan (working tree)
+        run: >
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46
+          detect --source /repo --no-git --redact --no-banner --exit-code 1
+
+      # The unit tests of the CI and release guard scripts (including the secret-scan step check) run on every pull request.
+      - name: Guard script tests
+        run: python3 -m unittest discover -s .github/scripts -p test_scripts.py -v
+
+      - uses: ./.github/actions/build-test
+
+      - name: Pack dry run (no push)
+        run: dotnet pack TabTabGo.Messaging.sln -c Release --no-build -p:Version=0.0.0-ci.${{ github.run_number }} -o artifacts/packages
+
+      - name: Package inspection
+        run: python3 .github/scripts/inspect_packages.py artifacts/packages --expect 12 --tfm net8.0 --core-range "[8.0.1, 9.0.0)" --version 0.0.0-ci.${{ github.run_number }}

@@ -128,9 +128,10 @@ namespace TabTabGo.Messaging.Email
             }
         }
 
-        public async Task<bool> UpdateMessage(Guid messageId, EmailMessage message, CancellationToken cancellationToken = default)
+        public Task<bool> UpdateMessage(Guid messageId, EmailMessage message, CancellationToken cancellationToken = default)
         {
-            throw new NotImplementedException();
+            // R108: the same faulted task the former async method returned; the call never throws synchronously.
+            return Task.FromException<bool>(new NotImplementedException());
         }
 
         public virtual Task<bool> Broadcast(EmailMessage message, bool saveMessage = true,

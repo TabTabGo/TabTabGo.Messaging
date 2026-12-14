@@ -410,6 +410,13 @@ class WorkflowHygieneTests(unittest.TestCase):
         action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
         self.assertIn("require_lock_files.py", action)
 
+    def test_build_treats_warnings_as_errors(self):
+        # R109: the property covers compiler and NuGet warnings; the flag also covers MSBuild and SDK warnings.
+        action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
+        self.assertIn("dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore -warnaserror", action)
+        props = (Path(__file__).parent.parent.parent / "Directory.Build.props").read_text()
+        self.assertIn("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", props)
+
     def test_publish_fails_closed_when_the_trusted_login_returns_no_key(self):
         # No silent fallback to the long-lived NUGET_KEY: the key is chosen in the shell and an empty choice stops the job.
         self.assertNotIn("steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY", self.text)

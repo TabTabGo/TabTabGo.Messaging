@@ -81,9 +81,10 @@ namespace TabTabGo.Messaging.Notification
             return SendMessage(message, true, cancellationToken);
         }
 
-        public async Task<bool> UpdateMessage(Guid messageId, NotificationMessage message, CancellationToken cancellationToken = default)
+        public Task<bool> UpdateMessage(Guid messageId, NotificationMessage message, CancellationToken cancellationToken = default)
         {
-            throw new NotImplementedException();
+            // R108: the same faulted task the former async method returned; the call never throws synchronously.
+            return Task.FromException<bool>(new NotImplementedException());
         }
         
 

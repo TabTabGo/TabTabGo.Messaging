@@ -32,9 +32,9 @@ runs:
           dotnet restore TabTabGo.Messaging.sln
         fi
 
-    - name: Build
+    - name: Build (warnings are errors)
       shell: bash
-      run: dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore
+      run: dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore -warnaserror
 
     - name: Unit tier (no network, no Docker)
       shell: bash

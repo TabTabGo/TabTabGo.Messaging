@@ -50,7 +50,7 @@ runs:
       shell: bash
       run: python3 .github/scripts/print_failures.py test-output.txt
 
-    - name: Coverage gate (line 85 / branch 75)
+    - name: Coverage gate (unit tier: line 85 / branch 75, every method)
       shell: bash
       run: python3 scripts/coverage-gate.py coverage
 

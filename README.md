@@ -412,7 +412,7 @@ Three tiers (ADR 0004), all offline; the live provider tests were deleted:
 ```
 dotnet test --solution TabTabGo.Messaging.sln -c Release --coverlet --coverlet-output-format cobertura --results-directory coverage
 dotnet test --solution TabTabGo.Messaging.sln -c Release --filter-not-trait "Category=Integration" --ignore-exit-code 8   # unit tier only
-python3 scripts/coverage-gate.py coverage     # line 85 / branch 75 on src/; prints the merged report files and per-assembly numbers, fails closed when a test project's report or a package's data is missing (delete coverage/ first: stale reports are refused)
+python3 scripts/coverage-gate.py coverage     # unit tier: line 85 / branch 75 on src/ and every method has a unit test (the integration report is ignored); prints the merged report files, per-assembly numbers and any untested method, fails closed when a unit test project's report or a package's data is missing (delete coverage/ first: stale reports are refused)
 python3 scripts/mutation-check.py             # mutation table, on a scratch clone of HEAD (never the working tree)
 ```
 

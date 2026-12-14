@@ -51,7 +51,7 @@ runs:
 
     # Each test project writes under its own folder (coverlet.collector names reports <guid>/coverage.cobertura.xml): the gate
     # attributes every report to one project and refuses a report it cannot attribute, or a second report for a project.
-    - name: Coverage gate (unit tier: line 85 / branch 75, every method)
+    - name: Coverage gate (unit tier, line 85 / branch 75, every method)
       shell: bash
       run: python3 scripts/coverage-gate.py artifacts/test-results
 

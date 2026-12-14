@@ -531,7 +531,7 @@ class CoverageGateTests(unittest.TestCase):
 
     def test_the_build_runs_the_unit_tier_gate(self):
         action = self.ACTION.read_text()
-        self.assertIn("name: Coverage gate (unit tier: line 85 / branch 75, every method)", action)
+        self.assertIn("name: Coverage gate (unit tier, line 85 / branch 75, every method)", action)
         self.assertIn("python3 scripts/coverage-gate.py ", action)
 
 

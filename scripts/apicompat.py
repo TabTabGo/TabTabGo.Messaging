@@ -5,15 +5,15 @@ v11 may only ADD API relative to v10 (additive-only rule, spec 6.4: 11.0.0 vs 10
 validation compares the package, not the assembly, so this script takes the baseline package's lib assembly and runs
 Microsoft.DotNet.ApiCompat.Tool (pinned in .config/dotnet-tools.json) against the freshly built net11.0 assembly.
 
-    python3 scripts/apicompat.py                            # CI: download 10.0.0 from nuget.org (SHA-256 pinned below, filled in after 8.0.1 is published)
+    python3 scripts/apicompat.py                            # CI: download 10.0.0 from nuget.org (the nuget.org SHA-256 is pinned below)
     python3 scripts/apicompat.py --baseline-dir DIR         # local: use DIR/<package>.10.0.0.nupkg built from the v10 tip
     python3 scripts/apicompat.py --update [--baseline-dir]  # regenerate compat/*.suppressions.xml; every entry must match an
                                                             # EXACT row or the script fails and lists what is unmapped
 
 Build first: dotnet build TabTabGo.Messaging.sln -c Release. Downloaded packages are cached under artifacts/apicompat-baseline/
-(git-ignored); a --baseline-dir package is extracted fresh on every run and never cached. The 10.0.0 SHA-256 values are recorded
-after 10.0.0 is published (see BASELINE_SHA256): without them the download mode refuses to run, so a missing pin can never pass
-silently. Known gap: ApiCompat does not report a public field turned into a property as a distinct break the way source
+(git-ignored); a --baseline-dir package is extracted fresh on every run and never cached. BASELINE_SHA256 holds the SHA-256 of
+the nuget.org copies of the 10.0.0 packages (nuget.org adds a repository signature, so a CI pack never matches); a package without
+a pin, or a download that does not match it, stops the download mode, so a missing or wrong pin can never pass silently. Known gap: ApiCompat does not report a public field turned into a property as a distinct break the way source
 compilers see it; behaviour changes are not API changes at all; both are covered by the README upgrade table and by tests.
 """
 import argparse
@@ -55,9 +55,24 @@ RIGHT_TFM = "net11.0"
 # Every row cites the spec 6.4 id (B10-*) of a deliberate break; a break without a row fails --update and the CI check.
 EXACT = {}  # v11 is additive: a row (citing the spec id) is needed before any break is accepted
 
-# SHA-256 of the published 10.0.0 packages, so a tampered download or cache cannot change the baseline. Filled in when 10.0.0 is
-# published (run the release workflow's pack output through `sha256sum`); empty means "download mode refuses to run".
-BASELINE_SHA256 = {}
+# SHA-256 of the nuget.org copies of the published 10.0.0 packages, so a tampered download or cache cannot change the baseline.
+# nuget.org adds a repository signature (.signature.p7s), so these never equal the hash of a CI pack: they were taken from the
+# nuget.org flat-container downloads, and each package's lib/*.dll was checked equal to the release run's packages artifact
+# (release run 49301432704, tag v10.0.0). Recorded 2026-12-14 per spec R106 / Storage R-24.
+BASELINE_SHA256 = {
+    "TabTabGo.Messaging": "a516e0645de9d70e5fb4d7c798493ef29bb404b526ad99a5658863949bd6c029",
+    "TabTabGo.Messaging.Email": "bc6872e9a73a23cb77ec9cc752279c0984430e329db08cf4a55b19cfafc567f5",
+    "TabTabGo.Messaging.Email.Imap": "eee03d3bce92c452a53475fc02ff488ef6a7f085eb9e9f077c142289f65a6d9d",
+    "TabTabGo.Messaging.Email.SendGrid": "79647c69484ec687a1651cce0ea94f938c665849f7e458e6e09173be754ec6b0",
+    "TabTabGo.Messaging.Email.Smtp": "52dd3bafaf96a20174cd8ad8f4e77ea5ee3c9f6107cd3a1d869fdf85d836185d",
+    "TabTabGo.Messaging.Notification": "ab1f86ccabe0d95d07b312726a6ce90c359cb553d3551ea41a0c9879d0a17b70",
+    "TabTabGo.Messaging.Notification.Expo": "2172d917b9459f72367b3f693f485cf2b765a3e8e550c17a2851bc983965fed8",
+    "TabTabGo.Messaging.Queue": "aa55240c6e349edd0b21f4ad264fde97cb742282bc0383960cc260a235c34d25",
+    "TabTabGo.Messaging.Queue.AzureStorage": "e07a240d202bd07763bd536f0505e9ca703e53d14adf735dfdf5ccd31ff7ee9e",
+    "TabTabGo.Messaging.Text": "2e6dd84b5c64a57ac775e7845ad23b7037f39237fdd56985fe5cab277a843eed",
+    "TabTabGo.Messaging.Text.SmartSmsGateway": "a8b9dd714303bbe3d01f8f11ab186ca7518b1d2d2c248ab0ea420020c7767879",
+    "TabTabGo.Messaging.Text.Twilio": "9419862fe5ffe503c099f9c368e5cf1b25ae165a7c1a9a5bdfef02ed576645fe",
+}
 
 
 def tool(*args):

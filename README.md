@@ -435,7 +435,7 @@ python3 scripts/mutation-check.py             # mutation table, on a scratch clo
 - `dotnet tool restore` installs the pinned ApiCompat tool (`.config/dotnet-tools.json`, exact version, no roll-forward).
   `python3 scripts/apicompat.py` compares the built assemblies with the previous line (10.0.0) in assembly mode:
   `--baseline-dir <folder with 10.0.0 nupkgs packed from the v10 tip>` locally; on CI it downloads 10.0.0 from nuget.org and checks
-  the SHA-256 values pinned in the script (`BASELINE_SHA256`, to be filled in when 10.0.0 is published; empty refuses to run).
+  the SHA-256 values pinned in the script (`BASELINE_SHA256`: the SHA-256 of the published nuget.org 10.0.0 packages; a missing or mismatched pin stops download mode).
 - `ci.yml` validates pull requests (never publishes, no secrets). `release.yml` runs on a `v*` tag: the guard checks the tag
   (ASCII digits, no leading zeros) against the release branch, the TFM, `VersionPrefix[-VersionSuffix]` (the full tag version) and
   `global.json`; it builds with warnings as errors, runs the tiers, the unit-tier coverage gate, the audit (no allow-list) and, last,

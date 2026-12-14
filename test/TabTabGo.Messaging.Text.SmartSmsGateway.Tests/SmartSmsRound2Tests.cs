@@ -60,7 +60,7 @@ public class SmartSmsRound2Tests : OfflineTest
     [InlineData("https://sms.example.test/send", true)]
     [InlineData("ftp://sms.example.test/send", false)]
     [InlineData("/relative", false)]
-    public void Validator_RequiresHttps(string url, bool valid)
+    public async Task Validator_RequiresHttps(string url, bool valid)
     {
         using var provider = DiHelper.Provider(s => s.AddTabTabGoSmartSmsGateway(o =>
         {
@@ -69,7 +69,7 @@ public class SmartSmsRound2Tests : OfflineTest
             o.RequestUrl = url;
         }));
 
-        var failures = DiHelper.StartupFailures(provider);
+        var failures = await DiHelper.StartupFailuresAsync(provider);
 
         Assert.Equal(valid, failures.Count == 0);
     }

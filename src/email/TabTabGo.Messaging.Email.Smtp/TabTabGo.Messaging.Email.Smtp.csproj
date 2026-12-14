@@ -15,7 +15,6 @@
 
   <ItemGroup>
     <PackageReference Include="MailKit" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>
 

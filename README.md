@@ -3,9 +3,10 @@
 Port-and-adapter packages for outbound and inbound messaging: email (SMTP, IMAP, SendGrid), text (Twilio SMS and
 WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa 2, VPortal and Techio EPMi.
 
-> This is the **v10 line** (`net10.0`, `TabTabGo.Core` 10). Use 8.0.1 on .NET 8 (8.0.0 must not be used: the notification manager
-> never sends, text `SendMessage` throws without a message service and IMAP accepts any certificate). The behaviour differences between
-> 8.0.1 and this line are the **B10 table** in section 4 ("Upgrading 8.x to 10.x"); read it before moving a consumer.
+> This is the **v11 line** (`net11.0`, `TabTabGo.Core` 11, version `11.0.0`). The v10 line (`net10.0`, Core 10) and 8.0.1 (`net8.0`, Core 8.0.1) carry the
+> same behaviour for applications that are not on .NET 11 (8.0.0 must not be used: the notification manager never sends, text
+> `SendMessage` throws without a message service and IMAP accepts any certificate). The behaviour differences between 8.0.1 and the v10 / v11
+> lines are the **B10 table** in section 4 ("Upgrading 8.x to 10.x", below); read it before moving a consumer.
 >
 > Renamed from `TTG.Messaging.*` at 8.0.0 (ADR 0008). The old ids stay at 6.0.2203.306 and receive no new versions.
 
@@ -31,8 +32,8 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 | Line | Branch | TFM | `TabTabGo.Core` | Version |
 |---|---|---|---|---|
 | v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.0.1, 9.0.0)` | 8.0.0, then 8.0.1 |
-| v10 (this) | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0 |
-| v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0 |
+| v10 | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0 |
+| v11 (this) | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0 |
 
 .NET 8 support ends 2026-11-10. A Messaging line is tagged only after its `TabTabGo.Core` line is on nuget.org.
 Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabGo.Core` 8 or later.
@@ -151,11 +152,13 @@ Notes for 8.0.1 callers:
   unchanged from 8.0.0: see section 6.
 - `BaseEmailMessagingClient.SendMessage` records the `Fail` status once and rethrows with the original stack.
 
-## 4. Upgrading 8.x to 10.x
+## 4. Upgrading 10.x to 11.x, and 8.x to 10.x
 
-Prerequisites: net10.0 and `TabTabGo.Core` 10.0.0 (`[10.0.0, 11.0.0)`). Microsoft.Extensions.* 10, MailKit 5, Twilio 8.2 and
-Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change; the API compatibility check against 8.0.1
-(`scripts/apicompat.py`) reports exactly one break (B10-15), recorded in `compat/`.
+**10.0.0 to 11.0.0:** the target framework (net11.0), Microsoft.Extensions.* 11.0.0 and `TabTabGo.Core` `[11.0.0, 12.0.0)` only. No API change: `scripts/apicompat.py` compares the 11.x assemblies with 10.0.0 in assembly mode and accepts no break. The platform `Microsoft.Extensions.Logging.Abstractions`, `Options` and `DependencyInjection.Abstractions` references are dropped from the projects (they ship with .NET 11, NU1510); the types stay available to consumers through the framework. MailKit 5, Twilio 8.2, SendGrid 9.29 and Azure.Storage.Queues 12.28 run unchanged on net11.0 (all 750 tests pass on SDK 11.0.100).
+
+**8.x to 10.x (the same rows apply when you come from 8.x):** prerequisites net10.0 or later and `TabTabGo.Core` 10.0.0 (`[10.0.0, 11.0.0)`). Microsoft.Extensions.* 10 (11 on this line), MailKit 5, Twilio 8.2 and
+Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change; the API compatibility check of the v10 line against 8.0.1
+reported exactly one break (B10-15).
 
 | Id | Change | What to do |
 |---|---|---|
@@ -420,20 +423,19 @@ python3 scripts/mutation-check.py             # mutation table, on a scratch clo
 
 - The stable dispatch fallback relies on repository rulesets (owner settings): tag protection for `v*`, no branches named `v*`, and a ruleset on
   `releases/**` branches (the dispatch runs from `master` or `releases/v*`, and the guard scripts it trusts come from that ref).
-
-- `global.json` pins the SDK (10.0.401, `latestPatch`) and selects the Microsoft.Testing.Platform runner for `dotnet test`;
+- `global.json` pins the SDK (11.0.100, `latestPatch`) and selects the Microsoft.Testing.Platform runner for `dotnet test`;
   `Directory.Build.props` holds the version (`VersionPrefix` / `VersionSuffix`) and metadata; `Directory.Packages.props` holds all
   package versions (Central Package Management).
-- `TabTabGo.Core` is resolved from the bounded range `[10.0.0, 11.0.0)`. Until Core 10.0.0 is on nuget.org, build against the local
+- `TabTabGo.Core` is resolved from the bounded range `[11.0.0, 12.0.0)`. Until Core 11.0.0 is on nuget.org, build against the local
   pack: `python3 scripts/local-core.py` writes the git-ignored `nuget.local.config`; then
-  `export TabTabGoCoreVersion=10.0.0-local.<sha>` and `dotnet restore --configfile nuget.local.config`.
-- **Lock files** are committed and restore is always `--locked-mode` (CI and release). Until Core 10.0.0 is published they record the
+  `export TabTabGoCoreVersion=11.0.0-local.<sha>` and `dotnet restore --configfile nuget.local.config`.
+- **Lock files** are committed and restore is always `--locked-mode` (CI and release). Until Core 11.0.0 is published they record the
   locally packed Core, so CI restore fails closed (expected) and `release.yml` refuses a lock file that mentions `-local`
   (`require_lock_files.py`). After publishing Core run `python3 scripts/refresh-locks.py` and commit.
 - `dotnet tool restore` installs the pinned ApiCompat tool (`.config/dotnet-tools.json`, exact version, no roll-forward).
-  `python3 scripts/apicompat.py` compares the built assemblies with the previous line (8.0.1) in assembly mode:
-  `--baseline-dir <folder with 8.0.1 nupkgs packed from the v8 tip>` locally; on CI it downloads 8.0.1 from nuget.org and checks
-  the SHA-256 values pinned in the script (`BASELINE_SHA256`: the SHA-256 of the published nuget.org 8.0.1 packages; a missing or mismatched pin stops download mode).
+  `python3 scripts/apicompat.py` compares the built assemblies with the previous line (10.0.0) in assembly mode:
+  `--baseline-dir <folder with 10.0.0 nupkgs packed from the v10 tip>` locally; on CI it downloads 10.0.0 from nuget.org and checks
+  the SHA-256 values pinned in the script (`BASELINE_SHA256`: the SHA-256 of the published nuget.org 10.0.0 packages; a missing or mismatched pin stops download mode).
 - `ci.yml` validates pull requests (never publishes, no secrets). `release.yml` runs on a `v*` tag: the guard checks the tag
   (ASCII digits, no leading zeros) against the release branch, the TFM, `VersionPrefix[-VersionSuffix]` (the full tag version) and
   `global.json`; it builds with warnings as errors, runs the tiers, the unit-tier coverage gate, the audit (no allow-list) and, last,

@@ -12,7 +12,7 @@ namespace TabTabGo.Messaging.IntegrationTests;
 public class EmailOptionsRound2Tests
 {
     [Fact]
-    public void SmtpAndImap_WithDifferentServers_DoNotMerge_AndEachValidatesItsOwn()
+    public async Task SmtpAndImap_WithDifferentServers_DoNotMerge_AndEachValidatesItsOwn()
     {
         using var provider = DiHelper.Provider(s =>
         {
@@ -20,7 +20,7 @@ public class EmailOptionsRound2Tests
             s.AddTabTabGoImapEmail(DiHelper.Section(("Server", "imap.example.test"), ("ServerPort", "993"), ("UserName", "robot"), ("Password", "pw")));
         });
 
-        Assert.Empty(DiHelper.StartupFailures(provider));
+        Assert.Empty(await DiHelper.StartupFailuresAsync(provider));
         var smtp = provider.GetRequiredService<IOptions<SmtpConfiguration>>().Value;
         var imap = provider.GetRequiredService<IOptions<ImapConfiguration>>().Value;
         Assert.Equal("smtp.example.test", smtp.Server);
@@ -34,7 +34,7 @@ public class EmailOptionsRound2Tests
     }
 
     [Fact]
-    public void ImapNeedsCredentials_SmtpDoesNot_WhenBothAreRegistered()
+    public async Task ImapNeedsCredentials_SmtpDoesNot_WhenBothAreRegistered()
     {
         using var provider = DiHelper.Provider(s =>
         {
@@ -42,7 +42,7 @@ public class EmailOptionsRound2Tests
             s.AddTabTabGoImapEmail(DiHelper.Section(("Server", "imap.example.test")));
         });
 
-        var failures = DiHelper.StartupFailures(provider);
+        var failures = await DiHelper.StartupFailuresAsync(provider);
 
         Assert.Contains(failures, f => f.Contains("UserName"));
         Assert.DoesNotContain(failures, f => f.Contains("Timeout"));

@@ -109,7 +109,7 @@ public class TwilioRound2Tests : OfflineTest
     }
 
     [Fact]
-    public void WhatsAppOnly_WithWhatsAppSenderIdAlone_PassesStartupValidation()
+    public async Task WhatsAppOnly_WithWhatsAppSenderIdAlone_PassesStartupValidation()
     {
         using var provider = DiHelper.Provider(s => s.AddTabTabGoTwilioWhatsApp(o =>
         {
@@ -118,11 +118,11 @@ public class TwilioRound2Tests : OfflineTest
             o.WhatsAppSenderId = "+1555";
         }));
 
-        Assert.Empty(DiHelper.StartupFailures(provider));
+        Assert.Empty(await DiHelper.StartupFailuresAsync(provider));
     }
 
     [Fact]
-    public void SmsOnly_WithWhatsAppSenderIdAlone_FailsStartupValidation()
+    public async Task SmsOnly_WithWhatsAppSenderIdAlone_FailsStartupValidation()
     {
         using var provider = DiHelper.Provider(s => s.AddTabTabGoTwilioSms(o =>
         {
@@ -131,7 +131,7 @@ public class TwilioRound2Tests : OfflineTest
             o.WhatsAppSenderId = "+1555";
         }));
 
-        Assert.NotEmpty(DiHelper.StartupFailures(provider));
+        Assert.NotEmpty(await DiHelper.StartupFailuresAsync(provider));
     }
 
     private sealed class CategoryLoggerProvider : ILoggerProvider

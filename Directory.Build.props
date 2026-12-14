@@ -8,6 +8,9 @@
     <!-- v8 keeps the 6.x source as is: nullable annotations arrive on v10 (spec 6.5). -->
     <Nullable>disable</Nullable>
     <NoWarn>$(NoWarn);CS8632</NoWarn>
+    <!-- Warnings are errors on every build, local and IDE included, the same as v10 / v11 (spec rev 25, R109). The build step in
+         .github/actions/build-test also passes -warnaserror, which additionally covers MSBuild and SDK warnings. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <PropertyGroup Label="Version (ADR 0001)">

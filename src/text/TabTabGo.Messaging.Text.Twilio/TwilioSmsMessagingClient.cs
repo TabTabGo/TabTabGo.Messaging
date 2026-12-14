@@ -37,6 +37,7 @@ namespace TabTabGo.Messaging.Text.Twilio
             _restClient = restClient;
         }
 
+        #pragma warning disable CS1998 // 8.0.x keeps the 6.x blocking Task.WaitAll and its AggregateException; v10 awaits (MSG-47)
         public override async Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
             ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null,
             string from = null, CancellationToken cancellationToken = default)
@@ -97,5 +98,6 @@ namespace TabTabGo.Messaging.Text.Twilio
                 Succeeded = true,
             };
         }
+        #pragma warning restore CS1998
     }
 }

@@ -436,8 +436,8 @@ python3 scripts/mutation-check.py             # mutation table, on a scratch clo
   the SHA-256 values pinned in the script (`BASELINE_SHA256`, to be filled in when 8.0.1 is published; empty refuses to run).
 - `ci.yml` validates pull requests (never publishes, no secrets). `release.yml` runs on a `v*` tag: the guard checks the tag
   (ASCII digits, no leading zeros) against the release branch, the TFM, `VersionPrefix[-VersionSuffix]` (the full tag version) and
-  `global.json`; it builds with warnings as errors, runs apicompat, the tiers, the coverage gate and the audit (no allow-list), packs and
-  inspects the 12 packages, then publishes after `check_not_published.py` (a version already on nuget.org fails the re-run);
+  `global.json`; it builds with warnings as errors, runs the tiers, the unit-tier coverage gate, the audit (no allow-list) and, last,
+  apicompat, then packs and inspects the 12 packages, then publishes after `check_not_published.py` (a version already on nuget.org fails the re-run);
   stable releases through the protected environment or the dispatch fallback. Publishing uses trusted
   publishing; every action is pinned by SHA. Nothing is pushed, tagged or published from a developer machine.
 - **Stable publishing fails closed**: the `publish-stable` job needs `STABLE_PUBLISH_MODE` = `environment` (public repository,

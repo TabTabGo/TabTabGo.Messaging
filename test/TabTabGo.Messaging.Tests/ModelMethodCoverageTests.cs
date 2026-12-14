@@ -23,6 +23,7 @@ public class ModelMethodCoverageTests : OfflineTest
 
         Assert.True(device.Equals((object)new MobileParticipant { Email = "sam@example.test", Token = "phone-1" }));
         Assert.False(device.Equals((object)new MobileParticipant { Email = "sam@example.test", Token = "tablet-1" }));
+        Assert.False(device.Equals((object)new MobileParticipant { Email = "sam@example.test", Token = "phone-1", NotificationProvider = "Fcm" }));
         Assert.False(device.Equals((object)"sam@example.test"));
     }
 }

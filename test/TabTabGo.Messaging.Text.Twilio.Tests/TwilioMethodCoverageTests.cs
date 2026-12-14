@@ -21,8 +21,16 @@ public class TwilioMethodCoverageTests : OfflineTest
     }
 
     [Fact]
-    public void TwilioWhatsAppMessagingClient_ThreeArgumentConstructor_DoesNotConnect() =>
-        Assert.NotNull(new TwilioWhatsAppMessagingClient(
+    public void TwilioWhatsAppMessagingClient_ThreeArgumentConstructor_CreatesTheRestClientLazily_ForTheConfiguredAccount()
+    {
+        var client = new TwilioWhatsAppMessagingClient(
             Options.Create(new TwilioConfiguration { AccountsId = "ACtest", AuthToken = "value", WhatsAppSenderId = "+10000000000" }),
-            NullLogger<TwilioSmsMessagingClient>.Instance, null));
+            NullLogger<TwilioSmsMessagingClient>.Instance, null);
+        var lazy = (Lazy<global::Twilio.Clients.ITwilioRestClient>)typeof(TwilioWhatsAppMessagingClient)
+            .GetField("_restClient", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(client)!;
+
+        Assert.False(lazy.IsValueCreated);
+        Assert.Equal("ACtest", client.RestClient.AccountSid);
+        Assert.True(lazy.IsValueCreated);
+    }
 }

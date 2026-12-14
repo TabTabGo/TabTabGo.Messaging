@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>TabTabGo.Messaging.Email.Smtp</PackageId>
+    <Title>TabTabGo.Messaging.Email.Smtp</Title>
+    <Description>SMTP email client for TabTabGo messaging.</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MimeKit" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TabTabGo.Messaging.Email\TabTabGo.Messaging.Email.csproj" />
+  </ItemGroup>
+
+</Project>

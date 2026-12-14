@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>TabTabGo.Messaging</PackageId>
+    <Title>TabTabGo.Messaging</Title>
+    <Description>Domain models, enums, exceptions and ports for TabTabGo messaging (email, text, push, queue).</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TabTabGo.Core" />
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+</Project>

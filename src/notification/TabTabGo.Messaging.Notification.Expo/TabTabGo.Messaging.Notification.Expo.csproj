@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>TabTabGo.Messaging.Notification.Expo</PackageId>
+    <Title>TabTabGo.Messaging.Notification.Expo</Title>
+    <Description>Expo push notification provider for TabTabGo messaging.</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TabTabGo.Messaging.Notification\TabTabGo.Messaging.Notification.csproj" />
+  </ItemGroup>
+
+</Project>

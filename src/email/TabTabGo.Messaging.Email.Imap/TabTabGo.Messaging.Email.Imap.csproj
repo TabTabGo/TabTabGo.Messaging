@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>TabTabGo.Messaging.Email.Imap</PackageId>
+    <Title>TabTabGo.Messaging.Email.Imap</Title>
+    <Description>Read-only IMAP mailbox client for TabTabGo messaging (MailKit).</Description>
+    <PackageTags>tabtabgo;messaging</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+    <InternalsVisibleTo Include="TabTabGo.Messaging.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TabTabGo.Messaging.Email\TabTabGo.Messaging.Email.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,66 @@
+<Project>
+
+  <PropertyGroup Label="Framework">
+    <!-- One TFM per release line (ADR 0001). v8 line: net8.0 only. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- v8 keeps the 6.x source as is: nullable annotations arrive on v10 (spec 6.5). -->
+    <Nullable>disable</Nullable>
+    <NoWarn>$(NoWarn);CS8632</NoWarn>
+    <!-- Warnings are errors on every build, local and IDE included, the same as v10 / v11 (spec rev 25, R109). The build step in
+         .github/actions/build-test also passes -warnaserror, which additionally covers MSBuild and SDK warnings. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Version (ADR 0001)">
+    <!-- The tag is the version: release.yml packs with -p:Version=<tag without v> and checks it equals VersionPrefix. -->
+    <VersionPrefix>8.0.1</VersionPrefix>
+    <VersionSuffix></VersionSuffix>
+    <AssemblyVersion>8.0.0.0</AssemblyVersion>
+    <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
+    <FileVersion>8.0.1.$(BuildNumber)</FileVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Package metadata">
+    <Authors>TabTabGo</Authors>
+    <Company>TabTabGo</Company>
+    <Copyright>Copyright (c) TabTabGo</Copyright>
+    <RepositoryUrl>https://github.com/TabTabGo/TabTabGo.Messaging</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/TabTabGo/TabTabGo.Messaging</PackageProjectUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- v8 sources predate XML documentation: missing-comment warnings are not errors (v10 documents them). -->
+    <NoWarn>$(NoWarn);CS1591;CS1570;CS1572;CS1573;CS1587;CS1574;CS1584;CS1658</NoWarn>
+    <EnablePackageValidation>false</EnablePackageValidation>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Security">
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' or '$(CI)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- packages.lock.json is committed for every project once TabTabGo.Core 8.0.1 is on nuget.org (generate them with
+       `dotnet restore -p:RestorePackagesWithLockFile=true`: a plain restore never creates the first lock file because of the
+       Exists() condition below). release.yml requires them and restores in locked mode with no unlocked fallback. A locally
+       packed (-local) Core must never end up in a lock file, so the lock file is only used while it exists and the Core
+       version is not -local. -->
+  <PropertyGroup Condition="'$(TabTabGoCoreVersion)' == '' or !$(TabTabGoCoreVersion.Contains('-local'))">
+    <RestorePackagesWithLockFile Condition="Exists('$(MSBuildProjectDirectory)/packages.lock.json')">true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' != 'false' and Exists('$(MSBuildProjectDirectory)/README.md')">
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

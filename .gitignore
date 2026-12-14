@@ -349,3 +349,7 @@ MigrationBackup/
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
 .act/
+# IDE state and local-only settings
+.idea/
+*.local.json
+.local-nuget/

@@ -1,0 +1,60 @@
+name: build-test
+description: Restore, build with warnings as errors, run the unit and integration tiers, the unit-tier coverage gate and the package audit for TabTabGo.Messaging.
+inputs:
+  configuration:
+    description: Build configuration
+    required: false
+    default: Release
+  locked:
+    description: Require committed lock files and restore in locked mode with no unlocked fallback (release.yml)
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET (SDK from global.json)
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: global.json
+
+    - name: Restore
+      shell: bash
+      env:
+        LOCKED: ${{ inputs.locked }}
+      run: |
+        if [ "$LOCKED" = "true" ]; then
+          # Release: lock files are mandatory, there is no unlocked fallback.
+          python3 .github/scripts/require_lock_files.py .
+          dotnet restore TabTabGo.Messaging.sln --locked-mode
+        elif ls src/*/packages.lock.json src/*/*/packages.lock.json >/dev/null 2>&1; then
+          dotnet restore TabTabGo.Messaging.sln --locked-mode
+        else
+          dotnet restore TabTabGo.Messaging.sln
+        fi
+
+    - name: Build (warnings are errors)
+      shell: bash
+      run: dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore -warnaserror
+
+    - name: Unit tier (no network, no Docker)
+      shell: bash
+      run: >
+        dotnet test test/TabTabGo.Messaging.Tests -c ${{ inputs.configuration }} --no-build
+        --collect:"XPlat Code Coverage" --results-directory artifacts/test-results/TabTabGo.Messaging.Tests
+
+    - name: Integration tier (Azurite container)
+      shell: bash
+      run: >
+        dotnet test test/TabTabGo.Messaging.IntegrationTests -c ${{ inputs.configuration }} --no-build
+        --filter "Category=Integration" --results-directory artifacts/test-results/TabTabGo.Messaging.IntegrationTests
+        --blame-hang-timeout 5m
+
+    # Each test project writes under its own folder (coverlet.collector names reports <guid>/coverage.cobertura.xml): the gate
+    # attributes every report to one project and refuses a report it cannot attribute, or a second report for a project.
+    - name: Coverage gate (unit tier, line 85 / branch 75, every method)
+      shell: bash
+      run: python3 scripts/coverage-gate.py artifacts/test-results
+
+    - name: Vulnerable and deprecated package audit
+      shell: bash
+      run: python3 .github/scripts/check_packages.py TabTabGo.Messaging.sln

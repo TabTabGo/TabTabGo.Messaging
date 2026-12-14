@@ -8,7 +8,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TabTabGo.Messaging.Queue.AzureStorage;
 using Testcontainers.Azurite;
-using Xunit.Abstractions;
 
 namespace TabTabGo.Messaging.IntegrationTests;
 
@@ -27,7 +26,7 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
     // No HttpClient timeout: the probe's own 5-second token is the one clear source of a timeout (a hung listener is "not answering", see AzuriteReadiness).
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         if (!DockerFactAttribute.IsDockerAvailable && !DockerFactAttribute.IsCi)
         {
@@ -46,7 +45,7 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
             StartAndProbeAsync,
             DisposeQuietly,
             message => _output.WriteLine($"[{nameof(AzureQueueAzuriteTests)}] {message}"),
-            CancellationToken.None);
+            TestContext.Current.CancellationToken);
     }
 
     private async Task StartAndProbeAsync(int attempt)
@@ -75,7 +74,7 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
         }
 
         // "Started, port mapped" is not "the queue service answers": check that AZURITE answers, then do a real queue round trip.
-        await AzuriteReadiness.WaitForAzuriteAsync(Http, QueueEndpoint(), QueueRoundTripAsync, DescribeAsync, ProbeLimit, TimeSpan.FromMilliseconds(250), cancellationToken: CancellationToken.None);
+        await AzuriteReadiness.WaitForAzuriteAsync(Http, QueueEndpoint(), QueueRoundTripAsync, DescribeAsync, ProbeLimit, TimeSpan.FromMilliseconds(250), cancellationToken: TestContext.Current.CancellationToken);
     }
 
     // Loopback only when the Docker host Testcontainers addresses (the container's Hostname: the TESTCONTAINERS_HOST_OVERRIDE, DOCKER_HOST or local socket value) is the local
@@ -152,7 +151,7 @@ public sealed class AzureQueueAzuriteTests : IAsyncLifetime
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_azurite != null)
         {

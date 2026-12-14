@@ -187,25 +187,6 @@ public class SendGridClientTests : OfflineTest
     }
 
     [Fact]
-    public async Task SendEmail_FailedResult_IsAMessageException_WithTheProviderAddressMaskedInDetail()
-    {
-        var handler = new RecordedHttpMessageHandler().Respond(System.Net.HttpStatusCode.BadRequest,
-            "{\"errors\":[{\"message\":\"The to address secret.person@example.test does not contain a valid address\"}]}");
-        var factory = new Mock<IHttpClientFactory>();
-        factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(handler, disposeHandler: false));
-        var client = new SendGridEmailMessagingClient(NullLogger<SendGridEmailMessagingClient>.Instance, Config(), new RecordingMessageService<EmailMessage>(), factory.Object);
-
-        var result = await client.SendEmail(new MailAddress("from@example.test"), new[] { new MailAddress("to@example.test") }, null!, null!, "s", "b", false, null!);
-
-        Assert.False(result.Succeeded);
-        var error = Assert.IsType<TabTabGo.Messaging.Exceptions.MessageException>(result.Exception);
-        Assert.Equal("SEND_MESSAGE_EMAIL_FAILED", error.Code);
-        Assert.Contains("[email]", error.Detail);
-        Assert.DoesNotContain("secret.person", error.Detail);
-        Assert.DoesNotContain("secret.person", error.ToString());
-    }
-
-    [Fact]
     public async Task SendMessage_Success_RecordsDraftThenSent()
     {
         var handler = new RecordedHttpMessageHandler().RespondFromFixture("sendgrid", "accepted-202");

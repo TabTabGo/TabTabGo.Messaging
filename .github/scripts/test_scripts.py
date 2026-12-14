@@ -14,9 +14,9 @@ import release_guard as rg  # noqa: E402
 import check_packages as cp  # noqa: E402
 
 NUSPEC = """<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata>
-<id>{id}</id><version>8.0.0</version><license type="expression">MIT</license>
+<id>{id}</id><version>10.0.0</version><license type="expression">MIT</license>
 <repository type="git" url="https://github.com/TabTabGo/TabTabGo.Messaging"/>
-<dependencies><group targetFramework="net8.0">{deps}</group></dependencies></metadata></package>"""
+<dependencies><group targetFramework="net10.0">{deps}</group></dependencies></metadata></package>"""
 
 
 def make(folder: Path, deps_by_id=None, skip=()):
@@ -24,12 +24,12 @@ def make(folder: Path, deps_by_id=None, skip=()):
     for pid in sorted(ip.EXPECTED_IDS):
         if pid in skip:
             continue
-        deps = deps_by_id.get(pid, '<dependency id="TabTabGo.Core" version="[8.0.1, 9.0.0)" />')
-        with zipfile.ZipFile(folder / f"{pid}.8.0.0.nupkg", "w") as z:
+        deps = deps_by_id.get(pid, '<dependency id="TabTabGo.Core" version="[10.0.0, 11.0.0)" />')
+        with zipfile.ZipFile(folder / f"{pid}.10.0.0.nupkg", "w") as z:
             z.writestr(f"{pid}.nuspec", NUSPEC.format(id=pid, deps=deps))
             z.writestr("README.md", "x")
-            z.writestr(f"lib/net8.0/{pid}.dll", "x")
-        with zipfile.ZipFile(folder / f"{pid}.8.0.0.snupkg", "w") as z:
+            z.writestr(f"lib/net10.0/{pid}.dll", "x")
+        with zipfile.ZipFile(folder / f"{pid}.10.0.0.snupkg", "w") as z:
             z.writestr(f"{pid}.nuspec", NUSPEC.format(id=pid, deps=deps))
 
 
@@ -37,29 +37,29 @@ class InspectTests(unittest.TestCase):
     def check(self, **kw):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), **kw)
-            return ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", kw.pop("stable", False))
+            return ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", kw.pop("stable", False))
 
     def test_valid_set_passes_stable(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d))
-            self.assertEqual([], ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", True))
+            self.assertEqual([], ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", True))
 
     def test_local_core_fails_stable_and_range(self):
         with tempfile.TemporaryDirectory() as d:
-            make(Path(d), {"TabTabGo.Messaging": '<dependency id="TabTabGo.Core" version="8.0.1-local.1dcd52a" />'})
-            errors = ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", True)
+            make(Path(d), {"TabTabGo.Messaging": '<dependency id="TabTabGo.Core" version="10.0.0-local.2614f6b" />'})
+            errors = ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", True)
             self.assertTrue(any("-local" in e or "pre-release" in e for e in errors))
             self.assertTrue(any("range" in e for e in errors))
 
     def test_prerelease_range_lower_bound_fails_stable(self):
         with tempfile.TemporaryDirectory() as d:
-            make(Path(d), {"TabTabGo.Messaging": '<dependency id="TabTabGo.Core" version="[8.0.1-rc.1, 9.0.0)" />'})
-            self.assertTrue(ip.inspect(Path(d), 12, "net8.0", "[8.0.1-rc.1, 9.0.0)", True))
+            make(Path(d), {"TabTabGo.Messaging": '<dependency id="TabTabGo.Core" version="[10.0.0-rc.1, 11.0.0)" />'})
+            self.assertTrue(ip.inspect(Path(d), 12, "net10.0", "[10.0.0-rc.1, 11.0.0)", True))
 
     def test_every_file_must_carry_the_tag_version(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d))
-            self.assertEqual([], ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0"))
+            self.assertEqual([], ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0"))
 
     def test_eleven_packages_at_another_version_plus_one_correct_file_fail(self):
         # The repro: `dotnet nuget push "*.nupkg"` would push all twelve.
@@ -67,17 +67,17 @@ class InspectTests(unittest.TestCase):
             folder = Path(d)
             make(folder)
             for pid in sorted(ip.EXPECTED_IDS)[1:]:
-                old = folder / f"{pid}.8.0.0.nupkg"
+                old = folder / f"{pid}.10.0.0.nupkg"
                 data = {}
                 with zipfile.ZipFile(old) as z:
                     for n in z.namelist():
                         data[n] = z.read(n)
                 old.unlink()
-                (folder / f"{pid}.8.0.0.snupkg").rename(folder / f"{pid}.9.9.9.snupkg")
+                (folder / f"{pid}.10.0.0.snupkg").rename(folder / f"{pid}.9.9.9.snupkg")
                 with zipfile.ZipFile(folder / f"{pid}.9.9.9.nupkg", "w") as z:
                     for n, b in data.items():
-                        z.writestr(n, b.replace(b"<version>8.0.0</version>", b"<version>9.9.9</version>") if n.endswith(".nuspec") else b)
-            errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+                        z.writestr(n, b.replace(b"<version>10.0.0</version>", b"<version>9.9.9</version>") if n.endswith(".nuspec") else b)
+            errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")
             self.assertTrue(any("9.9.9" in e for e in errors), errors)
             self.assertGreaterEqual(len([e for e in errors if "file name is not" in e]), 11)
 
@@ -86,21 +86,21 @@ class InspectTests(unittest.TestCase):
             folder = Path(d)
             make(folder)
             pid = sorted(ip.EXPECTED_IDS)[0]
-            pkg = folder / f"{pid}.8.0.0.nupkg"
+            pkg = folder / f"{pid}.10.0.0.nupkg"
             with zipfile.ZipFile(pkg) as z:
                 data = {n: z.read(n) for n in z.namelist()}
             with zipfile.ZipFile(pkg, "w") as z:
                 for n, b in data.items():
-                    z.writestr(n, b.replace(b"<version>8.0.0</version>", b"<version>9.9.9</version>") if n.endswith(".nuspec") else b)
-            self.assertTrue(any("nuspec version" in e for e in ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")))
+                    z.writestr(n, b.replace(b"<version>10.0.0</version>", b"<version>9.9.9</version>") if n.endswith(".nuspec") else b)
+            self.assertTrue(any("nuspec version" in e for e in ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")))
 
     def test_a_symbol_package_with_the_wrong_version_fails(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             make(folder)
             pid = sorted(ip.EXPECTED_IDS)[0]
-            (folder / f"{pid}.8.0.0.snupkg").rename(folder / f"{pid}.9.9.9.snupkg")
-            self.assertTrue(any("9.9.9" in e for e in ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")))
+            (folder / f"{pid}.10.0.0.snupkg").rename(folder / f"{pid}.9.9.9.snupkg")
+            self.assertTrue(any("9.9.9" in e for e in ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")))
 
     def test_the_workflows_pass_the_version_to_every_package_inspection(self):
         for name in ("workflows/release.yml", "workflows/ci.yml"):
@@ -115,15 +115,15 @@ class InspectTests(unittest.TestCase):
             folder = Path(d)
             make(folder)
             pid = sorted(ip.EXPECTED_IDS)[0]
-            pkg = folder / f"{pid}.8.0.0.nupkg"
+            pkg = folder / f"{pid}.10.0.0.nupkg"
             with zipfile.ZipFile(pkg) as z:
                 data = {n: z.read(n) for n in z.namelist()}
             root = next(n for n in data if n.endswith(".nuspec"))
             with zipfile.ZipFile(pkg, "w") as z:
                 z.writestr("content/fake.nuspec", data[root])
                 for n, b in data.items():
-                    z.writestr(n, b.replace(b"<version>8.0.0</version>", b"<version>9.9.9</version>") if n == root else b)
-            errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+                    z.writestr(n, b.replace(b"<version>10.0.0</version>", b"<version>9.9.9</version>") if n == root else b)
+            errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")
             self.assertTrue(any("nuspec version 9.9.9" in e for e in errors), errors)
 
     def rewrite_nuspec(self, folder: Path, new_text: bytes):
@@ -146,8 +146,9 @@ class InspectTests(unittest.TestCase):
                         folder = Path(d)
                         make(folder)
                         self.rewrite_nuspec(folder, text)
-                        version = ".".join(sorted(folder.glob("*.nupkg"))[0].name.split(".")[-4:-1]) if with_version else None
-                        errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", False, version)
+                        version = sorted(folder.glob("*.nupkg"))[0].name.split(".")[-4:-1] if with_version else None
+                        version = ".".join(version) if version else None
+                        errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", False, version)
                         self.assertTrue(any(expected in e for e in errors), errors)
 
     def test_zero_or_two_root_nuspec_files_fail_closed(self):
@@ -156,7 +157,7 @@ class InspectTests(unittest.TestCase):
                 folder = Path(d)
                 make(folder)
                 pid = sorted(ip.EXPECTED_IDS)[0]
-                pkg = folder / f"{pid}.8.0.0.nupkg"
+                pkg = folder / f"{pid}.10.0.0.nupkg"
                 with zipfile.ZipFile(pkg) as z:
                     data = {n: z.read(n) for n in z.namelist()}
                 root = next(n for n in data if n.endswith(".nuspec"))
@@ -167,7 +168,7 @@ class InspectTests(unittest.TestCase):
                     if extra == 2:
                         z.writestr(root, data[root])
                         z.writestr("other.nuspec", data[root])
-                errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+                errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")
                 self.assertTrue(any("exactly one root nuspec" in e for e in errors), errors)
 
     def test_a_file_that_is_not_a_zip_fails_closed(self):
@@ -176,28 +177,28 @@ class InspectTests(unittest.TestCase):
                 folder = Path(d)
                 make(folder)
                 pid = sorted(ip.EXPECTED_IDS)[0]
-                (folder / f"{pid}.8.0.0{suffix}").write_bytes(b"not a zip")
-                errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+                (folder / f"{pid}.10.0.0{suffix}").write_bytes(b"not a zip")
+                errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")
                 self.assertTrue(any("not a zip" in e for e in errors), errors)
 
     def test_an_empty_version_fails_closed(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d))
-            self.assertTrue(ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", True, ""))
+            self.assertTrue(ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", True, ""))
 
     def test_an_upper_case_nuspec_extension_is_still_a_nuspec(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             make(folder)
             pid = sorted(ip.EXPECTED_IDS)[0]
-            pkg = folder / f"{pid}.8.0.0.nupkg"
+            pkg = folder / f"{pid}.10.0.0.nupkg"
             with zipfile.ZipFile(pkg) as z:
                 data = {n: z.read(n) for n in z.namelist()}
             with zipfile.ZipFile(pkg, "w") as z:
                 for n, b in data.items():
                     z.writestr(n, b)
                 z.writestr("evil.NUSPEC", data[next(n for n in data if n.endswith(".nuspec"))])
-            errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+            errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")
             self.assertTrue(any("exactly one root nuspec" in e for e in errors), errors)
 
     def test_duplicate_entries_fail_closed(self):
@@ -206,7 +207,7 @@ class InspectTests(unittest.TestCase):
             folder = Path(d)
             make(folder)
             pid = sorted(ip.EXPECTED_IDS)[0]
-            pkg = folder / f"{pid}.8.0.0.nupkg"
+            pkg = folder / f"{pid}.10.0.0.nupkg"
             with zipfile.ZipFile(pkg) as z:
                 data = {n: z.read(n) for n in z.namelist()}
             with zipfile.ZipFile(pkg, "w") as z, warnings.catch_warnings():
@@ -215,36 +216,36 @@ class InspectTests(unittest.TestCase):
                     z.writestr(n, b)
                 z.writestr("lib/x.dll", b"one")
                 z.writestr("lib/x.dll", b"two")
-            errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+            errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")
             self.assertTrue(any("duplicate entry names" in e for e in errors), errors)
 
     def test_a_package_file_with_an_upper_case_extension_or_wrong_case_name_fails(self):
-        for stray in ("Evil.NUPKG", "Evil.SNUPKG", f"tabtabgo.messaging.8.0.0.nupkg"):
+        for stray in ("Evil.NUPKG", "Evil.SNUPKG", f"tabtabgo.messaging.10.0.0.nupkg"):
             with self.subTest(stray=stray), tempfile.TemporaryDirectory() as d:
                 folder = Path(d)
                 make(folder)
                 (folder / stray).write_bytes(b"not a zip")
-                errors = ip.inspect(folder, 12, "net8.0", "[8.0.1, 9.0.0)", True, "8.0.0")
+                errors = ip.inspect(folder, 12, "net10.0", "[10.0.0, 11.0.0)", True, "10.0.0")
                 self.assertTrue(errors, stray)
 
     def test_legacy_ttg_dependency_fails(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), {"TabTabGo.Messaging.Email": '<dependency id="TTG.Core" version="6.0.2203.271" />'})
-            self.assertTrue(any("TTG.Core" in e for e in ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", False)))
+            self.assertTrue(any("TTG.Core" in e for e in ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", False)))
 
     def test_messaging_without_core_dependency_fails(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), {"TabTabGo.Messaging": ""})
-            self.assertTrue(any("does not declare" in e for e in ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", False)))
+            self.assertTrue(any("does not declare" in e for e in ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", False)))
 
     def test_missing_package_fails(self):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), skip=("TabTabGo.Messaging.Queue",))
-            self.assertTrue(ip.inspect(Path(d), 12, "net8.0", "[8.0.1, 9.0.0)", False))
+            self.assertTrue(ip.inspect(Path(d), 12, "net10.0", "[10.0.0, 11.0.0)", False))
 
 
 class GuardTests(unittest.TestCase):
-    def repo(self, d, tfm="net8.0", prefix="8.0.0", suffix="", sdk="8.0.100", rng="[8.0.1, 9.0.0)"):
+    def repo(self, d, tfm="net10.0", prefix="10.0.0", suffix="", sdk="10.0.401", rng="[10.0.0, 11.0.0)"):
         (Path(d) / "Directory.Packages.props").write_text(
             f'<Project><PropertyGroup><TabTabGoCoreVersion Condition="\'$(TabTabGoCoreVersion)\' == \'\'">{rng}</TabTabGoCoreVersion></PropertyGroup></Project>')
         (Path(d) / "Directory.Build.props").write_text(
@@ -265,10 +266,10 @@ class GuardTests(unittest.TestCase):
                 raise
 
     def test_stable_and_prerelease_compare_the_full_version(self):
-        self.assertEqual({"version": "8.0.0", "tfm": "net8.0", "core_range": "[8.0.1, 9.0.0)"}, self.guard("v8.0.0"))
+        self.assertEqual({"version": "10.0.0", "tfm": "net10.0", "core_range": "[10.0.0, 11.0.0)"}, self.guard("v10.0.0"))
 
     def test_only_stable_tags_are_released(self):
-        for tag in ("v8.0.0-rc.1", "v8.0.0-beta.1", "v8.0.0-alpha.1", "v8.0.0-ci.5", "v8.0.0-preview.1", "v8.0.0+build.7", "v8.0.0-rc.1+b"):
+        for tag in ("v10.0.0-rc.1", "v10.0.0-beta.1", "v10.0.0-alpha.1", "v10.0.0-ci.5", "v10.0.0-preview.1", "v10.0.0+build.7", "v10.0.0-rc.1+b"):
             out = io.StringIO()
             with self.subTest(tag=tag), contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
                 with tempfile.TemporaryDirectory() as d:
@@ -277,60 +278,61 @@ class GuardTests(unittest.TestCase):
             self.assertIn("only stable vMAJOR.MINOR.PATCH tags are released", out.getvalue())
 
     def test_the_whole_tag_must_equal_prefix_and_suffix(self):
-        for tag, suffix in (("v8.0.0-rc.2", "rc.1"), ("v8.0.0", "rc.1"), ("v8.0.0-rc.1", "")):
+        v11 = dict(tfm="net11.0", prefix="11.0.0", sdk="11.0.100", rng="[11.0.0, 12.0.0)")
+        for tag, suffix in (("v11.0.0-rc.2", "rc.1"), ("v11.0.0", "rc.1"), ("v11.0.0-rc.1", "")):
             with self.subTest(tag=tag, suffix=suffix), self.assertRaises(SystemExit):
-                self.guard(tag, suffix=suffix)
+                self.guard(tag, suffix=suffix, **v11)
+
+    def test_core_range_must_be_a_bounded_range(self):
+        for rng in ("10.0.1", "10.*", "[10.0.0,)"):
+            with self.subTest(rng=rng), self.assertRaises(SystemExit):
+                self.guard("v10.0.0", rng=rng)
 
     def test_a_local_core_range_is_refused(self):
         with self.assertRaises(SystemExit):
-            self.guard("v8.0.0", rng="[8.0.1-local.1dcd52a, 9.0.0)")
+            self.guard("v10.0.0", rng="[10.0.0-local.2614f6b, 11.0.0)")
 
-    def test_tag_digits_are_ascii_without_leading_zeros_and_one_line(self):
-        for tag in ("v\u0668.0.0", "v08.0.0", "v8.00.0", "v8.0.00", "v8.0.0-rc.01", "v8.0.0\n", "v8.0.0-rc.1\nv8.0.1", " v8.0.0"):
+    def test_tag_digits_are_ascii_without_leading_zeros(self):
+        for tag in ("v\u0661\u0660.0.0", "v010.0.0", "v10.00.0", "v10.0.00", "v10.0.0-rc.01", "v10.0.0\n", "v10.0.0-rc.1\nv10.0.1", " v10.0.0"):
             with self.subTest(tag=tag), self.assertRaises(SystemExit):
                 self.guard(tag)
+
+    def test_bad_inputs_exit(self):
+        for tag, kw in (("10.0.0", {}), ("v10.0", {}), ("v8.0.0", {}), ("v10.0.1", {}), ("v10.0.0", {"sdk": "8.0.400"})):
+            with self.subTest(tag=tag, kw=kw), self.assertRaises(SystemExit):
+                self.guard(tag, **kw)
 
     def test_a_lock_file_that_mentions_a_local_core_is_refused(self):
         import require_lock_files as rl
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "a").mkdir()
             (Path(d) / "a" / "a.csproj").write_text("<Project/>")
-            (Path(d) / "a" / "packages.lock.json").write_text('{"dependencies":{"net8.0":{"TabTabGo.Core":{"resolved":"8.0.1-local.1dcd52a"}}}}')
+            (Path(d) / "a" / "packages.lock.json").write_text('{"dependencies":{"net10.0":{"TabTabGo.Core":{"resolved":"10.0.0-local.2614f6b"}}}}')
             self.assertEqual(["a/packages.lock.json"], rl.local_locks(Path(d)))
-
-    def test_core_range_must_be_a_bounded_range(self):
-        for rng in ("8.0.1", "8.*", "[8.0.1,)"):
-            with self.subTest(rng=rng), self.assertRaises(SystemExit):
-                self.guard("v8.0.0", rng=rng)
-
-    def test_bad_inputs_exit(self):
-        for tag, kw in (("8.0.0", {}), ("v8.0", {}), ("v10.0.0", {}), ("v8.0.1", {}), ("v8.0.0", {"sdk": "10.0.401"})):
-            with self.subTest(tag=tag, kw=kw), self.assertRaises(SystemExit):
-                self.guard(tag, **kw)
 
 
 class NotPublishedTests(unittest.TestCase):
     def test_published_version_is_refused_and_missing_is_allowed(self):
         import check_not_published as cn
-        self.assertEqual([], cn.problems(["A"], "8.0.0", status=lambda url: 404))
-        self.assertTrue(cn.problems(["A"], "8.0.0", status=lambda url: 200))
-        self.assertTrue(cn.problems(["A"], "8.0.0", status=lambda url: 500))
+        self.assertEqual([], cn.problems(["A"], "10.0.0", status=lambda url: 404))
+        self.assertTrue(cn.problems(["A"], "10.0.0", status=lambda url: 200))
+        self.assertTrue(cn.problems(["A"], "10.0.0", status=lambda url: 500))
 
     def test_a_network_failure_is_not_safe_to_publish(self):
         import check_not_published as cn
 
         def boom(url):
             raise OSError("no route")
-        self.assertTrue(cn.problems(["A"], "8.0.0", status=boom))
+        self.assertTrue(cn.problems(["A"], "10.0.0", status=boom))
 
 
 class CheckPackagesTests(unittest.TestCase):
     def report(self, path, pkgs, kind):
-        return {"version": 1, "projects": [{"path": path, "frameworks": [{"framework": "net8.0", "topLevelPackages": pkgs}]}]}
+        return {"version": 1, "projects": [{"path": path, "frameworks": [{"framework": "net10.0", "topLevelPackages": pkgs}]}]}
 
-    def test_xunit_deprecation_allowed_only_under_test(self):
+    def test_no_deprecated_package_is_allowed_anywhere(self):
         pkg = [{"id": "xunit", "resolvedVersion": "2.9.3", "deprecationReasons": ["Legacy"]}]
-        self.assertEqual([], cp.findings(self.report("/r/test/T/T.csproj", pkg, "d"), "deprecationReasons"))
+        self.assertEqual(1, len(cp.findings(self.report("/r/test/T/T.csproj", pkg, "d"), "deprecationReasons")))
         self.assertEqual(1, len(cp.findings(self.report("/r/src/A/A.csproj", pkg, "d"), "deprecationReasons")))
 
     def test_other_deprecated_and_vulnerable_fail(self):
@@ -535,6 +537,23 @@ class CoverageGateTests(unittest.TestCase):
         self.assertIn("python3 scripts/coverage-gate.py ", action)
 
 
+class PrintFailuresTests(unittest.TestCase):
+    def test_failed_tests_are_listed_with_their_first_detail_line(self):
+        import print_failures as pf
+        log = "\x1b[31mfailed Ns.Cls.Method(input: 1) (12ms)\x1b[0m\n  Assert.Equal() Failure\n  at x\npassed Ns.Cls.Other (1ms)\n    Ns.Cls.Old [FAIL]\n      boom\n"
+        self.assertEqual([("Ns.Cls.Method(input: 1)", "Assert.Equal() Failure"), ("Ns.Cls.Old", "boom")], pf.failures(log))
+
+    def test_a_clean_log_lists_nothing(self):
+        import print_failures as pf
+        self.assertEqual([], pf.failures("passed A (1ms)\ntotal: 3\n"))
+
+    def test_the_action_captures_the_whole_output_and_prints_names_on_failure(self):
+        action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
+        self.assertIn("tee test-output.txt", action)
+        self.assertIn("set -o pipefail", action)
+        self.assertIn("print_failures.py test-output.txt", action)
+
+
 class WorkflowHygieneTests(unittest.TestCase):
     """No actionlint/zizmor in this environment: pin the injection and ref-ambiguity rules textually."""
 
@@ -563,32 +582,57 @@ class WorkflowHygieneTests(unittest.TestCase):
         self.assertIn("exit 1", self.text)
 
     def test_tfm_and_core_range_come_from_the_guard_not_the_workflow(self):
-        self.assertNotIn("net8.0", self.text)
-        self.assertNotIn("[8.0.1, 9.0.0)", self.text)
+        self.assertNotIn("net10.0", self.text)
+        self.assertNotIn("[10.0.0, 11.0.0)", self.text)
         self.assertIn("steps.guard.outputs.tfm", self.text)
         self.assertIn("needs.guard.outputs.core_range", self.text)
 
     def test_release_build_requires_locked_restore(self):
-        self.assertIn("locked: 'true'", self.text)
         action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
         self.assertIn("require_lock_files.py", action)
 
-    def test_build_treats_warnings_as_errors(self):
-        # R109: the property covers compiler and NuGet warnings; the flag also covers MSBuild and SDK warnings.
+    def test_restore_is_always_locked_and_there_is_no_unlocked_fallback(self):
+        for name in ("actions/build-test/action.yml", "workflows/release.yml", "workflows/ci.yml"):
+            text = (Path(__file__).parent.parent / name).read_text()
+            self.assertNotIn("dotnet restore TabTabGo.Messaging.sln\n", text, name)
+            self.assertNotIn("elif ls", text, name)
         action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
-        self.assertIn("dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore -warnaserror", action)
-        props = (Path(__file__).parent.parent.parent / "Directory.Build.props").read_text()
-        self.assertIn("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", props)
+        self.assertIn("dotnet restore TabTabGo.Messaging.sln --locked-mode", action)
+
+    def test_release_runs_the_not_published_check_before_the_push(self):
+        self.assertIn("check_not_published.py", self.text)
+        self.assertLess(self.text.index("check_not_published.py"), self.text.index("dotnet nuget push"))
+
+    def test_build_runs_apicompat_coverage_gate_and_the_pinned_tool(self):
+        action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
+        for needle in ("dotnet tool restore", "scripts/apicompat.py", "scripts/coverage-gate.py", "-warnaserror"):
+            self.assertIn(needle, action)
+
+    def test_apicompat_runs_last_after_the_coverage_gate_and_the_audit(self):
+        # R114: an unpinned baseline fails ApiCompat; it must not hide the tests, the gate or the audit.
+        action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
+        apicompat = action.index("python3 scripts/apicompat.py")
+        self.assertLess(action.index("python3 scripts/coverage-gate.py"), apicompat)
+        self.assertLess(action.index("check_packages.py"), apicompat)
+        self.assertEqual(action.rindex("- name:"), action.rindex("- name: API compatibility"))
+
+    def test_no_pipeline_into_grep_q(self):
+        import re
+        for name in ("actions/build-test/action.yml", "workflows/release.yml", "workflows/ci.yml"):
+            text = (Path(__file__).parent.parent / name).read_text()
+            self.assertIsNone(re.search(r"\|\s*grep\s+-\w*q", text), name)
+
+    def test_tool_manifest_pins_an_exact_version_without_roll_forward(self):
+        tools = json.loads((Path(__file__).parent.parent.parent / ".config" / "dotnet-tools.json").read_text())["tools"]
+        for name, tool in tools.items():
+            self.assertRegex(tool["version"], r"^\d+\.\d+\.\d+$", name)
+            self.assertIs(tool.get("rollForward"), False, name)
 
     def test_publish_fails_closed_when_the_trusted_login_returns_no_key(self):
         # No silent fallback to the long-lived NUGET_KEY: the key is chosen in the shell and an empty choice stops the job.
         self.assertNotIn("steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY", self.text)
         self.assertEqual(2, self.text.count("no NuGet API key"))
         self.assertEqual(2, self.text.count("TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}"))
-
-    def test_release_runs_the_not_published_check_before_every_push(self):
-        self.assertEqual(2, self.text.count("check_not_published.py"))
-        self.assertLess(self.text.index("check_not_published.py"), self.text.index("dotnet nuget push"))
 
     def job(self, name):
         """The text of one top-level job of release.yml (up to the next job, or the end)."""

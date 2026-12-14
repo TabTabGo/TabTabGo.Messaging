@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""release.yml pre-condition: every project has a committed packages.lock.json (no silent unlocked restore) and none records a -local Core."""
+"""release.yml / ci.yml pre-condition: every project has a committed packages.lock.json and none of them records a -local Core."""
 import sys
 from pathlib import Path
 
@@ -25,10 +25,10 @@ def main() -> int:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     problems = 0
     for g in missing(root):
-        print(f"::error::no packages.lock.json next to {g}; generate and commit lock files after TabTabGo.Core is on nuget.org")
+        print(f"::error::no packages.lock.json next to {g}; run scripts/refresh-locks.py")
         problems += 1
     for g in local_locks(root):
-        print(f"::error::{g} records a -local Core; regenerate it after TabTabGo.Core is on nuget.org")
+        print(f"::error::{g} records a -local Core; regenerate it with scripts/refresh-locks.py once TabTabGo.Core is on nuget.org")
         problems += 1
     return 1 if problems else 0
 

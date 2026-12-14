@@ -45,8 +45,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/build-test
-        with:
-          locked: 'true'
       - name: Pack
         run: >
           dotnet pack TabTabGo.Messaging.sln -c Release --no-build

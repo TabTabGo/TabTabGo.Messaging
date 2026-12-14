@@ -1,103 +1,75 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System;
-using System.Collections.Generic;
-using System.Configuration;
-using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-
 using TabTabGo.Messaging.Enums;
-using TabTabGo.Messaging.Exceptions;
 using TabTabGo.Messaging.Models;
-using Twilio;
 using Twilio.Clients;
 using Twilio.Rest.Api.V2010.Account;
 using Twilio.Types;
 
-namespace TabTabGo.Messaging.Text.Twilio
+namespace TabTabGo.Messaging.Text.Twilio;
+
+/// <summary>
+/// Twilio SMS. Each client owns one <see cref="ITwilioRestClient"/> built from its own options (never the process-global
+/// <c>TwilioClient.Init</c>), so two accounts can send in parallel. <c>SendText</c> returns the Sids; a partial failure is
+/// counted in <c>Properties["failed"]</c>; a total failure is a sanitised <see cref="Exceptions.MessageException"/> whose code is
+/// <c>TWILIO_&lt;code&gt;</c>.
+/// </summary>
+public class TwilioSmsMessagingClient : BaseTextMessagingClient
 {
-    public class TwilioSmsMessagingClient : BaseTextMessagingClient
+    private readonly TwilioConfiguration _options;
+    private readonly Lazy<ITwilioRestClient> _restClient;
+    private readonly ILogger _twilioLogger;
+
+    /// <summary>Creates the client.</summary>
+    public TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
+        IMessageService<TextMessage>? messageService = null)
+        : this(options, logger, messageService, TwilioRestClientFactory.Create)
     {
-        private readonly TwilioConfiguration _options;
-        private readonly ITwilioRestClient _restClient;
+    }
 
-        public TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
-            IMessageService<TextMessage> messageService = null) : base(logger, messageService)
+    /// <summary>Test seam (InternalsVisibleTo): a fake REST client.</summary>
+    internal TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
+        IMessageService<TextMessage>? messageService, ITwilioRestClient restClient)
+        : this(options, logger, messageService, _ => restClient)
+    {
+    }
+
+    /// <summary>Test seam (InternalsVisibleTo): how the REST client is built from the options.</summary>
+    internal TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
+        IMessageService<TextMessage>? messageService, Func<TwilioConfiguration, ITwilioRestClient> restClientFactory)
+        : base(logger, messageService)
+    {
+        _options = options.Value;
+        _twilioLogger = logger;
+        _restClient = new Lazy<ITwilioRestClient>(() => restClientFactory(_options), LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>The REST client in use (tests).</summary>
+    internal ITwilioRestClient RestClient => _restClient.Value;
+
+    /// <inheritdoc />
+    public override Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
+        ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>>? files = null,
+        string? from = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipients);
+        if (string.IsNullOrEmpty(from)) from = _options.SenderId;
+
+        CreateMessageOptions Build(string to)
         {
-            _options = options.Value;
-        }
-
-        /// <summary>Test seam (InternalsVisibleTo): a fake REST client replaces the process-global Twilio client.</summary>
-        internal TwilioSmsMessagingClient(IOptions<TwilioConfiguration> options, ILogger<TwilioSmsMessagingClient> logger,
-            IMessageService<TextMessage> messageService, ITwilioRestClient restClient) : this(options, logger, messageService)
-        {
-            _restClient = restClient;
-        }
-
-        #pragma warning disable CS1998 // 8.0.x keeps the 6.x blocking Task.WaitAll and its AggregateException; v10 awaits (MSG-47)
-        public override async Task<MessageResult> SendText(IEnumerable<string> recipients, string body,
-            ContentType contentType = ContentType.Text, List<KeyValuePair<string, Stream>> files = null,
-            string from = null, CancellationToken cancellationToken = default)
-        {
-            if (string.IsNullOrEmpty(from)) from = _options.SenderId;
-
-            //var twilioClient = new TwilioRestClient();
-            if (_restClient == null) TwilioClient.Init(_options.AccountsId, _options.AuthToken);
-            var messageIds = new List<string>();
-            var messageTasks = new List<Task<MessageResource>>();
-            var messageOptions = recipients.Select(r => new CreateMessageOptions(new PhoneNumber(r)));
-
-            foreach (var messageOption in messageOptions)
+            var messageOptions = new CreateMessageOptions(new PhoneNumber(to)) { Body = body };
+            if (string.IsNullOrEmpty(_options.MessagingServiceSid))
             {
-                //TODO find better way
-                if (string.IsNullOrEmpty(_options.MessagingServiceSid))
-                {
-                    messageOption.From = new PhoneNumber(from);
-                }
-                else
-                {
-                    messageOption.MessagingServiceSid = _options.MessagingServiceSid;
-                }
-
-                messageOption.Body = body;
-
-
-                messageTasks.Add(MessageResource.CreateAsync(messageOption, _restClient));
+                messageOptions.From = new PhoneNumber(from);
+            }
+            else
+            {
+                messageOptions.MessagingServiceSid = _options.MessagingServiceSid;
             }
 
-            Task.WaitAll(messageTasks.ToArray());
-
-            var messageResources = messageTasks.Select(mt => mt.Result);
-            var errorMessageBuilder = new StringBuilder();
-            string firstErrorCode = null; // the provider's code travels in MessageException.Code (the detail text is redacted)
-            foreach (var messageResource in messageResources)
-            {
-                if (messageResource.Status == MessageResource.StatusEnum.Failed)
-                {
-                    var errorMessage =
-                        $"Twilio SMS failed: Sid={messageResource.Sid}, ErrorCode={messageResource.ErrorCode}, Message={messageResource.ErrorMessage}"; // no body, no number
-                    errorMessageBuilder.Append(errorMessage + Environment.NewLine);
-                firstErrorCode ??= "TWILIO_" + messageResource.ErrorCode;
-                    // No body and no number in logs (they are often OTPs / personal data): sid, error code and count only.
-                    _logger.LogError("Twilio SMS send failed: Sid={Sid}, ErrorCode={ErrorCode}, Recipients={RecipientCount}",
-                        messageResource.Sid, messageResource.ErrorCode, messageTasks.Count);
-                }
-                else
-                {
-                    messageIds.Add(messageResource.Sid);
-                }
-            }
-
-            if (errorMessageBuilder.Length > 0) throw new MessageException(errorMessageBuilder.ToString(), firstErrorCode);
-            return new MessageResult()
-            {
-                IdentifierToken = messageIds.ToArray(),
-                Succeeded = true,
-            };
+            return messageOptions;
         }
-        #pragma warning restore CS1998
+
+        return TwilioSender.SendAsync(_restClient.Value, recipients, Build, "SMS", _twilioLogger, cancellationToken);
     }
 }

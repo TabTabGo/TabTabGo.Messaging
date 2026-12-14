@@ -25,14 +25,16 @@ var result = await client.SendText(new[] { "+15550100" }, "Your code is 1234");
 
 ## Errors
 
-Provider failures are returned in `MessageResult` (v8 keeps the 6.x contract).
+`SendMessage` and `Broadcast` return `true` or throw `MessageException` (`MESSAGING_NO_RECIPIENTS` 400, `MESSAGING_TEXT_SEND_FAILED` 502 or the
+provider's own code), with or without an `IMessageService`. `UpdateMessage` throws `NotSupportedException`.
 
 ## Limitations
 
-WhatsApp is text only. `SendMessage` without an `IMessageService` is fixed in 8.0.1 (MSG-43).
+WhatsApp is text only. No retry.
 
 ## Changelog
 
+- **10.0.0** - net10.0; `TabTabGo.Core` `[10.0.0, 11.0.0)`; see the solution README (section 4) for the migration table of this release.
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
 - **8.0.1** - MSG-43 `SendMessage` works without an `IMessageService`.

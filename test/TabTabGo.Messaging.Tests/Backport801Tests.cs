@@ -40,7 +40,7 @@ public class Backport801Tests : OfflineTest
 
         public override Task<MessageResult> SendEmail(MailAddress from, IEnumerable<MailAddress> to,
             IEnumerable<MailAddress>? cc, IEnumerable<MailAddress>? bcc, string subject, string body, bool isBodyHtml,
-            List<KeyValuePair<string, Stream>> files, MessagePriority messagePriority = MessagePriority.Normal,
+            List<KeyValuePair<string, Stream>>? files, MessagePriority messagePriority = MessagePriority.Normal,
             CancellationToken cancellationToken = default)
         {
             Calls++;
@@ -85,7 +85,7 @@ public class Backport801Tests : OfflineTest
 
         var ex = await Assert.ThrowsAsync<MessageException>(() => client.SendMessage(Email()));
 
-        Assert.Equal("SEND_MESSAGE_EMAIL_FAILED", ex.Code);
+        Assert.Equal("MESSAGING_EMAIL_SEND_FAILED", ex.Code);
     }
 
     [Fact]

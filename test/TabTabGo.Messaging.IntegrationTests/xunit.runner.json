@@ -1,7 +1,0 @@
-{
-  "$schema": "https://xunit.net/schema/current/xunit.runner.schema.json",
-  "diagnosticMessages": true,
-  "internalDiagnosticMessages": false,
-  "longRunningTestSeconds": 10,
-  "methodDisplay": "classAndMethod"
-}

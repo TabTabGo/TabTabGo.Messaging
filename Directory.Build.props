@@ -1,25 +1,24 @@
 <Project>
 
   <PropertyGroup Label="Framework">
-    <!-- One TFM per release line (ADR 0001). v8 line: net8.0 only. -->
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- One TFM per release line (ADR 0001). v10 line: net10.0 only. -->
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <!-- v8 keeps the 6.x source as is: nullable annotations arrive on v10 (spec 6.5). -->
-    <Nullable>disable</Nullable>
-    <NoWarn>$(NoWarn);CS8632</NoWarn>
-    <!-- Warnings are errors on every build, local and IDE included, the same as v10 / v11 (spec rev 25, R109). The build step in
-         .github/actions/build-test also passes -warnaserror, which additionally covers MSBuild and SDK warnings. -->
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- v10: nullable annotations everywhere; every nullable warning is an error (spec 6.5). -->
+    <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- CS1591 (missing XML comment) is an error: every public type and member is documented. The other XML-doc rules stay warnings. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);CS1570;CS1572;CS1573;CS1574;CS1584;CS1587;CS1658</WarningsNotAsErrors>
   </PropertyGroup>
 
   <PropertyGroup Label="Version (ADR 0001)">
     <!-- The tag is the version: release.yml packs with -p:Version=<tag without v> and checks it equals VersionPrefix. -->
-    <VersionPrefix>8.0.1</VersionPrefix>
+    <VersionPrefix>10.0.0</VersionPrefix>
     <VersionSuffix></VersionSuffix>
-    <AssemblyVersion>8.0.0.0</AssemblyVersion>
+    <AssemblyVersion>10.0.0.0</AssemblyVersion>
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
-    <FileVersion>8.0.1.$(BuildNumber)</FileVersion>
+    <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Package metadata">
@@ -34,8 +33,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <!-- v8 sources predate XML documentation: missing-comment warnings are not errors (v10 documents them). -->
-    <NoWarn>$(NoWarn);CS1591;CS1570;CS1572;CS1573;CS1587;CS1574;CS1584;CS1658</NoWarn>
+    <!-- Package validation compares packages, not assemblies: the API surface is compared with the previous line by
+         scripts/apicompat.py (ApiCompat in assembly mode against 8.0.1). -->
     <EnablePackageValidation>false</EnablePackageValidation>
   </PropertyGroup>
 
@@ -43,20 +42,18 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
-    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);nullable;NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' or '$(CI)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
-  <!-- packages.lock.json is committed for every project once TabTabGo.Core 8.0.1 is on nuget.org (generate them with
-       `dotnet restore -p:RestorePackagesWithLockFile=true`: a plain restore never creates the first lock file because of the
-       Exists() condition below). release.yml requires them and restores in locked mode with no unlocked fallback. A locally
-       packed (-local) Core must never end up in a lock file, so the lock file is only used while it exists and the Core
-       version is not -local. -->
-  <PropertyGroup Condition="'$(TabTabGoCoreVersion)' == '' or !$(TabTabGoCoreVersion.Contains('-local'))">
-    <RestorePackagesWithLockFile Condition="Exists('$(MSBuildProjectDirectory)/packages.lock.json')">true</RestorePackagesWithLockFile>
+  <!-- packages.lock.json is committed for every project and restore always runs in locked mode (CI, release). The
+       lock files are regenerated with scripts/refresh-locks.py; until TabTabGo.Core 10.0.0 is on nuget.org they hold the
+       locally packed Core, and release.yml refuses a lock file that mentions -local. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false' and Exists('$(MSBuildProjectDirectory)/README.md')">

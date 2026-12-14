@@ -8,6 +8,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Email.Tests" />
+    <InternalsVisibleTo Include="TabTabGo.Messaging.Tests" />
+    <InternalsVisibleTo Include="TabTabGo.Messaging.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>

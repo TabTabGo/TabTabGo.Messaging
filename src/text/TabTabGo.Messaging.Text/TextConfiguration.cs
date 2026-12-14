@@ -1,6 +1,8 @@
 ﻿namespace TabTabGo.Messaging.Text;
 
+/// <summary>Options shared by the text providers.</summary>
 public class TextConfiguration
 {
-    public string SenderId { get; set; }
+    /// <summary>The default sender (a number or an alphanumeric id).</summary>
+    public string? SenderId { get; set; }
 }

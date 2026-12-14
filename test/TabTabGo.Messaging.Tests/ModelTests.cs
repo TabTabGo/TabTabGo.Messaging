@@ -177,18 +177,6 @@ public class ModelTests : OfflineTest
     }
 
     [Fact]
-    public void ImapMessage_CcSetter_WritesReplyToType_V6Bug()
-    {
-        // Pins the 6.x defect MSG-38 (fixed on v10): the setter passes ReplyTo.
-        var message = new ImapEmailMessage();
-
-        message.Cc = new List<Participant> { new() { Email = "cc@example.test", Type = ParticipantType.ReplyTo } };
-
-        Assert.Empty(message.Cc);
-        Assert.Single(message.ReplyTo);
-    }
-
-    [Fact]
     public void Enums_AreStable()
     {
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, Enum.GetValues<ContentType>().Select(v => (int)v).ToArray());

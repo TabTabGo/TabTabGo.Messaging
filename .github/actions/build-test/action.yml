@@ -40,15 +40,17 @@ runs:
       shell: bash
       run: >
         dotnet test test/TabTabGo.Messaging.Tests -c ${{ inputs.configuration }} --no-build
-        --collect:"XPlat Code Coverage" --results-directory artifacts/test-results
+        --collect:"XPlat Code Coverage" --results-directory artifacts/test-results/TabTabGo.Messaging.Tests
 
     - name: Integration tier (Azurite container)
       shell: bash
       run: >
         dotnet test test/TabTabGo.Messaging.IntegrationTests -c ${{ inputs.configuration }} --no-build
-        --filter "Category=Integration" --results-directory artifacts/test-results
+        --filter "Category=Integration" --results-directory artifacts/test-results/TabTabGo.Messaging.IntegrationTests
         --blame-hang-timeout 5m
 
+    # Each test project writes under its own folder (coverlet.collector names reports <guid>/coverage.cobertura.xml): the gate
+    # attributes every report to one project and refuses a report it cannot attribute, or a second report for a project.
     - name: Coverage gate (unit tier: line 85 / branch 75, every method)
       shell: bash
       run: python3 scripts/coverage-gate.py artifacts/test-results

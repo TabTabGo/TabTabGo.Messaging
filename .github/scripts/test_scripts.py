@@ -379,23 +379,42 @@ class LockFileTests(unittest.TestCase):
 
 class CoverageGateTests(unittest.TestCase):
     GATE = Path(__file__).parent.parent.parent / "scripts" / "coverage-gate.py"
+    ACTION = Path(__file__).parent.parent / "actions" / "build-test" / "action.yml"
 
-    def run_gate(self, packages_in_reports, test_projects=1, src_projects=("TabTabGo.Messaging.A", "TabTabGo.Messaging.B")):
+    @staticmethod
+    def report(classes, sources=()):
+        """A Cobertura document; classes are (class name, filename, [(method, signature, hits)]) with one line per method."""
+        body = ""
+        for name, filename, methods in classes:
+            lines = "".join(f'<line number="{i}" hits="{hits}"/>' for i, (_, _, hits) in enumerate(methods, 1))
+            body += f'<class name="{name}" filename="{filename}"><methods>' + "".join(
+                f'<method name="{m}" signature="{s}"><lines><line number="{i}" hits="{hits}"/></lines></method>'
+                for i, (m, s, hits) in enumerate(methods, 1)
+            ) + f"</methods><lines>{lines}</lines></class>"
+        return ("<coverage><sources>" + "".join(f"<source>{s}</source>" for s in sources) + "</sources><packages><package><classes>"
+                + body + "</classes></package></packages></coverage>")
+
+    def run_gate(self, packages_in_reports=(), test_projects=1, src_projects=("TabTabGo.Messaging.A", "TabTabGo.Messaging.B"), reports=None,
+                 extra_projects=(), args=()):
         import subprocess
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             for name in src_projects:
                 (root / "src" / name).mkdir(parents=True)
                 (root / "src" / name / f"{name}.csproj").write_text("<Project/>")
-            for i in range(test_projects):
-                (root / "test" / f"T{i}").mkdir(parents=True)
-                (root / "test" / f"T{i}" / f"T{i}.csproj").write_text("<Project/>")
+            for name in [f"T{i}" for i in range(test_projects)] + list(extra_projects):
+                (root / "test" / name).mkdir(parents=True)
+                (root / "test" / name / f"{name}.csproj").write_text("<Project/>")
             (root / "coverage").mkdir()
-            xml = "<coverage><packages><package><classes>" + "".join(
-                f'<class filename="/r/src/{n}/X.cs"><lines><line number="1" hits="1"/><line number="2" hits="1"/></lines></class>' for n in packages_in_reports
-            ) + "</classes></package></packages></coverage>"
-            (root / "coverage" / "coverage.cobertura.1.xml").write_text(xml)
-            return subprocess.run([sys.executable, str(self.GATE), str(root / "coverage"), "--repo", str(root)], capture_output=True, text=True)
+            if reports is None:
+                xml = "<coverage><packages><package><classes>" + "".join(
+                    f'<class filename="/r/src/{n}/X.cs"><lines><line number="1" hits="1"/><line number="2" hits="1"/></lines></class>' for n in packages_in_reports
+                ) + "</classes></package></packages></coverage>"
+                reports = {"coverage.cobertura.1.xml": xml}
+            for name, xml in reports.items():
+                (root / "coverage" / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / "coverage" / name).write_text(xml)
+            return subprocess.run([sys.executable, str(self.GATE), str(root / "coverage"), "--repo", str(root), *args], capture_output=True, text=True)
 
     def test_all_packages_covered_passes_and_prints_files_and_assemblies(self):
         result = self.run_gate(["TabTabGo.Messaging.A", "TabTabGo.Messaging.B"])
@@ -412,6 +431,64 @@ class CoverageGateTests(unittest.TestCase):
         result = self.run_gate(["TabTabGo.Messaging.A", "TabTabGo.Messaging.B"], test_projects=3)
         self.assertEqual(1, result.returncode)
         self.assertIn("1 report(s) for 3 test projects", result.stdout)
+
+    def test_a_clone_path_containing_src_merges_absolute_and_relative_copies_into_the_right_package(self):
+        # BL-20 class: the clone path itself contains /src/; the cut is at the LAST /src/.
+        clone = "/home/x/src/TabTabGo.Messaging/"
+        absolute = self.report([("N.C", clone + "src/email/TabTabGo.Messaging.Email/X.cs", [("Foo", "()", 1), ("Bar", "()", 0)])])
+        relative = self.report([("N.C", "src/email/TabTabGo.Messaging.Email/X.cs", [("Foo", "()", 0), ("Bar", "()", 1)])], sources=[clone])
+        result = self.run_gate(test_projects=2, src_projects=("TabTabGo.Messaging.Email",),
+                               reports={"a.coverage.cobertura.1.xml": absolute, "b.coverage.cobertura.2.xml": relative})
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertRegex(result.stdout, r"TabTabGo\.Messaging\.Email\s+2/2\s+100\.00%")
+        self.assertIn("2/2 with a unit test", result.stdout)
+
+    def test_a_relative_filename_under_a_src_source_is_counted(self):
+        xml = self.report([("N.C", "TabTabGo.Messaging.A/X.cs", [("Foo", "()", 1)])], sources=["/r/src/"])
+        result = self.run_gate(src_projects=("TabTabGo.Messaging.A",), reports={"coverage.cobertura.1.xml": xml})
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertRegex(result.stdout, r"TabTabGo\.Messaging\.A\s+1/1")
+
+    def test_an_integration_tests_report_is_ignored_and_not_expected(self):
+        unit = self.report([("N.C", "/r/src/TabTabGo.Messaging.A/X.cs", [("Foo", "()", 1)])])
+        integration = self.report([("N.C", "/r/src/TabTabGo.Messaging.A/X.cs", [("Foo", "()", 1), ("OnlyIntegration", "()", 1)])])
+        result = self.run_gate(src_projects=("TabTabGo.Messaging.A",), extra_projects=("TabTabGo.Messaging.IntegrationTests", "TabTabGo.Messaging.LiveSmokeTests"),
+                               reports={"TabTabGo.Messaging.Tests.coverage.cobertura.1.xml": unit,
+                                        "TabTabGo.Messaging.IntegrationTests.coverage.cobertura.2.xml": integration,
+                                        "TabTabGo.Messaging.LiveSmokeTests/coverage.cobertura.xml": integration})
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("1 unit-tier report(s) merged", result.stdout)
+        self.assertIn("ignored (not the unit tier): coverage/TabTabGo.Messaging.IntegrationTests.coverage.cobertura.2.xml", result.stdout)
+        self.assertIn("ignored (not the unit tier): TabTabGo.Messaging.LiveSmokeTests/coverage.cobertura.xml", result.stdout)
+        self.assertNotIn("OnlyIntegration", result.stdout)
+
+    def test_a_method_without_hits_fails_and_is_named(self):
+        xml = self.report([("N.C", "/r/src/TabTabGo.Messaging.A/X.cs", [("Foo", "(System.String)", 0), ("Bar", "()", 1)])])
+        result = self.run_gate(src_projects=("TabTabGo.Messaging.A",), reports={"coverage.cobertura.1.xml": xml}, args=("--line", "0"))
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("no unit test: N.C::Foo(System.String)", result.stdout)
+        self.assertIn("1 method(s) without a unit test", result.stdout)
+
+    def test_a_state_machine_with_hits_covers_its_method_and_an_unhit_one_is_named_after_its_method(self):
+        xml = self.report([("N.C/&lt;Foo&gt;d__3", "/r/src/TabTabGo.Messaging.A/X.cs", [("MoveNext", "()", 2)]),
+                           ("N.C/&lt;Bar&gt;d__4`1", "/r/src/TabTabGo.Messaging.A/X.cs", [("MoveNext", "()", 0)])])
+        result = self.run_gate(src_projects=("TabTabGo.Messaging.A",), reports={"coverage.cobertura.1.xml": xml}, args=("--line", "0"))
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertNotIn("N.C::Foo", result.stdout)
+        self.assertIn("no unit test: N.C::Bar [<Bar>d__4`1]", result.stdout)
+
+    def test_an_unhit_lambda_closure_and_static_constructor_do_not_fail(self):
+        xml = self.report([("N.C", "/r/src/TabTabGo.Messaging.A/X.cs", [("Foo", "()", 1), (".cctor", "()", 0), ("&lt;Foo&gt;g__Local|3_0", "()", 0)]),
+                           ("N.C/&lt;&gt;c", "/r/src/TabTabGo.Messaging.A/X.cs", [("&lt;Foo&gt;b__3_0", "(System.Int32)", 0)]),
+                           ("N.C/&lt;&gt;c__DisplayClass3_0", "/r/src/TabTabGo.Messaging.A/X.cs", [("&lt;Foo&gt;b__0", "()", 0)])])
+        result = self.run_gate(src_projects=("TabTabGo.Messaging.A",), reports={"coverage.cobertura.1.xml": xml}, args=("--line", "0", "--branch", "0"))
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("1/1 with a unit test, 0 without", result.stdout)
+
+    def test_the_build_runs_the_unit_tier_gate(self):
+        action = self.ACTION.read_text()
+        self.assertIn("name: Coverage gate (unit tier: line 85 / branch 75, every method)", action)
+        self.assertIn("python3 scripts/coverage-gate.py ", action)
 
 
 class PrintFailuresTests(unittest.TestCase):

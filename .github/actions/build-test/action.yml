@@ -1,5 +1,5 @@
 name: build-test
-description: Restore (locked), build with warnings as errors, API compatibility, unit and integration tiers with coverage gate, and the package audit for TabTabGo.Messaging.
+description: Restore (locked), build with warnings as errors, unit and integration tiers with the unit-tier coverage gate, the package audit and, last, API compatibility for TabTabGo.Messaging.
 inputs:
   configuration:
     description: Build configuration
@@ -27,12 +27,6 @@ runs:
       shell: bash
       run: dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore -warnaserror
 
-    - name: API compatibility against the previous line (assembly mode, pinned tool)
-      shell: bash
-      run: |
-        dotnet tool restore
-        python3 scripts/apicompat.py
-
     # Unit tier: no network, no Docker. Integration tier (in-process SMTP and IMAP fakes, Azurite container pinned by digest):
     # loopback only. Both run here; the emulator container needs Docker, which ubuntu-latest has.
     - name: Unit and integration tiers with coverage
@@ -57,3 +51,11 @@ runs:
     - name: Vulnerable and deprecated package audit (no allow-list)
       shell: bash
       run: python3 .github/scripts/check_packages.py TabTabGo.Messaging.sln
+
+    # Last on purpose (R114): until the previous line is published and its SHA-256 pinned, this step fails; placed earlier it
+    # would hide the tests, the coverage gate and the audit. The release run still fails closed here before anything is packed.
+    - name: API compatibility against the previous line (assembly mode, pinned tool)
+      shell: bash
+      run: |
+        dotnet tool restore
+        python3 scripts/apicompat.py

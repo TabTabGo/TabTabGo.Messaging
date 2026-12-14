@@ -36,11 +36,13 @@ namespace TabTabGo.Messaging.Email.Imap
             };
         }
 
-        /// <summary>Test seam (InternalsVisibleTo): a fake MailKit client replaces the real one (spec rev 25, R112).</summary>
+        /// <summary>Test seam (InternalsVisibleTo): a fake MailKit client is used instead of the real one (spec rev 25, R112).</summary>
         internal ImapEmailMessagingClient(IOptions<EmailConfiguration> configuration, ILogger<ImapEmailMessagingClient> logger,
             IMessageService<Models.EmailMessage> messageService, IImapClient client)
-            : this(configuration, logger, messageService)
+            : base(logger, configuration, messageService)
         {
+            // Does not chain to the public constructor, so no real ImapClient is created and dropped.
+            config = configuration.Value;
             imapClient = client;
         }
         public async Task<List<ImapEmailMessage>> GetMessages(string folderName, bool downloadAttachments = true,

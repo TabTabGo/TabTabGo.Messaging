@@ -559,6 +559,14 @@ class WorkflowHygieneTests(unittest.TestCase):
         for needle in ("dotnet tool restore", "scripts/apicompat.py", "scripts/coverage-gate.py", "-warnaserror"):
             self.assertIn(needle, action)
 
+    def test_apicompat_runs_last_after_the_coverage_gate_and_the_audit(self):
+        # R114: an unpinned baseline fails ApiCompat; it must not hide the tests, the gate or the audit.
+        action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
+        apicompat = action.index("python3 scripts/apicompat.py")
+        self.assertLess(action.index("python3 scripts/coverage-gate.py"), apicompat)
+        self.assertLess(action.index("check_packages.py"), apicompat)
+        self.assertEqual(action.rindex("- name:"), action.rindex("- name: API compatibility"))
+
     def test_no_pipeline_into_grep_q(self):
         import re
         for name in ("actions/build-test/action.yml", "workflows/release.yml", "workflows/ci.yml"):

@@ -39,8 +39,10 @@ namespace TabTabGo.Messaging.Email
             IEnumerable<string> bcc, string subject, string body, bool isBodyHtml,
             List<KeyValuePair<string, Stream>> files, CancellationToken cancellationToken = default(CancellationToken))
         {
+            // MSG-12: cc and bcc are optional; null means none.
             return SendEmail(new MailAddress(from), to.Select(t => new MailAddress(t)),
-                cc.Select(t => new MailAddress(t)), bcc.Select(t => new MailAddress(t)), subject, body, isBodyHtml,
+                (cc ?? Enumerable.Empty<string>()).Select(t => new MailAddress(t)),
+                (bcc ?? Enumerable.Empty<string>()).Select(t => new MailAddress(t)), subject, body, isBodyHtml,
                 files, MessagePriority.Normal, cancellationToken);
         }
 
@@ -105,14 +107,12 @@ namespace TabTabGo.Messaging.Email
                 }
                 else
                 {
-                    if (_messageService != null)
-                    {
-                        // The Fail status is recorded once, by the catch below.
-                        var providerError = result?.Exception;
-                        throw new MessageException((providerError as MessageException)?.Detail ?? providerError?.Message ?? "Failed to send message",
-                            MessageException.Sanitize(providerError), "SEND_MESSAGE_EMAIL_FAILED");
-                    }
-                    
+                    // MSG-11: a failed send is never reported as success, with or without a message service. The Fail
+                    // status is recorded once, by the catch below. The code stays SEND_MESSAGE_EMAIL_FAILED as in 8.0.0
+                    // (the rename to MESSAGING_EMAIL_SEND_FAILED is v10).
+                    var providerError = result?.Exception;
+                    throw new MessageException((providerError as MessageException)?.Detail ?? providerError?.Message ?? "Failed to send message",
+                        MessageException.Sanitize(providerError), "SEND_MESSAGE_EMAIL_FAILED");
                 }
 
                 return true;
@@ -128,9 +128,10 @@ namespace TabTabGo.Messaging.Email
             }
         }
 
-        public async Task<bool> UpdateMessage(Guid messageId, EmailMessage message, CancellationToken cancellationToken = default)
+        public Task<bool> UpdateMessage(Guid messageId, EmailMessage message, CancellationToken cancellationToken = default)
         {
-            throw new NotImplementedException();
+            // R108: the same faulted task the former async method returned; the call never throws synchronously.
+            return Task.FromException<bool>(new NotImplementedException());
         }
 
         public virtual Task<bool> Broadcast(EmailMessage message, bool saveMessage = true,

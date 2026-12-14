@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Net.Http;
 using System.Net.Mail;
 using System.IO;
 using System.Linq;
@@ -19,12 +20,54 @@ namespace TabTabGo.Messaging.Email.SendGrid
 {
     public class SendGridEmailMessagingClient : BaseEmailMessagingClient
     {
-        private new readonly SendGridConfiguration _configuration;
+        /// <summary>Name of the <see cref="HttpClient"/> requested from <see cref="IHttpClientFactory"/>.</summary>
+        public const string HttpClientName = "TabTabGo.Messaging.SendGrid";
 
+        // Used when no IHttpClientFactory is registered: one client for the process instead of one per email (MSG-27).
+        // PooledConnectionLifetime lets the shared client follow DNS changes.
+        private static readonly HttpClient SharedHttpClient =
+            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) });
+
+        private new readonly SendGridConfiguration _configuration;
+        private readonly IHttpClientFactory _httpClientFactory;
+        private readonly HttpClient _fallbackClient;
+
+        /// <summary>
+        /// The 8.0.0 constructor: callers compiled against 8.0.0 keep binding (the metadata signature is unchanged). The
+        /// message service is required in source so that a two-argument call binds to the four-argument constructor
+        /// instead of being ambiguous (CS0121).
+        /// </summary>
         public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
-            IMessageService<EmailMessage> messageService = null) : base(logger, options, messageService)
+            IMessageService<EmailMessage> messageService)
+            : this(logger, options, messageService, null, SharedHttpClient)
+        {
+        }
+
+        /// <summary>
+        /// Chosen by Microsoft DI whenever it can resolve it (it has the most parameters): the factory and the message
+        /// service are each optional, so a factory alone, a message service alone, both or neither all work. A
+        /// two-argument call binds here; a three-argument call binds to the constructor above.
+        /// </summary>
+        public SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
+            IMessageService<EmailMessage> messageService = null, IHttpClientFactory httpClientFactory = null)
+            : this(logger, options, messageService, httpClientFactory, SharedHttpClient)
+        {
+        }
+
+        /// <summary>Test seam (InternalsVisibleTo): the client used when no factory is registered.</summary>
+        internal SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
+            IMessageService<EmailMessage> messageService, HttpClient fallbackClient)
+            : this(logger, options, messageService, null, fallbackClient)
+        {
+        }
+
+        private SendGridEmailMessagingClient(ILogger<SendGridEmailMessagingClient> logger, IOptions<SendGridConfiguration> options,
+            IMessageService<EmailMessage> messageService, IHttpClientFactory httpClientFactory, HttpClient fallbackClient)
+            : base(logger, options, messageService)
         {
             _configuration = options.Value;
+            _httpClientFactory = httpClientFactory;
+            _fallbackClient = fallbackClient;
         }
 
         public override Task<MessageResult> SendEmail(string from, IEnumerable<string> to, IEnumerable<string> cc,
@@ -49,8 +92,11 @@ namespace TabTabGo.Messaging.Email.SendGrid
             List<KeyValuePair<string, Stream>> files, MessagePriority messagePriority = MessagePriority.Normal, CancellationToken cancellationToken = default)
         {
             //var credentials = new NetworkCredential(username, pswd);
-            var sendGridClient = new SendGridClient(_configuration.ApiKey, _configuration.Server,
-                version: _configuration.Version, urlPath: _configuration.UrlPath);
+            var clientOptions = new SendGridClientOptions { ApiKey = _configuration.ApiKey, UrlPath = _configuration.UrlPath };
+            if (!string.IsNullOrEmpty(_configuration.Server)) clientOptions.Host = _configuration.Server;
+            if (!string.IsNullOrEmpty(_configuration.Version)) clientOptions.Version = _configuration.Version;
+            var sendGridClient = new SendGridClient(
+                _httpClientFactory?.CreateClient(HttpClientName) ?? _fallbackClient, clientOptions);
 
             var msg = new SendGridMessage()
             {

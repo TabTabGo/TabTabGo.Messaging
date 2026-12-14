@@ -31,8 +31,8 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 | Line | Branch | TFM | `TabTabGo.Core` | Version |
 |---|---|---|---|---|
 | v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.0.1, 9.0.0)` | 8.0.0, then 8.0.1 |
-| v10 | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0-rc.1, 10.0.0 |
-| v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0-rc.N |
+| v10 | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0 |
+| v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0 |
 
 .NET 8 support ends 2026-11-10. A Messaging line is tagged only after its `TabTabGo.Core` line is on nuget.org.
 Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabGo.Core` 8 or later.
@@ -46,8 +46,8 @@ fails restore with NU1605 or compile with CS0234):
 
 1. Every `TabTabGo.Core` reference in the repo moves from `8.0.1-alpha-01` to `8.0.1`. The companions
    `TabTabGo.Core.Services`, `TabTabGo.Data.EF`, `TabTabGo.Core.Api` and `TabTabGo.Core.Country` are also
-   `8.0.1-alpha-01`, and **no stable 8.0.1 exists for them on nuget.org yet** (checked 2026-11-04): they move together
-   with Core once published (`--companions-to <version>`).
+   `8.0.1-alpha-01` until their stable versions exist; 8.0.1 is the first stable version of Messaging 8 (8.0.0 is tagged but not
+   published): they move together with Core (`--companions-to <version>`).
 2. Direct pins at or above the floor Messaging 8 and Core 8.0.1 need: `Newtonsoft.Json` 13.0.4,
    `Azure.Storage.Queues` 12.25.0 (the pin of `Azure.Storage.Queues` below that fails against
    `TabTabGo.Messaging.Queue.AzureStorage`), `Microsoft.AspNetCore.JsonPatch` 8.0.33,
@@ -116,6 +116,49 @@ section shapes in `appsettings` do not change.
 `InnerException` of any `MessageException` is a redacted copy of the provider exception (type name inside the message, stack frames kept), never the raw provider exception; the same applies to B8-4 below.
 
 A compatibility shim is deliberately not shipped (ADR 0008): the namespaces changed, so type forwarding cannot work.
+
+### 8.0.1 fixes (new ids only)
+
+MSG-11 (failed email send reported as success), MSG-12 (null cc/bcc), MSG-27 (SendGrid client per email), MSG-31 (Expo:
+two devices of one user crashed the result map), MSG-32 (IMAP accepted every certificate), MSG-43 (text `SendMessage`
+without a message service), MSG-53 (notification manager never sent), MSG-55 (`Broadcast` with `saveMessage: false` returned
+true when every push failed), MSG-60 (Expo custom data crash), MSG-61 (Expo results paired with the wrong users after
+sorting; a failed batch shifted later results). Each has a named test in `TabTabGo.Messaging.Tests`.
+
+Notes for 8.0.1 callers:
+
+- `INotificationMessaging.Broadcast(string body, string title, ...)` is now `[Obsolete]`: it builds a message with no
+  recipients, so it always throws `MESSAGING_NO_RECIPIENTS`. Use `Notify(...)` with recipients or
+  `Broadcast(NotificationMessage, ...)`. The compiler warning (CS0618) is a deliberate patch-level warning, not a break.
+- `SendGridEmailMessagingClient` keeps its 8.0.0 three-argument constructor (same binary signature; the message service
+  is now required in source) and gains a four-argument one (`ILogger`, `IOptions`, `IMessageService = null`,
+  `IHttpClientFactory = null`). A two-argument call binds to the four-argument constructor, a three-argument call to the
+  three-argument one, and Microsoft DI picks the four-argument one, so a registered factory is used with or without a
+  message service. Register
+  `services.AddHttpClient("TabTabGo.Messaging.SendGrid")` to control the `HttpClient`; without a factory a shared client
+  with a 2-minute connection lifetime is used. The package now references `Microsoft.Extensions.Http`.
+- The email failure code stays `SEND_MESSAGE_EMAIL_FAILED` (renamed on v10).
+- **Inherited 6.x behaviour, not changed in 8.0.1.** The `IEnumerable<string>` `SendEmail` overload without a `from` drops
+  `FromEmailDisplay` (the sender is the bare `FromEmail`). The WhatsApp client always prepends `whatsapp:` to the sender and
+  the recipients; an already prefixed number gets a second prefix (the prefix normalising of R92 d is v10 / v11 only).
+- **IMAP fails closed.** `ImapEmailMessagingClient` now validates the server certificate with the system trust store and
+  rejects an invalid one. Dev servers with a self-signed certificate set `EmailConfiguration.AllowInvalidCertificates = true`
+  (a warning is logged each time it is used).
+- **Expo result keys and errors.** `ExpoNotificationProvider.PushNotification` still returns
+  `IDictionary<MobileParticipant, MessageResult>`, but the dictionary now compares keys by reference (two devices of one user
+  are two entries), returns exactly one result per message, never throws for a request-level error body, an unreadable
+  gateway page or a transport failure (those become failed results carrying a redacted `MessageException`);
+  results follow the order of the messages sent.
+- **SmartSmsGateway answers.** Every answer is read: one id per answered recipient, and a `null` or otherwise non-object
+  entry is not an id. Such an entry counts as a failed answer (`Properties["failed"]`), so a partly delivered send stays a
+  success and an all-failed one throws `MessageException` (`MESSAGING_TEXT_SSG_SEND_ERROR`). Before, an array entry threw a raw
+  `ArgumentException` and a string or number entry a raw `InvalidOperationException`. A `responses` value that is not an
+  array (an object or a scalar) is the same `MessageException`; `"responses": null` still means no answers.
+- **`NotificationManager.Notify(..., save: false)`** now honours the flag (it was always saved); `Broadcast(NotificationMessage,
+  saveMessage: false)` counts failures and throws when every push failed.
+- Log privacy and masking (no message body, number, address or subject in logs and exception text; secrets masked) are
+  unchanged from 8.0.0: see section 6.
+- `BaseEmailMessagingClient.SendMessage` records the `Fail` status once and rethrows with the original stack.
 
 ## 4. Upgrading 8.x to 10.x
 
@@ -300,6 +343,7 @@ Three tiers (ADR 0004):
 | Unit | none | nothing (no network; a network guard fails any socket use) | `dotnet test --filter "Category!=Integration&Category!=Live"` |
 | Integration | `Integration` | Docker (Azurite container); skipped with a message when Docker is absent | `dotnet test --filter "Category=Integration"` |
 | Live smoke | `Live` | environment variables; never in CI | not part of the v8 line |
+| Coverage gate | unit tier | Python 3; delete `artifacts/test-results` first (a second or stale report is refused) | `dotnet test test/TabTabGo.Messaging.Tests --collect:"XPlat Code Coverage" --results-directory artifacts/test-results/TabTabGo.Messaging.Tests` (the folder names the project), then `python3 scripts/coverage-gate.py artifacts/test-results` (line 85 / branch 75 on the totals; every method, constructor, static constructor, local function and accessor has a unit test; only lambdas and closure classes are exempt) |
 
 ## 8. Building and releasing
 
@@ -308,7 +352,7 @@ Three tiers (ADR 0004):
 
 - `global.json` pins the SDK line; `Directory.Build.props` holds the version (`VersionPrefix`) and metadata;
   `Directory.Packages.props` holds all package versions (Central Package Management).
-- `TabTabGo.Core` is resolved from the bounded range `[8.0.1, 9.0.0)`. Until Core 8.0.1 is on nuget.org, build against a
+- `TabTabGo.Core` is resolved from the bounded range `[8.0.1, 9.0.0)`. `TabTabGo.Core` 8.0.1 is on nuget.org, so a plain restore uses it. To build against an unreleased Core, use a
   local pack:
 
   ```
@@ -318,10 +362,13 @@ Three tiers (ADR 0004):
   ```
 
   A package that depends on a `-local` Core is refused by `release.yml`.
-- **Pre-tag condition for v8.0.0:** after `TabTabGo.Core` 8.0.1 is on nuget.org, generate and commit
-  `packages.lock.json` for every project with `dotnet restore -p:RestorePackagesWithLockFile=true` (a plain restore never
-  creates the first lock file, because the lock file is only used once it exists). `release.yml` requires them and
+- **Lock files:** `packages.lock.json` is committed for every project (generated against nuget.org with
+  `dotnet restore -p:RestorePackagesWithLockFile=true`, Core 8.0.1). After changing a package version, delete the lock files and
+  regenerate them the same way. `release.yml` requires them and
   restores in locked mode with no unlocked fallback; `ci.yml` locks as soon as they exist.
+- **Indirect security fixes are direct references:** a vulnerable transitive package is fixed by a direct `PackageReference` with the
+  patched version in `Directory.Packages.props` (Twilio -> `Microsoft.Bcl.Memory`, Email.Smtp and Email.Imap ->
+  `Microsoft.Bcl.Cryptography`); transitive pinning stays off.
 - **Stable publishing fails closed.** The `publish-stable` job runs only when the repository variable
   `STABLE_PUBLISH_MODE` is exactly `environment` (public repository, `nuget-stable` environment with a required
   reviewer). Otherwise the only stable path is the `workflow_dispatch` run of `release.yml` (input `tag`), which must run
@@ -330,7 +377,7 @@ Three tiers (ADR 0004):
   `USE_TRUSTED_PUBLISHING`. **Owner action:** delete the `NUGET_KEY` secret after the first successful trusted publish.
 - `ci.yml` validates pull requests (never publishes, no secrets). `release.yml` runs on a `v*` tag, checks the tag
   against the release branch, the TFM, `VersionPrefix` and `global.json`, builds, tests, packs and inspects the 12
-  packages, then publishes (pre-releases automatically, stable releases after approval).
+  packages, then publishes (stable releases only, after approval).
 
 ## 9. License
 

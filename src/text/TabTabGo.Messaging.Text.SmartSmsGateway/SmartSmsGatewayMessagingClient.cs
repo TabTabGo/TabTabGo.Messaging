@@ -89,8 +89,23 @@ namespace TabTabGo.Messaging.Text.SmartSmsGateway
             foreach (var responsesToken in responsesTokens)
             {
                 // Every answer is read (one per recipient), so a mixed result is counted as it is.
+                // "responses": null is "no answers" (R100); anything but an array (an object, a scalar) is a malformed reply.
+                if (responsesToken is not JArray)
+                {
+                    if (responsesToken.Type == JTokenType.Null) continue;
+                    throw new MessageException("SmartSmsGateway returned a responses value that is not an array", code: "MESSAGING_TEXT_SSG_SEND_ERROR");
+                }
+
                 foreach (var answer in responsesToken.Children())
                 {
+                    // F1 / M1: an entry that is not an object counts as a failed answer, so the partial-success rule decides: an earlier delivered recipient is not discarded.
+                    if (answer is not JObject)
+                    {
+                        failedAnswers++;
+                        errorMessageBuilder.Append("malformed answer");
+                        continue;
+                    }
+
                     var id = answer["messageid"]?.ToString();
                     if (id != null) messageIds.Add(id);
                     if (answer["status"]?.ToString() != "OK")

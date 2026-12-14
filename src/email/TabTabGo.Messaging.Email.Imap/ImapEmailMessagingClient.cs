@@ -22,7 +22,7 @@ namespace TabTabGo.Messaging.Email.Imap
 {
     public class ImapEmailMessagingClient : Email.BaseEmailMessagingClient
     {
-        private ImapClient imapClient;
+        private IImapClient imapClient;
         private EmailConfiguration config;
 
         public ImapEmailMessagingClient(IOptions<EmailConfiguration> configuration, ILogger<ImapEmailMessagingClient> logger,
@@ -34,6 +34,16 @@ namespace TabTabGo.Messaging.Email.Imap
             {
                 ServerCertificateValidationCallback = this.CertificateValidator
             };
+        }
+
+        /// <summary>Test seam (InternalsVisibleTo): a fake MailKit client is used instead of the real one (spec rev 25, R112).</summary>
+        internal ImapEmailMessagingClient(IOptions<EmailConfiguration> configuration, ILogger<ImapEmailMessagingClient> logger,
+            IMessageService<Models.EmailMessage> messageService, IImapClient client)
+            : base(logger, configuration, messageService)
+        {
+            // Does not chain to the public constructor, so no real ImapClient is created and dropped.
+            config = configuration.Value;
+            imapClient = client;
         }
         public async Task<List<ImapEmailMessage>> GetMessages(string folderName, bool downloadAttachments = true,
             int limit = 0, bool reverseOrder = true)
@@ -242,10 +252,38 @@ namespace TabTabGo.Messaging.Email.Imap
             }
         }
 
-        private bool CertificateValidator(object sender, X509Certificate certificate, X509Chain chain,
+        /// <summary>Test seam (InternalsVisibleTo): a short MailKit timeout, in milliseconds.</summary>
+        internal void SetTimeout(int milliseconds) => imapClient.Timeout = milliseconds;
+
+        /// <summary>Test seam (InternalsVisibleTo): disconnects and disposes the underlying MailKit client.</summary>
+        internal void Close()
+        {
+            try
+            {
+                if (imapClient.IsConnected) imapClient.Disconnect(true);
+            }
+            finally
+            {
+                imapClient.Dispose();
+            }
+        }
+
+        internal bool CertificateValidator(object sender, X509Certificate certificate, X509Chain chain,
             SslPolicyErrors sslPolicyErrors)
         {
-            //accept all certificates
+            // MSG-32: the system validation decides; AllowInvalidCertificates is an explicit opt-out.
+            if (sslPolicyErrors == SslPolicyErrors.None)
+            {
+                return true;
+            }
+
+            if (!config.AllowInvalidCertificates)
+            {
+                return false;
+            }
+
+            _logger.LogWarning("IMAP server certificate has errors ({SslPolicyErrors}) and AllowInvalidCertificates is set: accepting it",
+                sslPolicyErrors);
             return true;
         }
 

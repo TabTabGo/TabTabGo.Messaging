@@ -8,15 +8,18 @@
     <!-- v8 keeps the 6.x source as is: nullable annotations arrive on v10 (spec 6.5). -->
     <Nullable>disable</Nullable>
     <NoWarn>$(NoWarn);CS8632</NoWarn>
+    <!-- Warnings are errors on every build, local and IDE included, the same as v10 / v11 (spec rev 25, R109). The build step in
+         .github/actions/build-test also passes -warnaserror, which additionally covers MSBuild and SDK warnings. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <PropertyGroup Label="Version (ADR 0001)">
     <!-- The tag is the version: release.yml packs with -p:Version=<tag without v> and checks it equals VersionPrefix. -->
-    <VersionPrefix>8.0.0</VersionPrefix>
+    <VersionPrefix>8.0.1</VersionPrefix>
     <VersionSuffix></VersionSuffix>
     <AssemblyVersion>8.0.0.0</AssemblyVersion>
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
-    <FileVersion>8.0.0.$(BuildNumber)</FileVersion>
+    <FileVersion>8.0.1.$(BuildNumber)</FileVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Package metadata">

@@ -265,8 +265,16 @@ class GuardTests(unittest.TestCase):
                 raise
 
     def test_stable_and_prerelease_compare_the_full_version(self):
-        self.assertEqual({"version": "8.0.0", "prerelease": "false", "tfm": "net8.0", "core_range": "[8.0.1, 9.0.0)"}, self.guard("v8.0.0"))
-        self.assertEqual("true", self.guard("v8.0.0-rc.1", suffix="rc.1")["prerelease"])
+        self.assertEqual({"version": "8.0.0", "tfm": "net8.0", "core_range": "[8.0.1, 9.0.0)"}, self.guard("v8.0.0"))
+
+    def test_only_stable_tags_are_released(self):
+        for tag in ("v8.0.0-rc.1", "v8.0.0-beta.1", "v8.0.0-alpha.1", "v8.0.0-ci.5", "v8.0.0-preview.1", "v8.0.0+build.7", "v8.0.0-rc.1+b"):
+            out = io.StringIO()
+            with self.subTest(tag=tag), contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                with tempfile.TemporaryDirectory() as d:
+                    self.repo(d, **{})
+                    rg.guard(tag, "deadbeef", Path(d), False, check_branch=False)
+            self.assertIn("only stable vMAJOR.MINOR.PATCH tags are released", out.getvalue())
 
     def test_the_whole_tag_must_equal_prefix_and_suffix(self):
         for tag, suffix in (("v8.0.0-rc.2", "rc.1"), ("v8.0.0", "rc.1"), ("v8.0.0-rc.1", "")):
@@ -364,6 +372,169 @@ class LockFileTests(unittest.TestCase):
             self.assertEqual(["a/a.csproj"], rl.missing(Path(d)))
 
 
+class CoverageGateTests(unittest.TestCase):
+    GATE = Path(__file__).parent.parent.parent / "scripts" / "coverage-gate.py"
+    ACTION = Path(__file__).parent.parent / "actions" / "build-test" / "action.yml"
+
+    @staticmethod
+    def report(classes, sources=(), package=""):
+        """A Cobertura document; classes are (class name, filename, [(method, signature, hits)]) with one line per method."""
+        body = ""
+        for name, filename, methods in classes:
+            lines = "".join(f'<line number="{i}" hits="{hits}"/>' for i, (_, _, hits) in enumerate(methods, 1))
+            body += f'<class name="{name}" filename="{filename}"><methods>' + "".join(
+                f'<method name="{m}" signature="{s}"><lines><line number="{i}" hits="{hits}"/></lines></method>'
+                for i, (m, s, hits) in enumerate(methods, 1)
+            ) + f"</methods><lines>{lines}</lines></class>"
+        return ("<coverage><sources>" + "".join(f"<source>{s}</source>" for s in sources) + f'</sources><packages><package name="{package}"><classes>'
+                + body + "</classes></package></packages></coverage>")
+
+    def run_gate(self, packages_in_reports=(), test_projects=1, src_projects=("TabTabGo.Messaging.A", "TabTabGo.Messaging.B"), reports=None,
+                 extra_projects=(), args=()):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for name in src_projects:
+                (root / "src" / name).mkdir(parents=True)
+                (root / "src" / name / f"{name}.csproj").write_text("<Project/>")
+            for name in [f"T{i}" for i in range(test_projects)] + list(extra_projects):
+                (root / "test" / name).mkdir(parents=True)
+                (root / "test" / name / f"{name}.csproj").write_text("<Project/>")
+            (root / "coverage").mkdir()
+            if reports is None:
+                xml = "<coverage><packages><package><classes>" + "".join(
+                    f'<class filename="/r/src/{n}/X.cs"><lines><line number="1" hits="1"/><line number="2" hits="1"/></lines></class>' for n in packages_in_reports
+                ) + "</classes></package></packages></coverage>"
+                reports = {"T0.coverage.cobertura.1.xml": xml}
+            for name, xml in reports.items():
+                (root / "coverage" / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / "coverage" / name).write_text(xml)
+            return subprocess.run([sys.executable, str(self.GATE), str(root / "coverage"), "--repo", str(root), *args], capture_output=True, text=True)
+
+    def one(self, classes, **kw):
+        """A single unit project T0 whose report holds the given classes under src/TabTabGo.Messaging.A."""
+        xml = self.report(classes, **{k: kw.pop(k) for k in ("sources", "package") if k in kw})
+        return self.run_gate(src_projects=("TabTabGo.Messaging.A",), reports={"T0.coverage.cobertura.1.xml": xml}, **kw)
+
+    A = "/r/src/TabTabGo.Messaging.A/X.cs"
+
+    def test_all_packages_covered_passes_and_prints_files_and_assemblies(self):
+        result = self.run_gate(["TabTabGo.Messaging.A", "TabTabGo.Messaging.B"])
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("T0.coverage.cobertura.1.xml", result.stdout)
+        self.assertIn("TabTabGo.Messaging.A", result.stdout)
+
+    def test_a_package_without_data_fails_closed(self):
+        result = self.run_gate(["TabTabGo.Messaging.A"])
+        self.assertEqual(1, result.returncode)
+        self.assertIn("no coverage data for TabTabGo.Messaging.B", result.stdout)
+
+    def test_a_unit_project_without_a_report_fails_closed(self):
+        result = self.run_gate(["TabTabGo.Messaging.A", "TabTabGo.Messaging.B"], test_projects=3)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("no report for T1", result.stdout)
+        self.assertIn("no report for T2", result.stdout)
+
+    def test_a_report_in_a_guid_folder_cannot_be_attributed_and_fails_closed(self):
+        # coverlet.collector writes <guid>/coverage.cobertura.xml: without a project folder the tier is unknown (G1).
+        xml = self.report([("N.C", self.A, [("Foo", "()", 1)])])
+        result = self.run_gate(src_projects=("TabTabGo.Messaging.A",), extra_projects=("TabTabGo.Messaging.IntegrationTests",),
+                               reports={"T0/1b2c/coverage.cobertura.xml": xml, "0f9e8d7c/coverage.cobertura.xml": xml})
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("0f9e8d7c/coverage.cobertura.xml: attributed to 0 test projects", result.stdout)
+
+    def test_an_integration_report_in_its_project_folder_is_ignored_and_not_expected(self):
+        unit = self.report([("N.C", self.A, [("Foo", "()", 1)])])
+        integration = self.report([("N.C", self.A, [("Foo", "()", 1), ("OnlyIntegration", "()", 1)])])
+        result = self.run_gate(src_projects=("TabTabGo.Messaging.A",), extra_projects=("TabTabGo.Messaging.IntegrationTests", "TabTabGo.Messaging.LiveSmokeTests"),
+                               reports={"T0/1b2c/coverage.cobertura.xml": unit,
+                                        "TabTabGo.Messaging.IntegrationTests/9a8b/coverage.cobertura.xml": integration,
+                                        "TabTabGo.Messaging.LiveSmokeTests.coverage.cobertura.2.xml": integration})
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("1 unit-tier report(s) merged", result.stdout)
+        self.assertIn("ignored (not the unit tier): TabTabGo.Messaging.IntegrationTests/9a8b/coverage.cobertura.xml", result.stdout)
+        self.assertIn("ignored (not the unit tier): TabTabGo.Messaging.LiveSmokeTests.coverage.cobertura.2.xml", result.stdout)
+        self.assertNotIn("OnlyIntegration", result.stdout)
+
+    def test_two_reports_for_one_unit_project_fail_closed(self):
+        # A rerun or a leftover folder must not stand in for a project, nor credit deleted tests through the max-merge (G2).
+        xml = self.report([("N.C", self.A, [("Foo", "()", 1)])])
+        result = self.run_gate(src_projects=("TabTabGo.Messaging.A",), test_projects=2,
+                               reports={"T0/old/coverage.cobertura.xml": xml, "T0/new/coverage.cobertura.xml": xml})
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("2 reports for T0", result.stdout)
+        self.assertIn("no report for T1", result.stdout)
+
+    def test_a_clone_path_containing_src_merges_absolute_and_relative_copies_into_the_right_package(self):
+        # BL-20 class: the clone path itself contains /src/; the cut is at the LAST /src/.
+        clone = "/home/x/src/TabTabGo.Messaging/"
+        absolute = self.report([("N.C", clone + "src/email/TabTabGo.Messaging.Email/X.cs", [("Foo", "()", 1), ("Bar", "()", 0)])])
+        relative = self.report([("N.C", "src/email/TabTabGo.Messaging.Email/X.cs", [("Foo", "()", 0), ("Bar", "()", 1)])], sources=[clone])
+        result = self.run_gate(test_projects=2, src_projects=("TabTabGo.Messaging.Email",),
+                               reports={"T0.coverage.cobertura.1.xml": absolute, "T1.coverage.cobertura.2.xml": relative})
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertRegex(result.stdout, r"TabTabGo\.Messaging\.Email\s+2/2\s+100\.00%")
+        self.assertIn("2/2 with a unit test", result.stdout)
+
+    def test_a_relative_filename_under_a_src_source_is_counted(self):
+        result = self.one([("N.C", "TabTabGo.Messaging.A/X.cs", [("Foo", "()", 1)])], sources=["/r/src/"])
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertRegex(result.stdout, r"TabTabGo\.Messaging\.A\s+1/1")
+
+    def test_with_several_sources_the_join_under_src_is_used(self):
+        # G3: the first source (a deterministic /_/ root) does not put the file under src/; the second one does.
+        result = self.one([("N.C", "TabTabGo.Messaging.A/X.cs", [("Foo", "()", 1)])], sources=["/_/", "/r/src/"], package="TabTabGo.Messaging.A")
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertRegex(result.stdout, r"TabTabGo\.Messaging\.A\s+1/1")
+
+    def test_a_src_class_that_resolves_under_no_src_folder_fails_instead_of_being_skipped(self):
+        result = self.one([("N.C", "TabTabGo.Messaging.A/X.cs", [("Foo", "()", 1)])], sources=["/_/", "/r/"], package="TabTabGo.Messaging.A")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("TabTabGo.Messaging.A/X.cs of TabTabGo.Messaging.A resolves under no src/ folder", result.stdout)
+
+    def test_a_method_without_hits_fails_and_is_named(self):
+        result = self.one([("N.C", self.A, [("Foo", "(System.String)", 0), ("Bar", "()", 1)])], args=("--line", "0"))
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("no unit test: N.C::Foo(System.String)", result.stdout)
+        self.assertIn("1 method(s) without a unit test", result.stdout)
+
+    def test_a_state_machine_with_hits_covers_its_method_and_an_unhit_one_is_named_after_its_method(self):
+        result = self.one([("N.C/&lt;Foo&gt;d__3", self.A, [("MoveNext", "()", 2)]),
+                           ("N.C/&lt;Bar&gt;d__4`1", self.A, [("MoveNext", "()", 0)])], args=("--line", "0"))
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertNotIn("N.C::Foo", result.stdout)
+        self.assertIn("no unit test: N.C::Bar [<Bar>d__4`1]", result.stdout)
+
+    def test_unhit_lambdas_and_closures_do_not_fail(self):
+        result = self.one([("N.C", self.A, [("Foo", "()", 1), ("&lt;Foo&gt;b__3_0", "()", 0)]),
+                           ("N.C/&lt;&gt;c", self.A, [("&lt;Foo&gt;b__3_1", "(System.Int32)", 0), (".cctor", "()", 0)]),
+                           ("N.C/&lt;&gt;c__DisplayClass3_0", self.A, [("&lt;Foo&gt;b__0", "()", 0)]),
+                           ("N.C/&lt;&gt;c/&lt;&lt;Foo&gt;b__3_2&gt;d", self.A, [("MoveNext", "()", 0)])], args=("--line", "0", "--branch", "0"))
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("1/1 with a unit test, 0 without", result.stdout)
+
+    def test_an_unhit_local_function_static_constructor_or_async_local_function_fails(self):
+        # G4: hand-written code with a compiler-generated name still needs a unit test.
+        result = self.one([("N.C", self.A, [("Foo", "()", 1), ("&lt;Foo&gt;g__Local|3_0", "()", 0), (".cctor", "()", 0)]),
+                           ("N.C/&lt;&lt;Foo&gt;g__Later|3_1&gt;d", self.A, [("MoveNext", "()", 0)])], args=("--line", "0"))
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("no unit test: N.C::<Foo>g__Local|3_0()", result.stdout)
+        self.assertIn("no unit test: N.C::.cctor()", result.stdout)
+        self.assertIn("no unit test: N.C::<Foo>g__Later|3_1 [<<Foo>g__Later|3_1>d]", result.stdout)
+        self.assertIn("3 method(s) without a unit test", result.stdout)
+
+    def test_a_closure_class_at_any_level_is_machinery(self):
+        # G5: every segment is checked, the top-level one included.
+        result = self.one([("&lt;&gt;c", self.A, [("Foo", "()", 1), ("&lt;Bar&gt;b__0_0", "()", 0)])], args=("--line", "0"))
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("0/0 with a unit test", result.stdout)
+
+    def test_the_build_runs_the_unit_tier_gate(self):
+        action = self.ACTION.read_text()
+        self.assertIn("name: Coverage gate (unit tier, line 85 / branch 75, every method)", action)
+        self.assertIn("python3 scripts/coverage-gate.py ", action)
+
+
 class WorkflowHygieneTests(unittest.TestCase):
     """No actionlint/zizmor in this environment: pin the injection and ref-ambiguity rules textually."""
 
@@ -402,14 +573,21 @@ class WorkflowHygieneTests(unittest.TestCase):
         action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
         self.assertIn("require_lock_files.py", action)
 
+    def test_build_treats_warnings_as_errors(self):
+        # R109: the property covers compiler and NuGet warnings; the flag also covers MSBuild and SDK warnings.
+        action = (Path(__file__).parent.parent / "actions" / "build-test" / "action.yml").read_text()
+        self.assertIn("dotnet build TabTabGo.Messaging.sln -c ${{ inputs.configuration }} --no-restore -warnaserror", action)
+        props = (Path(__file__).parent.parent.parent / "Directory.Build.props").read_text()
+        self.assertIn("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", props)
+
     def test_publish_fails_closed_when_the_trusted_login_returns_no_key(self):
         # No silent fallback to the long-lived NUGET_KEY: the key is chosen in the shell and an empty choice stops the job.
         self.assertNotIn("steps.login.outputs.NUGET_API_KEY || secrets.NUGET_KEY", self.text)
-        self.assertEqual(3, self.text.count("no NuGet API key"))
-        self.assertEqual(3, self.text.count("TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}"))
+        self.assertEqual(2, self.text.count("no NuGet API key"))
+        self.assertEqual(2, self.text.count("TRUSTED_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}"))
 
     def test_release_runs_the_not_published_check_before_every_push(self):
-        self.assertEqual(3, self.text.count("check_not_published.py"))
+        self.assertEqual(2, self.text.count("check_not_published.py"))
         self.assertLess(self.text.index("check_not_published.py"), self.text.index("dotnet nuget push"))
 
     def job(self, name):
@@ -426,8 +604,29 @@ class WorkflowHygieneTests(unittest.TestCase):
         # The two stable paths are exclusive: environment mode runs publish-stable only, any other value runs the dispatch only.
         self.assertIn("vars.STABLE_PUBLISH_MODE == 'environment'", self.job("publish-stable").split("runs-on:")[0])
 
-    def test_prerelease_publish_is_gated_by_the_nuget_prerelease_environment(self):
-        self.assertIn("environment: nuget-prerelease", self.job("publish-prerelease"))
+    def test_release_workflow_has_no_prerelease_publish_path(self):
+        for needle in ("publish-prerelease", "nuget-prerelease", "--prerelease"):
+            self.assertNotIn(needle, self.text)
+
+    def test_publish_jobs_checkout_before_download_or_download_outside_the_workspace(self):
+        stable = self.job("publish-stable")
+        self.assertLess(stable.index("actions/checkout@"), stable.index("actions/download-artifact@"))
+        dispatch = self.job("publish-stable-dispatch")
+        self.assertIn('--dir "${RUNNER_TEMP}/artifacts"', dispatch)
+
+    def test_privileged_jobs_use_the_validated_sha_and_recheck_the_tag(self):
+        self.assertIn("sha: ${{ steps.sha.outputs.sha }}", self.job("guard"))
+        stable = self.job("publish-stable")
+        self.assertIn("ref: ${{ needs.guard.outputs.sha }}", stable)
+        self.assertNotIn("refs/tags", stable.split("- name: The tag must still point")[0])
+        for name in ("publish-stable", "publish-stable-dispatch"):
+            job = self.job(name)
+            self.assertEqual(2, job.count("- name: The tag must still point"), name)
+            self.assertIn("commits/refs/tags/${TAG}", job)
+            self.assertLess(job.index("- name: The tag must still point"), job.index("dotnet nuget push"), name)
+            release = job[job.index("gh release create"):]
+            self.assertIn("--verify-tag", release.split("\n")[0], name)
+            self.assertLess(job.rindex("- name: The tag must still point"), job.index("gh release create"), name)
 
     def test_dispatch_validates_with_the_scripts_of_the_dispatch_ref_not_of_the_tag(self):
         dispatch = self.job("publish-stable-dispatch")

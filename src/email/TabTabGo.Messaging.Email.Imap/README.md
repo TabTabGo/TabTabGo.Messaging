@@ -39,3 +39,4 @@ v10 and, for certificates, in 8.0.1).
 
 - **8.0.0** - first release under the `TabTabGo.Messaging.*` ids (renamed from the 6.0.2203.306 ids; see the solution README for the migration tables).
   net8.0 only; depends on `TabTabGo.Core` `[8.0.1, 9.0.0)`. See the solution README for the migration table.
+- **8.0.1** - MSG-32 server certificates are validated by the system; set `EmailConfiguration.AllowInvalidCertificates = true` to accept an invalid one (a warning is logged).

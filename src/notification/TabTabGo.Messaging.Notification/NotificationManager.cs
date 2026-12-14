@@ -26,6 +26,7 @@ namespace TabTabGo.Messaging.Notification
             _messageService = messageService;
         }
    
+        [Obsolete("Broadcast(string, string, ...) has no recipients, so it always throws MESSAGING_NO_RECIPIENTS. Use Notify(...) with recipients or Broadcast(NotificationMessage, ...).")]
         public Task<bool> Broadcast(string body, string title, MessagePriority messagePriority = MessagePriority.Normal,
             IDictionary<string, object> data = null, CancellationToken cancellationToken = default)
         {
@@ -55,7 +56,7 @@ namespace TabTabGo.Messaging.Notification
                 ReferenceNo = referenceNo,
                 ReferenceType = referenceType,
                 Participants = new List<Participant>() { toUser }
-            }, true,
+            }, save,
                 cancellationToken);
         }
 
@@ -72,7 +73,7 @@ namespace TabTabGo.Messaging.Notification
                 ReferenceType = referenceType,
                 Participants = toUsers.Cast<Participant>().ToList()
             },
-            true,
+            save,
             cancellationToken);
         }
         public virtual Task<bool> SendMessage(NotificationMessage message, CancellationToken cancellationToken = default)
@@ -80,19 +81,19 @@ namespace TabTabGo.Messaging.Notification
             return SendMessage(message, true, cancellationToken);
         }
 
-        public async Task<bool> UpdateMessage(Guid messageId, NotificationMessage message, CancellationToken cancellationToken = default)
+        public Task<bool> UpdateMessage(Guid messageId, NotificationMessage message, CancellationToken cancellationToken = default)
         {
-            throw new NotImplementedException();
+            // R108: the same faulted task the former async method returned; the call never throws synchronously.
+            return Task.FromException<bool>(new NotImplementedException());
         }
         
 
         private async Task<bool> SendMessage(NotificationMessage message, bool saveMessage, CancellationToken cancellationToken = default)
         {
             var userDevices = message.Participants.Where(p => p.Type == ParticipantType.Recipient)?.Cast<MobileParticipant>().ToList();
-            if (userDevices.Any())
+            if (userDevices == null || !userDevices.Any())
             {
-                _logger.LogDebug($"No mobile token found for {userDevices.Count} users");
-                return false;
+                throw new MessageException("No notification recipients", "MESSAGING_NO_RECIPIENTS");
             }
 
             if (_notificationProviders == null || !_notificationProviders.Any())
@@ -112,7 +113,8 @@ namespace TabTabGo.Messaging.Notification
                 }
             }
 
-            int countFailed = 0;
+            // MSG-55: failures are counted whether or not the message is saved.
+            int countFailed = notificationResults.Count(r => !r.Value.Succeeded);
             if (saveMessage)
             {
                 if (_messageService != null)
@@ -124,7 +126,6 @@ namespace TabTabGo.Messaging.Notification
                 {
                     var user = userDevices.FirstOrDefault(u => u.Token == messageResult.Key.Token);
                     user.Properties["NotificationResult"] = messageResult.Value;
-                    if(!messageResult.Value.Succeeded)  countFailed++;
                 }
                 
                 if (countFailed == notificationResults.Count && _messageService != null)

@@ -27,6 +27,9 @@ namespace TabTabGo.Messaging.Email.Smtp
         public int Port { get; set; }
         public bool UseAuthentication { get; set; }
 
+        /// <summary>Test seam (InternalsVisibleTo): creates the client for each send; tests deliver to a pickup folder (spec rev 25, R112).</summary>
+        internal Func<SmtpClient> CreateSmtpClient { get; set; } = () => new SmtpClient();
+
         public SmtpEmailMessagingClient(ILogger<SmtpEmailMessagingClient> logger, IOptions<EmailConfiguration> configuration,
             IMessageService<EmailMessage> messageService = null)
             : base(logger, configuration, messageService)
@@ -181,7 +184,7 @@ namespace TabTabGo.Messaging.Email.Smtp
                     //Note: System.Net.Mail doesn't support Implicit SSL which has default port 465
                 }
 
-                SmtpClient smtpClient = new SmtpClient();
+                SmtpClient smtpClient = CreateSmtpClient();
                 if (UseAuthentication)
                 {
                     NetworkCredential credentials = new NetworkCredential(Username, Password);

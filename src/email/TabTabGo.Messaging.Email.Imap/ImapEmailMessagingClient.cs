@@ -22,7 +22,7 @@ namespace TabTabGo.Messaging.Email.Imap
 {
     public class ImapEmailMessagingClient : Email.BaseEmailMessagingClient
     {
-        private ImapClient imapClient;
+        private IImapClient imapClient;
         private EmailConfiguration config;
 
         public ImapEmailMessagingClient(IOptions<EmailConfiguration> configuration, ILogger<ImapEmailMessagingClient> logger,
@@ -34,6 +34,14 @@ namespace TabTabGo.Messaging.Email.Imap
             {
                 ServerCertificateValidationCallback = this.CertificateValidator
             };
+        }
+
+        /// <summary>Test seam (InternalsVisibleTo): a fake MailKit client replaces the real one (spec rev 25, R112).</summary>
+        internal ImapEmailMessagingClient(IOptions<EmailConfiguration> configuration, ILogger<ImapEmailMessagingClient> logger,
+            IMessageService<Models.EmailMessage> messageService, IImapClient client)
+            : this(configuration, logger, messageService)
+        {
+            imapClient = client;
         }
         public async Task<List<ImapEmailMessage>> GetMessages(string folderName, bool downloadAttachments = true,
             int limit = 0, bool reverseOrder = true)

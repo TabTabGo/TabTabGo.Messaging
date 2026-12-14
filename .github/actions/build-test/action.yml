@@ -1,5 +1,5 @@
 name: build-test
-description: Restore, build, run the unit and integration tiers and the package audit for TabTabGo.Messaging.
+description: Restore, build with warnings as errors, run the unit and integration tiers, the unit-tier coverage gate and the package audit for TabTabGo.Messaging.
 inputs:
   configuration:
     description: Build configuration
@@ -48,6 +48,10 @@ runs:
         dotnet test test/TabTabGo.Messaging.IntegrationTests -c ${{ inputs.configuration }} --no-build
         --filter "Category=Integration" --results-directory artifacts/test-results
         --blame-hang-timeout 5m
+
+    - name: Coverage gate (unit tier: line 85 / branch 75, every method)
+      shell: bash
+      run: python3 scripts/coverage-gate.py artifacts/test-results
 
     - name: Vulnerable and deprecated package audit
       shell: bash

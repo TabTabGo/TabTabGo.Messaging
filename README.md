@@ -343,6 +343,7 @@ Three tiers (ADR 0004):
 | Unit | none | nothing (no network; a network guard fails any socket use) | `dotnet test --filter "Category!=Integration&Category!=Live"` |
 | Integration | `Integration` | Docker (Azurite container); skipped with a message when Docker is absent | `dotnet test --filter "Category=Integration"` |
 | Live smoke | `Live` | environment variables; never in CI | not part of the v8 line |
+| Coverage gate | unit tier | Python 3; delete `artifacts/test-results` first (stale reports are refused) | `dotnet test test/TabTabGo.Messaging.Tests --collect:"XPlat Code Coverage" --results-directory artifacts/test-results`, then `python3 scripts/coverage-gate.py artifacts/test-results` (line 85 / branch 75, every method has a unit test) |
 
 ## 8. Building and releasing
 

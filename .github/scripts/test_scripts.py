@@ -17,7 +17,7 @@ import release_guard as rg  # noqa: E402
 import check_packages as cp  # noqa: E402
 
 NUSPEC = """<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata>
-<id>{id}</id><version>99.0.0</version><license type="expression">MIT</license>
+<id>{id}</id><version>99.0.0</version><license type="expression">MIT</license><icon>logo@32.png</icon>
 <repository type="git" url="https://github.com/TabTabGo/TabTabGo.Messaging"/>
 <dependencies><group targetFramework="net99.0">{deps}</group></dependencies></metadata></package>"""
 
@@ -31,6 +31,7 @@ def make(folder: Path, deps_by_id=None, skip=()):
         with zipfile.ZipFile(folder / f"{pid}.99.0.0.nupkg", "w") as z:
             z.writestr(f"{pid}.nuspec", NUSPEC.format(id=pid, deps=deps))
             z.writestr("README.md", "x")
+            z.writestr("logo@32.png", "x")
             z.writestr(f"lib/net99.0/{pid}.dll", "x")
         with zipfile.ZipFile(folder / f"{pid}.99.0.0.snupkg", "w") as z:
             z.writestr(f"{pid}.nuspec", NUSPEC.format(id=pid, deps=deps))
@@ -240,6 +241,26 @@ class InspectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             make(Path(d), {"TabTabGo.Messaging": ""})
             self.assertTrue(any("does not declare" in e for e in ip.inspect(Path(d), 12, "net99.0", "[99.0.0, 100.0.0)", False)))
+
+    def test_package_without_icon_fails(self):
+        # Either half missing fails: the file at the package root, or the <icon> element in the nuspec.
+        for drop_file, drop_element in ((True, False), (False, True)):
+            with self.subTest(drop_file=drop_file, drop_element=drop_element), tempfile.TemporaryDirectory() as d:
+                folder = Path(d)
+                make(folder)
+                pkg = folder / "TabTabGo.Messaging.Email.99.0.0.nupkg"
+                with zipfile.ZipFile(pkg) as z:
+                    entries = {n: z.read(n) for n in z.namelist()}
+                with zipfile.ZipFile(pkg, "w") as z:
+                    for n, b in entries.items():
+                        if drop_file and n == "logo@32.png":
+                            continue
+                        if drop_element and n.endswith(".nuspec"):
+                            b = b.replace(b"<icon>logo@32.png</icon>", b"")
+                        z.writestr(n, b)
+                errors = ip.inspect(folder, 12, "net99.0", "[99.0.0, 100.0.0)", False)
+                self.assertEqual(1, len(errors), errors)
+                self.assertIn("TabTabGo.Messaging.Email: package icon", errors[0])
 
     def test_missing_package_fails(self):
         with tempfile.TemporaryDirectory() as d:

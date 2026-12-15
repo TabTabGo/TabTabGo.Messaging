@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Inspects the packed TabTabGo.Messaging packages (spec 8.2).
 
-Checks: exactly --expect .nupkg files with the section 3.1 ids (plus .snupkg); lib/<tfm> folder, README.md, license
-expression and repository URL in each; no dependency id starts with TTG.; the TabTabGo.Core range equals
+Checks: exactly --expect .nupkg files with the section 3.1 ids (plus .snupkg); lib/<tfm> folder, README.md, the
+logo@32.png icon (the file at the package root and <icon> in the nuspec), license expression and repository URL in
+each; no dependency id starts with TTG.; the TabTabGo.Core range equals
 --core-range wherever a package declares it; --stable fails on any dependency lower bound containing '-' (this covers
 pre-release and -local Core). With --version, EVERY .nupkg and .snupkg in the folder must be named <id>.<version>.nupkg / .snupkg and carry
 that version in its nuspec: `dotnet nuget push "*.nupkg"` pushes every file of the folder, so a stray or mismatched file must fail here.
@@ -20,6 +21,8 @@ EXPECTED_IDS = {
     "TabTabGo.Messaging.Text.Twilio", "TabTabGo.Messaging.Text.SmartSmsGateway", "TabTabGo.Messaging.Notification",
     "TabTabGo.Messaging.Notification.Expo", "TabTabGo.Messaging.Queue", "TabTabGo.Messaging.Queue.AzureStorage",
 }
+
+ICON = "logo@32.png"
 
 
 def lower_bound(version_range: str) -> str:
@@ -54,6 +57,8 @@ def inspect(folder: Path, expect: int, tfm: str, core_range: str, stable: bool, 
                 errors.append(f"{pid}: no lib/{tfm}/ folder")
             if "README.md" not in names:
                 errors.append(f"{pid}: README.md missing")
+            if ICON not in names or meta.findtext("n:icon", namespaces=ns) != ICON:
+                errors.append(f"{pid}: package icon {ICON} missing (file at the package root and <icon> in the nuspec)")
             lic = meta.find("n:license", ns)
             if lic is None or lic.attrib.get("type") != "expression" or not lic.text:
                 errors.append(f"{pid}: license expression missing")

@@ -15,11 +15,11 @@
 
   <PropertyGroup Label="Version (ADR 0001)">
     <!-- The tag is the version: release.yml packs with -p:Version=<tag without v> and checks it equals VersionPrefix. -->
-    <VersionPrefix>8.0.1</VersionPrefix>
+    <VersionPrefix>8.0.2</VersionPrefix>
     <VersionSuffix></VersionSuffix>
     <AssemblyVersion>8.0.0.0</AssemblyVersion>
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
-    <FileVersion>8.0.1.$(BuildNumber)</FileVersion>
+    <FileVersion>8.0.2.$(BuildNumber)</FileVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Package metadata">
@@ -30,6 +30,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/TabTabGo/TabTabGo.Messaging</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageIcon>logo@32.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IncludeSymbols>true</IncludeSymbols>
@@ -61,6 +62,11 @@
 
   <ItemGroup Condition="'$(IsPackable)' != 'false' and Exists('$(MSBuildProjectDirectory)/README.md')">
     <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- The TabTabGo package icon, the same file TabTabGo.Core packs. -->
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(MSBuildThisFileDirectory)assets/logo@32.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
 </Project>

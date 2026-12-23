@@ -31,8 +31,13 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 | Line | Branch | TFM | `TabTabGo.Core` | Version |
 |---|---|---|---|---|
 | v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.0.1, 9.0.0)` | 8.0.0, then 8.0.1, 8.0.2 |
-| v10 (this) | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0, 10.0.1 |
+| v10 (this) | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.1, 11.0.0)` | 10.0.0, 10.0.1, 10.0.2 |
 | v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0, 11.0.1 |
+
+**Upgrading from 10.0.1.** 10.0.2 requires `TabTabGo.Core` 10.0.1 or later (was 10.0.0), which contains security fixes; read the
+`TabTabGo.Core` 10.0.1 release notes. The API and behaviour of Messaging do not change. If your application references `TabTabGo.Core`
+directly, raise it to 10.0.1 or later as well, and raise any `Microsoft.Extensions.*` reference below 10.0.16 to 10.0.16; otherwise
+restore stops with NU1605 (package downgrade).
 
 .NET 8 support ends 2026-11-10. A Messaging line is tagged only after its `TabTabGo.Core` line is on nuget.org.
 Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabGo.Core` 8 or later.
@@ -424,7 +429,7 @@ python3 scripts/mutation-check.py             # mutation table, on a scratch clo
 - `global.json` pins the SDK (10.0.401, `latestPatch`) and selects the Microsoft.Testing.Platform runner for `dotnet test`;
   `Directory.Build.props` holds the version (`VersionPrefix` / `VersionSuffix`) and metadata; `Directory.Packages.props` holds all
   package versions (Central Package Management).
-- `TabTabGo.Core` is resolved from the bounded range `[10.0.0, 11.0.0)`. Until Core 10.0.0 is on nuget.org, build against the local
+- `TabTabGo.Core` is resolved from the bounded range `[10.0.1, 11.0.0)`. Until Core 10.0.0 is on nuget.org, build against the local
   pack: `python3 scripts/local-core.py` writes the git-ignored `nuget.local.config`; then
   `export TabTabGoCoreVersion=10.0.0-local.<sha>` and `dotnet restore --configfile nuget.local.config`.
 - **Lock files** are committed and restore is always `--locked-mode` (CI and release). Until Core 10.0.0 is published they record the

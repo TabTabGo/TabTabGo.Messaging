@@ -160,13 +160,13 @@ Notes for 8.0.1 callers:
 
 **10.0.0 to 11.0.0:** the target framework (net11.0), Microsoft.Extensions.* 11.0.0 and `TabTabGo.Core` `[11.0.0, 12.0.0)` only. No API change: `scripts/apicompat.py` compares the 11.x assemblies with 10.0.0 in assembly mode and accepts no break. The platform `Microsoft.Extensions.Logging.Abstractions`, `Options` and `DependencyInjection.Abstractions` references are dropped from the projects (they ship with .NET 11, NU1510); the types stay available to consumers through the framework. MailKit 5, Twilio 8.2, SendGrid 9.29 and Azure.Storage.Queues 12.28 run unchanged on net11.0 (all 750 tests pass on SDK 11.0.100).
 
-**8.x to 10.x (the same rows apply when you come from 8.x):** prerequisites net10.0 or later and `TabTabGo.Core` 10.0.0 (`[10.0.0, 11.0.0)`). Microsoft.Extensions.* 10 (11 on this line), MailKit 5, Twilio 8.2 and
+**8.x to 10.x (the same rows apply when you come from 8.x):** prerequisites net10.0 or later and `TabTabGo.Core` 10.0.1 or later (`[10.0.1, 11.0.0)` on the v10 line, `[11.0.1, 12.0.0)` on this line). Microsoft.Extensions.* 10 (11 on this line), MailKit 5, Twilio 8.2 and
 Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change; the API compatibility check of the v10 line against 8.0.1
 reported exactly one break (B10-15).
 
 | Id | Change | What to do |
 |---|---|---|
-| B10-1 | net10.0 only; `TabTabGo.Core` `[10.0.0, 11.0.0)` | move the consumer to .NET 10 and Core 10 |
+| B10-1 | net10.0 only; `TabTabGo.Core` `[10.0.1, 11.0.0)` (`[11.0.1, 12.0.0)` on the v11 line) | move the consumer to .NET 10 and Core 10 |
 | B10-2 | `Senders` / `Recipients` setters **replace** the participants of that type (they merged); the getters never throw and return a new list; `AddSender` / `AddRecipient` add | code that relied on the merge assigns the full list |
 | B10-3 | email `SendMessage` throws `MessageException` on a provider failure, with or without a message service (it returned true without one) | catch `MessageException` (HTTP 502) |
 | B10-4 | text `SendMessage` throws `MessageException` instead of returning false | catch `MessageException` (HTTP 502, or the provider code such as `TWILIO_30003`) |
@@ -430,12 +430,12 @@ python3 scripts/mutation-check.py             # mutation table, on a scratch clo
 - `global.json` pins the SDK (11.0.100, `latestPatch`) and selects the Microsoft.Testing.Platform runner for `dotnet test`;
   `Directory.Build.props` holds the version (`VersionPrefix` / `VersionSuffix`) and metadata; `Directory.Packages.props` holds all
   package versions (Central Package Management).
-- `TabTabGo.Core` is resolved from the bounded range `[11.0.1, 12.0.0)`. Until Core 11.0.0 is on nuget.org, build against the local
-  pack: `python3 scripts/local-core.py` writes the git-ignored `nuget.local.config`; then
-  `export TabTabGoCoreVersion=11.0.0-local.<sha>` and `dotnet restore --configfile nuget.local.config`.
-- **Lock files** are committed and restore is always `--locked-mode` (CI and release). Until Core 11.0.0 is published they record the
-  locally packed Core, so CI restore fails closed (expected) and `release.yml` refuses a lock file that mentions `-local`
-  (`require_lock_files.py`). After publishing Core run `python3 scripts/refresh-locks.py` and commit.
+- `TabTabGo.Core` is resolved from the bounded range `[11.0.1, 12.0.0)` (published on nuget.org). To build against an unreleased Core, use a
+  local pack: `python3 scripts/local-core.py` writes the git-ignored `nuget.local.config`; then
+  `export TabTabGoCoreVersion=11.0.1-local.<sha>` and `dotnet restore --configfile nuget.local.config`.
+- **Lock files** are committed and restore is always `--locked-mode` (CI and release). A lock file that records a locally packed Core
+  fails CI restore, and `release.yml` refuses a lock file that mentions `-local` (`require_lock_files.py`). Regenerate them with
+  `python3 scripts/refresh-locks.py` and commit.
 - `dotnet tool restore` installs the pinned ApiCompat tool (`.config/dotnet-tools.json`, exact version, no roll-forward).
   `python3 scripts/apicompat.py` compares the built assemblies with the previous release of the same line (11.0.1) in assembly mode:
   a patch release may neither remove nor add public API, so the comparison runs in strict mode (derived: the baseline has the same

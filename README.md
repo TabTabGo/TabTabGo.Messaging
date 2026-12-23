@@ -33,7 +33,11 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 |---|---|---|---|---|
 | v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.0.1, 9.0.0)` | 8.0.0, then 8.0.1, 8.0.2 |
 | v10 | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0, 10.0.1 |
-| v11 (this) | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0, 11.0.1 |
+| v11 (this) | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.1, 12.0.0)` | 11.0.0, 11.0.1, 11.0.2 |
+
+**Upgrading from 11.0.1.** 11.0.2 requires `TabTabGo.Core` 11.0.1 or later (was 11.0.0), which contains security fixes; read the
+`TabTabGo.Core` 11.0.1 release notes. The API and behaviour of Messaging do not change. If your application references `TabTabGo.Core`
+directly, raise it to 11.0.1 or later as well; otherwise restore stops with NU1605 (package downgrade).
 
 .NET 8 support ends 2026-11-10. A Messaging line is tagged only after its `TabTabGo.Core` line is on nuget.org.
 Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabGo.Core` 8 or later.
@@ -426,7 +430,7 @@ python3 scripts/mutation-check.py             # mutation table, on a scratch clo
 - `global.json` pins the SDK (11.0.100, `latestPatch`) and selects the Microsoft.Testing.Platform runner for `dotnet test`;
   `Directory.Build.props` holds the version (`VersionPrefix` / `VersionSuffix`) and metadata; `Directory.Packages.props` holds all
   package versions (Central Package Management).
-- `TabTabGo.Core` is resolved from the bounded range `[11.0.0, 12.0.0)`. Until Core 11.0.0 is on nuget.org, build against the local
+- `TabTabGo.Core` is resolved from the bounded range `[11.0.1, 12.0.0)`. Until Core 11.0.0 is on nuget.org, build against the local
   pack: `python3 scripts/local-core.py` writes the git-ignored `nuget.local.config`; then
   `export TabTabGoCoreVersion=11.0.0-local.<sha>` and `dotnet restore --configfile nuget.local.config`.
 - **Lock files** are committed and restore is always `--locked-mode` (CI and release). Until Core 11.0.0 is published they record the

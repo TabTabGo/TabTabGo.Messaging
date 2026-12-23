@@ -5,7 +5,7 @@
     <!-- Bounded range for the v11 line (ADR 0007). A local build overrides it with
          -p:TabTabGoCoreVersion=11.0.0-local.<sha> (scripts/local-core.py writes nuget.local.config). Never committed
          with a -local value; release.yml checks this default. -->
-    <TabTabGoCoreVersion Condition="'$(TabTabGoCoreVersion)' == ''">[11.0.0, 12.0.0)</TabTabGoCoreVersion>
+    <TabTabGoCoreVersion Condition="'$(TabTabGoCoreVersion)' == ''">[11.0.1, 12.0.0)</TabTabGoCoreVersion>
   </PropertyGroup>
 
   <ItemGroup Label="Library (the base Microsoft.Extensions abstractions ship in the .NET 11 platform: NU1510)">

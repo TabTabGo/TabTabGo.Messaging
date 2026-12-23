@@ -537,7 +537,7 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )",
           "Microsoft.Extensions.Options": "[8.0.2, )",
-          "TabTabGo.Messaging": "[8.0.1, )"
+          "TabTabGo.Messaging": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.email.imap": {
@@ -546,7 +546,7 @@
           "MailKit": "[4.18.2, )",
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Email": "[8.0.1, )"
+          "TabTabGo.Messaging.Email": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.email.sendgrid": {
@@ -555,7 +555,7 @@
           "Microsoft.Extensions.Http": "[8.0.1, )",
           "Newtonsoft.Json": "[13.0.4, )",
           "SendGrid": "[9.29.3, )",
-          "TabTabGo.Messaging.Email": "[8.0.1, )"
+          "TabTabGo.Messaging.Email": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.email.smtp": {
@@ -563,7 +563,7 @@
         "dependencies": {
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "MimeKit": "[4.18.2, )",
-          "TabTabGo.Messaging.Email": "[8.0.1, )"
+          "TabTabGo.Messaging.Email": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.notification": {
@@ -571,20 +571,20 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )",
           "Microsoft.Extensions.Options": "[8.0.2, )",
-          "TabTabGo.Messaging": "[8.0.1, )"
+          "TabTabGo.Messaging": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.notification.expo": {
         "type": "Project",
         "dependencies": {
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Notification": "[8.0.1, )"
+          "TabTabGo.Messaging.Notification": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.queue": {
         "type": "Project",
         "dependencies": {
-          "TabTabGo.Messaging": "[8.0.1, )"
+          "TabTabGo.Messaging": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.queue.azurestorage": {
@@ -594,13 +594,13 @@
           "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )",
           "Microsoft.Extensions.Options": "[8.0.2, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Queue": "[8.0.1, )"
+          "TabTabGo.Messaging.Queue": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.testkit": {
         "type": "Project",
         "dependencies": {
-          "TabTabGo.Messaging": "[8.0.1, )"
+          "TabTabGo.Messaging": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.text": {
@@ -608,14 +608,14 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )",
           "Microsoft.Extensions.Options": "[8.0.2, )",
-          "TabTabGo.Messaging": "[8.0.1, )"
+          "TabTabGo.Messaging": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.text.smartsmsgateway": {
         "type": "Project",
         "dependencies": {
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Text": "[8.0.1, )"
+          "TabTabGo.Messaging.Text": "[8.0.3, )"
         }
       },
       "tabtabgo.messaging.text.twilio": {
@@ -623,7 +623,7 @@
         "dependencies": {
           "Microsoft.Bcl.Memory": "[9.0.14, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Text": "[8.0.1, )",
+          "TabTabGo.Messaging.Text": "[8.0.3, )",
           "Twilio": "[8.1.0, )"
         }
       },

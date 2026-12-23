@@ -114,7 +114,7 @@
       "tabtabgo.messaging.queue": {
         "type": "Project",
         "dependencies": {
-          "TabTabGo.Messaging": "[8.0.1, )"
+          "TabTabGo.Messaging": "[8.0.3, )"
         }
       },
       "TabTabGo.Core": {

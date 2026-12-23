@@ -44,18 +44,18 @@ Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabG
 
 ## 3. Upgrading from `TTG.Messaging` 6.x to `TabTabGo.Messaging` 8.0.0
 
-Prerequisites: net8.0 or later, and `TabTabGo.Core` 8.0.1 (the 8.0.1-alpha-01 and 6.x versions conflict: NU1605).
+Prerequisites: net8.0 or later, and `TabTabGo.Core` 8.1.0 or later (the 8.0.1-alpha-01, 8.0.1 and 6.x versions conflict: NU1605).
 
 **Pre-migration checklist** (the script lists and, under `--apply`, fixes the package ones; every item otherwise
 fails restore with NU1605 or compile with CS0234):
 
-1. Every `TabTabGo.Core` reference in the repo moves from `8.0.1-alpha-01` to `8.0.1`. The companions
+1. Every `TabTabGo.Core` reference in the repo moves from `8.0.1-alpha-01` to `8.1.0`. The companions
    `TabTabGo.Core.Services`, `TabTabGo.Data.EF`, `TabTabGo.Core.Api` and `TabTabGo.Core.Country` are also
    `8.0.1-alpha-01` until their stable versions exist; 8.0.1 is the first stable version of Messaging 8 (8.0.0 is tagged but not
    published): they move together with Core (`--companions-to <version>`).
-2. Direct pins at or above the floor Messaging 8 and Core 8.0.1 need: `Newtonsoft.Json` 13.0.4,
+2. Direct pins at or above the floor Messaging 8 and Core 8.1.0 need: `Newtonsoft.Json` 13.0.4,
    `Azure.Storage.Queues` 12.25.0 (the pin of `Azure.Storage.Queues` below that fails against
-   `TabTabGo.Messaging.Queue.AzureStorage`), `Microsoft.AspNetCore.JsonPatch` 8.0.33,
+   `TabTabGo.Messaging.Queue.AzureStorage`), `Microsoft.AspNetCore.JsonPatch` 8.0.34,
    `Microsoft.Extensions.Logging.Abstractions` 8.0.3 and `Microsoft.Extensions.Options` 8.0.2.
 3. B8-2: code that used `TTG.Core` / `TTG.Core.Data` namespaces only because Messaging brought the package in needs a
    direct `TTG.Core` / `TTG.Core.Data` 6.0.2204.122 reference in its own project (the script lists the projects and

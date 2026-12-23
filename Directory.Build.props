@@ -37,7 +37,11 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <!-- v8 sources predate XML documentation: missing-comment warnings are not errors (v10 documents them). -->
     <NoWarn>$(NoWarn);CS1591;CS1570;CS1572;CS1573;CS1587;CS1574;CS1584;CS1658</NoWarn>
-    <EnablePackageValidation>false</EnablePackageValidation>
+    <!-- The API gate: pack compares each package with the previous release of this line (8.0.2) in strict mode, so a patch release
+         can neither remove nor add public API. Both sides are net8.0. A test project is not packable, so nothing runs for it. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>8.0.2</PackageValidationBaselineVersion>
+    <EnableStrictModeForBaselineValidation>true</EnableStrictModeForBaselineValidation>
   </PropertyGroup>
 
   <PropertyGroup Label="Security">

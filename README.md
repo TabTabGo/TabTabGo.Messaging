@@ -362,6 +362,9 @@ Three tiers (ADR 0004):
   ```
 
   A package that depends on a `-local` Core is refused by `release.yml`.
+- **API gate:** `dotnet pack` runs the SDK's package validation against the previous release of this line (8.0.2,
+  `PackageValidationBaselineVersion` in `Directory.Build.props`) in strict mode: a patch release may neither remove nor add public
+  API, and a difference fails the pack. Test projects are not packed and take no part.
 - **Lock files:** `packages.lock.json` is committed for every project (generated against nuget.org with
   `dotnet restore -p:RestorePackagesWithLockFile=true`, Core 8.0.1). After changing a package version, delete the lock files and
   regenerate them the same way. `release.yml` requires them and

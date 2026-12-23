@@ -30,9 +30,14 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 
 | Line | Branch | TFM | `TabTabGo.Core` | Version |
 |---|---|---|---|---|
-| v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.0.1, 9.0.0)` | 8.0.0, then 8.0.1, 8.0.2 |
+| v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.1.0, 9.0.0)` | 8.0.0, then 8.0.1, 8.0.2, 8.0.3 |
 | v10 | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0, 10.0.1 |
 | v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0, 11.0.1 |
+
+**Upgrading from 8.0.2.** 8.0.3 requires `TabTabGo.Core` 8.1.0 or later (was 8.0.1), a Core security release that refuses some PATCH
+requests 8.0.x accepted; read the `TabTabGo.Core` 8.1.0 release notes before upgrading. The API and behaviour of Messaging do not
+change. If your application references `TabTabGo.Core` directly, raise it to 8.1.0 or later as well; otherwise restore stops with
+NU1605 (package downgrade).
 
 .NET 8 support ends 2026-11-10. A Messaging line is tagged only after its `TabTabGo.Core` line is on nuget.org.
 Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabGo.Core` 8 or later.
@@ -352,7 +357,7 @@ Three tiers (ADR 0004):
 
 - `global.json` pins the SDK line; `Directory.Build.props` holds the version (`VersionPrefix`) and metadata;
   `Directory.Packages.props` holds all package versions (Central Package Management).
-- `TabTabGo.Core` is resolved from the bounded range `[8.0.1, 9.0.0)`. `TabTabGo.Core` 8.0.1 is on nuget.org, so a plain restore uses it. To build against an unreleased Core, use a
+- `TabTabGo.Core` is resolved from the bounded range `[8.1.0, 9.0.0)`. `TabTabGo.Core` 8.1.0 is on nuget.org, so a plain restore uses it. To build against an unreleased Core, use a
   local pack:
 
   ```
@@ -366,7 +371,7 @@ Three tiers (ADR 0004):
   `PackageValidationBaselineVersion` in `Directory.Build.props`) in strict mode: a patch release may neither remove nor add public
   API, and a difference fails the pack. Test projects are not packed and take no part.
 - **Lock files:** `packages.lock.json` is committed for every project (generated against nuget.org with
-  `dotnet restore -p:RestorePackagesWithLockFile=true`, Core 8.0.1). After changing a package version, delete the lock files and
+  `dotnet restore -p:RestorePackagesWithLockFile=true`, Core 8.1.0). After changing a package version, delete the lock files and
   regenerate them the same way. `release.yml` requires them and
   restores in locked mode with no unlocked fallback; `ci.yml` locks as soon as they exist.
 - **Indirect security fixes are direct references:** a vulnerable transitive package is fixed by a direct `PackageReference` with the

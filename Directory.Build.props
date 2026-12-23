@@ -15,11 +15,11 @@
 
   <PropertyGroup Label="Version (ADR 0001)">
     <!-- The tag is the version: release.yml packs with -p:Version=<tag without v> and checks it equals VersionPrefix. -->
-    <VersionPrefix>8.0.2</VersionPrefix>
+    <VersionPrefix>8.0.3</VersionPrefix>
     <VersionSuffix></VersionSuffix>
     <AssemblyVersion>8.0.0.0</AssemblyVersion>
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
-    <FileVersion>8.0.2.$(BuildNumber)</FileVersion>
+    <FileVersion>8.0.3.$(BuildNumber)</FileVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Package metadata">

@@ -49,3 +49,4 @@ HTTP status stays 500.
   The filter is best effort and not complete: it does not mask secrets under other names, JSON embedded two or more levels deep,
   array elements after the first, quoted Bearer tokens, keys that contain a space or `\/` escapes. Treat `Detail` as an internal
   diagnostic (solution README, section 6).
+- **8.0.3** - requires `TabTabGo.Core` 8.1.0 or later (security fixes in Core, which refuses some PATCH requests 8.0.x accepted; read its release notes before upgrading); no API or behaviour change in Messaging.

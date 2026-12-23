@@ -158,7 +158,7 @@ Notes for 8.0.1 callers:
 
 ## 4. Upgrading 10.x to 11.x, and 8.x to 10.x
 
-**10.0.0 to 11.0.0:** the target framework (net11.0), Microsoft.Extensions.* 11.0.0 and `TabTabGo.Core` `[11.0.0, 12.0.0)` only. No API change: `scripts/apicompat.py` compares the 11.x assemblies with 10.0.0 in assembly mode and accepts no break. The platform `Microsoft.Extensions.Logging.Abstractions`, `Options` and `DependencyInjection.Abstractions` references are dropped from the projects (they ship with .NET 11, NU1510); the types stay available to consumers through the framework. MailKit 5, Twilio 8.2, SendGrid 9.29 and Azure.Storage.Queues 12.28 run unchanged on net11.0 (all 750 tests pass on SDK 11.0.100).
+**10.0.0 to 11.0.0:** the target framework (net11.0), Microsoft.Extensions.* 11.0.0 and `TabTabGo.Core` `[11.0.0, 12.0.0)` only (from 11.0.2: `[11.0.1, 12.0.0)`). No API change: `scripts/apicompat.py` compares the 11.x assemblies with 10.0.0 in assembly mode and accepts no break. The platform `Microsoft.Extensions.Logging.Abstractions`, `Options` and `DependencyInjection.Abstractions` references are dropped from the projects (they ship with .NET 11, NU1510); the types stay available to consumers through the framework. MailKit 5, Twilio 8.2, SendGrid 9.29 and Azure.Storage.Queues 12.28 run unchanged on net11.0 (all 750 tests pass on SDK 11.0.100).
 
 **8.x to 10.x (the same rows apply when you come from 8.x):** prerequisites net10.0 or later and `TabTabGo.Core` 10.0.1 or later (`[10.0.1, 11.0.0)` on the v10 line, `[11.0.1, 12.0.0)` on this line). Microsoft.Extensions.* 10 (11 on this line), MailKit 5, Twilio 8.2 and
 Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change; the API compatibility check of the v10 line against 8.0.1

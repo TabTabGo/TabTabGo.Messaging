@@ -339,7 +339,7 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options": "[10.0.16, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.notification.expo": {
@@ -350,7 +350,7 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Notification": "[10.0.0, )"
+          "TabTabGo.Messaging.Notification": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.testkit": {
@@ -361,7 +361,7 @@
           "Microsoft.Extensions.Logging": "[10.0.16, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "MimeKit": "[5.0.0, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "Microsoft.Extensions.Configuration.Binder": {

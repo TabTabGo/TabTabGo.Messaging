@@ -461,7 +461,7 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options": "[10.0.16, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.email.imap": {
@@ -471,7 +471,7 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Email": "[10.0.0, )"
+          "TabTabGo.Messaging.Email": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.email.sendgrid": {
@@ -482,7 +482,7 @@
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
           "Newtonsoft.Json": "[13.0.4, )",
           "SendGrid": "[9.29.3, )",
-          "TabTabGo.Messaging.Email": "[10.0.0, )"
+          "TabTabGo.Messaging.Email": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.email.smtp": {
@@ -491,7 +491,7 @@
           "MailKit": "[5.0.0, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
-          "TabTabGo.Messaging.Email": "[10.0.0, )"
+          "TabTabGo.Messaging.Email": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.notification": {
@@ -499,7 +499,7 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options": "[10.0.16, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.notification.expo": {
@@ -510,13 +510,13 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Notification": "[10.0.0, )"
+          "TabTabGo.Messaging.Notification": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.queue": {
         "type": "Project",
         "dependencies": {
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.queue.azurestorage": {
@@ -528,7 +528,7 @@
           "Microsoft.Extensions.Options": "[10.0.16, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Queue": "[10.0.0, )"
+          "TabTabGo.Messaging.Queue": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.testkit": {
@@ -539,7 +539,7 @@
           "Microsoft.Extensions.Logging": "[10.0.16, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "MimeKit": "[5.0.0, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.text": {
@@ -547,7 +547,7 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options": "[10.0.16, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.text.smartsmsgateway": {
@@ -557,7 +557,7 @@
           "Microsoft.Extensions.Http": "[10.0.16, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Text": "[10.0.0, )"
+          "TabTabGo.Messaging.Text": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.text.twilio": {
@@ -566,7 +566,7 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Text": "[10.0.0, )",
+          "TabTabGo.Messaging.Text": "[10.0.2, )",
           "Twilio": "[8.2.0, )"
         }
       },

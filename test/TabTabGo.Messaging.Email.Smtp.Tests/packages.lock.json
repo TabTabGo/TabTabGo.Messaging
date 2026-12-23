@@ -320,7 +320,7 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options": "[10.0.16, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.email.smtp": {
@@ -329,7 +329,7 @@
           "MailKit": "[5.0.0, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
-          "TabTabGo.Messaging.Email": "[10.0.0, )"
+          "TabTabGo.Messaging.Email": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.testkit": {
@@ -340,7 +340,7 @@
           "Microsoft.Extensions.Logging": "[10.0.16, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "MimeKit": "[5.0.0, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "MailKit": {

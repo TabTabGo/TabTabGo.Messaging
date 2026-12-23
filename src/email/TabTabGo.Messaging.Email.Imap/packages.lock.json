@@ -74,7 +74,7 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options": "[10.0.16, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "Microsoft.Extensions.Configuration": {

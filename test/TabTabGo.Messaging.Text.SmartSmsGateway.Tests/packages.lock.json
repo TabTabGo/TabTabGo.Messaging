@@ -342,7 +342,7 @@
           "Microsoft.Extensions.Logging": "[10.0.16, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "MimeKit": "[5.0.0, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.text": {
@@ -350,7 +350,7 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Options": "[10.0.16, )",
-          "TabTabGo.Messaging": "[10.0.0, )"
+          "TabTabGo.Messaging": "[10.0.2, )"
         }
       },
       "tabtabgo.messaging.text.smartsmsgateway": {
@@ -360,7 +360,7 @@
           "Microsoft.Extensions.Http": "[10.0.16, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.16, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Text": "[10.0.0, )"
+          "TabTabGo.Messaging.Text": "[10.0.2, )"
         }
       },
       "Microsoft.Extensions.Configuration.Binder": {

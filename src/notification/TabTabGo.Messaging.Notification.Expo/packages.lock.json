@@ -10,8 +10,8 @@
       },
       "Microsoft.AspNetCore.JsonPatch": {
         "type": "Transitive",
-        "resolved": "8.0.33",
-        "contentHash": "h/X5vPQETMup44Cf6TiNvGpTAfqB+JsskUV+OnVOX+CV5fbll6PQWTj6SVnvehbG2QBZcw1SAdzc6ctIMrgOoQ==",
+        "resolved": "8.0.34",
+        "contentHash": "OdTGe99GDdSjP4/e8DhIdnbQ+W+ZObA0SgefrnIzg8nlOvH6Wk4A5K0RPMTugpOMyeD5rKMGK43wm8nmftUWng==",
         "dependencies": {
           "Microsoft.CSharp": "4.7.0",
           "Newtonsoft.Json": "13.0.3"
@@ -36,7 +36,7 @@
         "type": "Project",
         "dependencies": {
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Core": "[8.0.1, 9.0.0)"
+          "TabTabGo.Core": "[8.1.0, 9.0.0)"
         }
       },
       "tabtabgo.messaging.notification": {
@@ -68,11 +68,11 @@
       },
       "TabTabGo.Core": {
         "type": "CentralTransitive",
-        "requested": "[8.0.1, 9.0.0)",
-        "resolved": "8.0.1",
-        "contentHash": "zbBBZos9K7ylOTyrGdOVfQSeJt3o2Y9DaZhi1M4n0nwKjWKXI0N06iTC6sTmVoecScrLdKtJtAe7jv1fcHfLcw==",
+        "requested": "[8.1.0, 9.0.0)",
+        "resolved": "8.1.0",
+        "contentHash": "/Fgw5fkZ/iabVDp9+tyh8CPt+6pX1r4rV1/ch9RLttnX2bCP36InfdaDdHWQTLn/ev46lbf1QadvB0Aq/Rh6pQ==",
         "dependencies": {
-          "Microsoft.AspNetCore.JsonPatch": "8.0.33",
+          "Microsoft.AspNetCore.JsonPatch": "8.0.34",
           "Microsoft.Extensions.Logging.Abstractions": "8.0.3"
         }
       }

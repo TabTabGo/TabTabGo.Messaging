@@ -31,7 +31,9 @@ jobs:
 
       # The unit tests of the CI and release guard scripts (including the secret-scan step check) run on every pull request.
       - name: Guard script tests
-        run: python3 -m unittest discover -s .github/scripts -p test_scripts.py -v
+        run: |
+          python3 -m unittest discover -s .github/scripts -p test_scripts.py -v
+          python3 -m unittest scripts/test_apicompat_download.py scripts/test_apicompat_references.py scripts/test_apicompat_strict.py
 
       - uses: ./.github/actions/build-test
 

@@ -31,8 +31,13 @@ WhatsApp, SmartSmsGateway), push (Expo) and queues (Azure Storage). Used by Lisa
 | Line | Branch | TFM | `TabTabGo.Core` | Version |
 |---|---|---|---|---|
 | v8 | `releases/v8.0.x/v8.0.0` | net8.0 | `[8.0.1, 9.0.0)` | 8.0.0, then 8.0.1, 8.0.2 |
-| v10 (this) | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.0, 11.0.0)` | 10.0.0, 10.0.1 |
+| v10 (this) | `releases/v10.0.x/v10.0.0` | net10.0 | `[10.0.1, 11.0.0)` | 10.0.0, 10.0.1, 10.0.2 |
 | v11 | `releases/v11.0.x/v11.0.0` | net11.0 | `[11.0.0, 12.0.0)` | 11.0.0, 11.0.1 |
+
+**Upgrading from 10.0.1.** 10.0.2 requires `TabTabGo.Core` 10.0.1 or later (was 10.0.0), which contains security fixes; read the
+`TabTabGo.Core` 10.0.1 release notes. The API and behaviour of Messaging do not change. If your application references `TabTabGo.Core`
+directly, raise it to 10.0.1 or later as well, and raise any `Microsoft.Extensions.*` reference below 10.0.16 to 10.0.16; otherwise
+restore stops with NU1605 (package downgrade).
 
 .NET 8 support ends 2026-11-10. A Messaging line is tagged only after its `TabTabGo.Core` line is on nuget.org.
 Techio EPMi stays on `TTG.Messaging` 6.0.2203.306 until its own move to `TabTabGo.Core` 8 or later.
@@ -153,13 +158,13 @@ Notes for 8.0.1 callers:
 
 ## 4. Upgrading 8.x to 10.x
 
-Prerequisites: net10.0 and `TabTabGo.Core` 10.0.0 (`[10.0.0, 11.0.0)`). Microsoft.Extensions.* 10, MailKit 5, Twilio 8.2 and
-Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change; the API compatibility check against 8.0.1
-(`scripts/apicompat.py`) reports exactly one break (B10-15), recorded in `compat/`.
+Prerequisites: net10.0 and `TabTabGo.Core` 10.0.1 (`[10.0.1, 11.0.0)`), with `Microsoft.Extensions.*` 10.0.16 or later. Microsoft.Extensions.* 10, MailKit 5, Twilio 8.2 and
+Azure.Storage.Queues 12.28 arrive transitively. Every row is a deliberate change; the API compatibility check of the 10.0.0 release
+against 8.0.1 reported exactly one break (B10-15).
 
 | Id | Change | What to do |
 |---|---|---|
-| B10-1 | net10.0 only; `TabTabGo.Core` `[10.0.0, 11.0.0)` | move the consumer to .NET 10 and Core 10 |
+| B10-1 | net10.0 only; `TabTabGo.Core` `[10.0.1, 11.0.0)` | move the consumer to .NET 10 and Core 10 |
 | B10-2 | `Senders` / `Recipients` setters **replace** the participants of that type (they merged); the getters never throw and return a new list; `AddSender` / `AddRecipient` add | code that relied on the merge assigns the full list |
 | B10-3 | email `SendMessage` throws `MessageException` on a provider failure, with or without a message service (it returned true without one) | catch `MessageException` (HTTP 502) |
 | B10-4 | text `SendMessage` throws `MessageException` instead of returning false | catch `MessageException` (HTTP 502, or the provider code such as `TWILIO_30003`) |
@@ -424,16 +429,19 @@ python3 scripts/mutation-check.py             # mutation table, on a scratch clo
 - `global.json` pins the SDK (10.0.401, `latestPatch`) and selects the Microsoft.Testing.Platform runner for `dotnet test`;
   `Directory.Build.props` holds the version (`VersionPrefix` / `VersionSuffix`) and metadata; `Directory.Packages.props` holds all
   package versions (Central Package Management).
-- `TabTabGo.Core` is resolved from the bounded range `[10.0.0, 11.0.0)`. Until Core 10.0.0 is on nuget.org, build against the local
-  pack: `python3 scripts/local-core.py` writes the git-ignored `nuget.local.config`; then
-  `export TabTabGoCoreVersion=10.0.0-local.<sha>` and `dotnet restore --configfile nuget.local.config`.
-- **Lock files** are committed and restore is always `--locked-mode` (CI and release). Until Core 10.0.0 is published they record the
-  locally packed Core, so CI restore fails closed (expected) and `release.yml` refuses a lock file that mentions `-local`
-  (`require_lock_files.py`). After publishing Core run `python3 scripts/refresh-locks.py` and commit.
+- `TabTabGo.Core` is resolved from the bounded range `[10.0.1, 11.0.0)` (published on nuget.org). To build against an unreleased Core, use a
+  local pack: `python3 scripts/local-core.py` writes the git-ignored `nuget.local.config`; then
+  `export TabTabGoCoreVersion=10.0.1-local.<sha>` and `dotnet restore --configfile nuget.local.config`.
+- **Lock files** are committed and restore is always `--locked-mode` (CI and release). A lock file that records a locally packed Core
+  fails CI restore, and `release.yml` refuses a lock file that mentions `-local` (`require_lock_files.py`). Regenerate them with
+  `python3 scripts/refresh-locks.py` and commit.
 - `dotnet tool restore` installs the pinned ApiCompat tool (`.config/dotnet-tools.json`, exact version, no roll-forward).
-  `python3 scripts/apicompat.py` compares the built assemblies with the previous line (8.0.1) in assembly mode:
-  `--baseline-dir <folder with 8.0.1 nupkgs packed from the v8 tip>` locally; on CI it downloads 8.0.1 from nuget.org and checks
-  the SHA-256 values pinned in the script (`BASELINE_SHA256`: the SHA-256 of the published nuget.org 8.0.1 packages; a missing or mismatched pin stops download mode).
+  `python3 scripts/apicompat.py` compares the built assemblies with the previous release of the same line (10.0.1) in assembly mode:
+  a patch release may neither remove nor add public API, so the comparison runs in strict mode (derived: the baseline has the same
+  major.minor as `VersionPrefix`) and no suppression file exists. `--baseline-dir <folder with 10.0.1 nupkgs packed from the v10.0.1 tag>`
+  locally; on CI it downloads 10.0.1 from nuget.org and checks the SHA-256 values pinned in the script (`BASELINE_SHA256`: the SHA-256
+  of the published nuget.org 10.0.1 packages; a missing or mismatched pin stops download mode). The run fails closed: an unresolved
+  reference, or a missing targeting pack of the line's .NET major, fails it.
 - `ci.yml` validates pull requests (never publishes, no secrets). `release.yml` runs on a `v*` tag: the guard checks the tag
   (ASCII digits, no leading zeros) against the release branch, the TFM, `VersionPrefix[-VersionSuffix]` (the full tag version) and
   `global.json`; it builds with warnings as errors, runs the tiers, the unit-tier coverage gate, the audit (no allow-list) and, last,

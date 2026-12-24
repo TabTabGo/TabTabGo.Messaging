@@ -14,7 +14,7 @@
 
   <PropertyGroup Label="Version (ADR 0001)">
     <!-- The tag is the version: release.yml packs with -p:Version=<tag without v> and checks it equals VersionPrefix. -->
-    <VersionPrefix>10.0.1</VersionPrefix>
+    <VersionPrefix>10.0.2</VersionPrefix>
     <VersionSuffix></VersionSuffix>
     <AssemblyVersion>10.0.0.0</AssemblyVersion>
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
@@ -35,7 +35,7 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <!-- Package validation compares packages, not assemblies: the API surface is compared with the previous line by
-         scripts/apicompat.py (ApiCompat in assembly mode against 8.0.1). -->
+         scripts/apicompat.py (ApiCompat in assembly mode against the previous release of this line). -->
     <EnablePackageValidation>false</EnablePackageValidation>
   </PropertyGroup>
 
@@ -51,8 +51,8 @@
   </PropertyGroup>
 
   <!-- packages.lock.json is committed for every project and restore always runs in locked mode (CI, release). The
-       lock files are regenerated with scripts/refresh-locks.py; until TabTabGo.Core 10.0.0 is on nuget.org they hold the
-       locally packed Core, and release.yml refuses a lock file that mentions -local. -->
+       lock files are regenerated with scripts/refresh-locks.py; a lock file that records a locally packed
+       (unreleased) Core is refused by release.yml. -->
   <PropertyGroup>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>

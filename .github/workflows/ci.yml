@@ -31,7 +31,9 @@ jobs:
 
       # The unit tests of the CI and release guard scripts (including the secret-scan step check) run on every pull request.
       - name: Guard script tests
-        run: python3 -m unittest discover -s .github/scripts -p test_scripts.py -v
+        run: |
+          python3 -m unittest discover -s .github/scripts -p test_scripts.py -v
+          python3 -m unittest scripts/test_apicompat_download.py scripts/test_apicompat_references.py scripts/test_apicompat_strict.py
 
       - uses: ./.github/actions/build-test
 
@@ -39,4 +41,4 @@ jobs:
         run: dotnet pack TabTabGo.Messaging.sln -c Release --no-build -p:Version=0.0.0-ci.${{ github.run_number }} -o artifacts/packages
 
       - name: Package inspection
-        run: python3 .github/scripts/inspect_packages.py artifacts/packages --expect 12 --tfm net10.0 --core-range "[10.0.0, 11.0.0)" --version 0.0.0-ci.${{ github.run_number }}
+        run: python3 .github/scripts/inspect_packages.py artifacts/packages --expect 12 --tfm net10.0 --core-range "[10.0.1, 11.0.0)" --version 0.0.0-ci.${{ github.run_number }}

@@ -52,9 +52,9 @@ runs:
       shell: bash
       run: python3 .github/scripts/check_packages.py TabTabGo.Messaging.sln
 
-    # Last on purpose (R114): until the previous line is published and its SHA-256 pinned, this step fails; placed earlier it
-    # would hide the tests, the coverage gate and the audit. The release run still fails closed here before anything is packed.
-    - name: API compatibility against the previous line (assembly mode, pinned tool)
+    # Last on purpose (R114): a missing pin or a break fails this step; placed earlier it would hide the tests, the coverage
+    # gate and the audit. The release run still fails closed here before anything is packed.
+    - name: API compatibility against the previous release of this line (assembly mode, strict for a patch, pinned tool)
       shell: bash
       run: |
         dotnet tool restore

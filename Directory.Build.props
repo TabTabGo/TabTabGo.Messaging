@@ -15,11 +15,11 @@
 
   <PropertyGroup Label="Version (ADR 0001)">
     <!-- The tag is the version: release.yml packs with -p:Version=<tag without v> and checks it equals VersionPrefix. -->
-    <VersionPrefix>8.0.2</VersionPrefix>
+    <VersionPrefix>8.0.3</VersionPrefix>
     <VersionSuffix></VersionSuffix>
     <AssemblyVersion>8.0.0.0</AssemblyVersion>
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
-    <FileVersion>8.0.2.$(BuildNumber)</FileVersion>
+    <FileVersion>8.0.3.$(BuildNumber)</FileVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Package metadata">
@@ -37,7 +37,15 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <!-- v8 sources predate XML documentation: missing-comment warnings are not errors (v10 documents them). -->
     <NoWarn>$(NoWarn);CS1591;CS1570;CS1572;CS1573;CS1587;CS1574;CS1584;CS1658</NoWarn>
-    <EnablePackageValidation>false</EnablePackageValidation>
+    <!-- The API gate: pack compares each package with the previous release of this line (8.0.2). Strict mode (no public API removed or
+         added) is derived from VersionPrefix: a patch (X.Y.Z with Z above 0) is strict. VersionPrefix, not Version: Version is empty
+         while this file is evaluated, and CI packs with -p:Version=0.0.0-ci.N. Both sides are net8.0 and AssemblyVersion stays 8.0.0.0, so
+         no rule is switched off. Test projects have no baseline package: test/Directory.Build.props turns validation off for them
+         (restore fails with NU1101 otherwise). -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>8.0.2</PackageValidationBaselineVersion>
+    <_ApiCompatStrict Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(VersionPrefix)', '^\d+\.\d+\.[1-9]'))">true</_ApiCompatStrict>
+    <EnableStrictModeForBaselineValidation Condition="'$(_ApiCompatStrict)' == 'true'">true</EnableStrictModeForBaselineValidation>
   </PropertyGroup>
 
   <PropertyGroup Label="Security">

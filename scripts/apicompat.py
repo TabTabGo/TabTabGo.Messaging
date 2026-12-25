@@ -1,23 +1,34 @@
 #!/usr/bin/env python3
-"""Assembly-mode API compatibility check of the v11 assemblies against the 10.0.0 libraries (the v10 line).
+"""Assembly-mode API compatibility check of the freshly built assemblies against the previous release of the same line.
 
-v11 may only ADD API relative to v10 (additive-only rule, spec 6.4: 11.0.0 vs 10.0.0 changes only the TFM, Microsoft.Extensions and Core); every break must be a deliberate row in EXACT below. Package
-validation compares the package, not the assembly, so this script takes the baseline package's lib assembly and runs
-Microsoft.DotNet.ApiCompat.Tool (pinned in .config/dotnet-tools.json) against the freshly built net11.0 assembly.
+A patch release may neither remove nor add public API, so this script runs ApiCompat in STRICT mode against the BASELINE
+packages. Strict mode is derived, never set by hand: the baseline has the same major.minor as VersionPrefix in
+Directory.Build.props -> strict; otherwise (the first release of a new line) the default mode, where only additions are
+allowed and every break must be a deliberate row in EXACT. Package validation compares the package, not the assembly, so this
+script takes the baseline package's lib assembly and runs Microsoft.DotNet.ApiCompat.Tool (pinned in .config/dotnet-tools.json)
+against the freshly built assembly.
 
-    python3 scripts/apicompat.py                            # CI: download 10.0.0 from nuget.org (the nuget.org SHA-256 is pinned below)
-    python3 scripts/apicompat.py --baseline-dir DIR         # local: use DIR/<package>.10.0.0.nupkg built from the v10 tip
-    python3 scripts/apicompat.py --update [--baseline-dir]  # regenerate compat/*.suppressions.xml; every entry must match an
-                                                            # EXACT row or the script fails and lists what is unmapped
+    python3 scripts/apicompat.py                            # CI: download BASELINE from nuget.org (the nuget.org SHA-256 is pinned below)
+    python3 scripts/apicompat.py --baseline-dir DIR         # local: use DIR/<package>.<BASELINE>.nupkg built from a clean checkout of the baseline tag
+    python3 scripts/apicompat.py --update [--baseline-dir]  # regenerate compat/*.suppressions.xml; in strict mode ANY entry is a break
+                                                            # and fails; otherwise every entry must match an EXACT row
 
 Build first: dotnet build TabTabGo.Messaging.sln -c Release. Downloaded packages are cached under artifacts/apicompat-baseline/
 (git-ignored); a --baseline-dir package is extracted fresh on every run and never cached. BASELINE_SHA256 holds the SHA-256 of
-the nuget.org copies of the 10.0.0 packages (nuget.org adds a repository signature, so a CI pack never matches); a package without
-a pin, or a download that does not match it, stops the download mode, so a missing or wrong pin can never pass silently. Known gap: ApiCompat does not report a public field turned into a property as a distinct break the way source
-compilers see it; behaviour changes are not API changes at all; both are covered by the README upgrade table and by tests.
+the nuget.org copies of the BASELINE packages (nuget.org adds a repository signature, so a CI pack never matches); a package
+without a pin, or a download that does not match it, stops the download mode, so a missing or wrong pin can never pass silently.
+
+CP0003 (assembly identity) is the only rule switched off, and only in strict mode: a patch may raise AssemblyVersion. The
+run fails closed: each side is resolved against the targeting packs of its own major with no fallback to another major, a
+missing pack exits 1, and any 'Could not resolve reference' line fails the run. CP1002 is never silenced.
+
+Known gap: ApiCompat does not report a public field turned into a property as a distinct break the way source compilers see
+it; behaviour changes are not API changes at all; both are covered by the README and by tests.
 """
 import argparse
 import hashlib
+import json
+import os
 import pathlib
 import re
 import shutil
@@ -31,54 +42,168 @@ import zipfile
 REPO = pathlib.Path(__file__).resolve().parent.parent
 CACHE = REPO / "artifacts" / "apicompat-baseline"
 COMPAT = REPO / "compat"
-BASELINE = "10.0.0"
+BASELINE = "11.0.1"
 
 # package id, folder under src (relative), baseline lib TFM
 PACKAGES = [
-    ("TabTabGo.Messaging", "TabTabGo.Messaging", "net10.0"),
-    ("TabTabGo.Messaging.Email", "email/TabTabGo.Messaging.Email", "net10.0"),
-    ("TabTabGo.Messaging.Email.Smtp", "email/TabTabGo.Messaging.Email.Smtp", "net10.0"),
-    ("TabTabGo.Messaging.Email.Imap", "email/TabTabGo.Messaging.Email.Imap", "net10.0"),
-    ("TabTabGo.Messaging.Email.SendGrid", "email/TabTabGo.Messaging.Email.SendGrid", "net10.0"),
-    ("TabTabGo.Messaging.Text", "text/TabTabGo.Messaging.Text", "net10.0"),
-    ("TabTabGo.Messaging.Text.Twilio", "text/TabTabGo.Messaging.Text.Twilio", "net10.0"),
-    ("TabTabGo.Messaging.Text.SmartSmsGateway", "text/TabTabGo.Messaging.Text.SmartSmsGateway", "net10.0"),
-    ("TabTabGo.Messaging.Notification", "notification/TabTabGo.Messaging.Notification", "net10.0"),
-    ("TabTabGo.Messaging.Notification.Expo", "notification/TabTabGo.Messaging.Notification.Expo", "net10.0"),
-    ("TabTabGo.Messaging.Queue", "queue/TabTabGo.Messaging.Queue", "net10.0"),
-    ("TabTabGo.Messaging.Queue.AzureStorage", "queue/TabTabGo.Messaging.Queue.AzureStorage", "net10.0"),
+    ("TabTabGo.Messaging", "TabTabGo.Messaging", "net11.0"),
+    ("TabTabGo.Messaging.Email", "email/TabTabGo.Messaging.Email", "net11.0"),
+    ("TabTabGo.Messaging.Email.Smtp", "email/TabTabGo.Messaging.Email.Smtp", "net11.0"),
+    ("TabTabGo.Messaging.Email.Imap", "email/TabTabGo.Messaging.Email.Imap", "net11.0"),
+    ("TabTabGo.Messaging.Email.SendGrid", "email/TabTabGo.Messaging.Email.SendGrid", "net11.0"),
+    ("TabTabGo.Messaging.Text", "text/TabTabGo.Messaging.Text", "net11.0"),
+    ("TabTabGo.Messaging.Text.Twilio", "text/TabTabGo.Messaging.Text.Twilio", "net11.0"),
+    ("TabTabGo.Messaging.Text.SmartSmsGateway", "text/TabTabGo.Messaging.Text.SmartSmsGateway", "net11.0"),
+    ("TabTabGo.Messaging.Notification", "notification/TabTabGo.Messaging.Notification", "net11.0"),
+    ("TabTabGo.Messaging.Notification.Expo", "notification/TabTabGo.Messaging.Notification.Expo", "net11.0"),
+    ("TabTabGo.Messaging.Queue", "queue/TabTabGo.Messaging.Queue", "net11.0"),
+    ("TabTabGo.Messaging.Queue.AzureStorage", "queue/TabTabGo.Messaging.Queue.AzureStorage", "net11.0"),
 ]
 RIGHT_TFM = "net11.0"
 
 # Exact suppression targets -> (spec row, reason). A break that is not listed here is NOT auto-labelled: --update fails and
 # lists it, so a new break needs a deliberate row (substring rules would have labelled an unrelated change by accident).
-# Every row cites the spec 6.4 id (B10-*) of a deliberate break; a break without a row fails --update and the CI check.
-EXACT = {}  # v11 is additive: a row (citing the spec id) is needed before any break is accepted
+# A same-line baseline has none: a patch may not break anything. Add a row here (with the spec id) before accepting a break
+# against a baseline of an older line.
+EXACT = {}
 
-# SHA-256 of the nuget.org copies of the published 10.0.0 packages, so a tampered download or cache cannot change the baseline.
+# SHA-256 of the nuget.org copies of the published BASELINE packages, so a tampered download or cache cannot change the baseline.
 # nuget.org adds a repository signature (.signature.p7s), so these never equal the hash of a CI pack: they were taken from the
-# nuget.org flat-container downloads, and each package's lib/*.dll was checked equal to the release run's packages artifact
-# (release run 49301432704, tag v10.0.0). Recorded 2026-12-14 per spec R106 / Storage R-24.
+# nuget.org flat-container downloads (2026-12-23), and each package's lib/*.dll was checked equal to the release run's packages
+# artifact (tag v11.0.1).
 BASELINE_SHA256 = {
-    "TabTabGo.Messaging": "a516e0645de9d70e5fb4d7c798493ef29bb404b526ad99a5658863949bd6c029",
-    "TabTabGo.Messaging.Email": "bc6872e9a73a23cb77ec9cc752279c0984430e329db08cf4a55b19cfafc567f5",
-    "TabTabGo.Messaging.Email.Imap": "eee03d3bce92c452a53475fc02ff488ef6a7f085eb9e9f077c142289f65a6d9d",
-    "TabTabGo.Messaging.Email.SendGrid": "79647c69484ec687a1651cce0ea94f938c665849f7e458e6e09173be754ec6b0",
-    "TabTabGo.Messaging.Email.Smtp": "52dd3bafaf96a20174cd8ad8f4e77ea5ee3c9f6107cd3a1d869fdf85d836185d",
-    "TabTabGo.Messaging.Notification": "ab1f86ccabe0d95d07b312726a6ce90c359cb553d3551ea41a0c9879d0a17b70",
-    "TabTabGo.Messaging.Notification.Expo": "2172d917b9459f72367b3f693f485cf2b765a3e8e550c17a2851bc983965fed8",
-    "TabTabGo.Messaging.Queue": "aa55240c6e349edd0b21f4ad264fde97cb742282bc0383960cc260a235c34d25",
-    "TabTabGo.Messaging.Queue.AzureStorage": "e07a240d202bd07763bd536f0505e9ca703e53d14adf735dfdf5ccd31ff7ee9e",
-    "TabTabGo.Messaging.Text": "2e6dd84b5c64a57ac775e7845ad23b7037f39237fdd56985fe5cab277a843eed",
-    "TabTabGo.Messaging.Text.SmartSmsGateway": "a8b9dd714303bbe3d01f8f11ab186ca7518b1d2d2c248ab0ea420020c7767879",
-    "TabTabGo.Messaging.Text.Twilio": "9419862fe5ffe503c099f9c368e5cf1b25ae165a7c1a9a5bdfef02ed576645fe",
+    "TabTabGo.Messaging": "32c5b2f0e3bf143d5621dc217cb4769f7c54ed4feb652a03c4e99cbbc9f98ded",
+    "TabTabGo.Messaging.Email": "93c9f9671de149eb69003b8967a484ab86ca7164b64e280b8b38e282c8191944",
+    "TabTabGo.Messaging.Email.Imap": "ee431b2bdbf72c393f0953b2242f33c8019d2878b446a7109017ba651709cce3",
+    "TabTabGo.Messaging.Email.SendGrid": "a3bdcbc7c2d3e3c2fb91aad865ec4928433c1901da07da1110cedccfd4f7a7dc",
+    "TabTabGo.Messaging.Email.Smtp": "9ae82972b125f2ade8ad27390a2b55363c677f316c30aaca79617e7564855e4b",
+    "TabTabGo.Messaging.Notification": "64b0ee2f791322508aebe28015d955a633fc8cfdeaddcf5262d1111533265315",
+    "TabTabGo.Messaging.Notification.Expo": "4e0c91e49b0ad81addc940e2df0cd5c4cb9afb6e09e3c19244583bdfa0e56517",
+    "TabTabGo.Messaging.Queue": "62f8603cd635370a4934db21066ee6de8529a1df145e821dc22510ef812d5d9d",
+    "TabTabGo.Messaging.Queue.AzureStorage": "c693a4aa557363e94f51670c33349e262cbbeb17a1f17eee48f581ab236d5b4d",
+    "TabTabGo.Messaging.Text": "818506fdc65c1280b73aa9fa7a41371eca4ba7d25e6b9278b8d6015a240f02b7",
+    "TabTabGo.Messaging.Text.SmartSmsGateway": "ad3afbf6577f9f39fe8a7ee18c5b71e890e87c6d71534c1b7ee1e1b1c7c1edb3",
+    "TabTabGo.Messaging.Text.Twilio": "6f4f746e63b0fd01e0f63bf7bd4459ae3617acc19c0347bb213fa0a1ca143033",
 }
 
 
-def tool(*args):
-    # CP1002 (reference not found) is tooling noise: the Core 6 / EF 6 dependency assemblies are not on the left side.
-    return subprocess.run(["dotnet", "tool", "run", "apicompat", "--", "--noWarn", "CP1002", *args], cwd=REPO, text=True,
+def major_minor(version: str):
+    """(major, minor) of a version string; a prerelease or build suffix is ignored."""
+    match = re.match(r"(\d+)\.(\d+)", version)
+    if match is None:
+        sys.exit(f"not a version: {version!r}")
+    return int(match.group(1)), int(match.group(2))
+
+
+def is_strict(baseline: str, version: str) -> bool:
+    """Strict mode (no API removed or added) when the baseline has the same major.minor as the version being built."""
+    return major_minor(baseline) == major_minor(version)
+
+
+def current_version(repo: pathlib.Path | None = None) -> str:
+    """VersionPrefix of Directory.Build.props, the version the next tag carries."""
+    text = ((repo or REPO) / "Directory.Build.props").read_text(encoding="utf-8-sig")
+    match = re.search(r"<VersionPrefix>\s*([^<\s]+)\s*</VersionPrefix>", text)
+    if match is None:
+        sys.exit("VersionPrefix not found in Directory.Build.props")
+    return match.group(1)
+
+
+def tool(*args, strict: bool = False):
+    """Run the pinned ApiCompat tool. CP0003 is the only rule switched off, and only in strict mode."""
+    no_warn = ["--noWarn", "CP0003"] if strict else []
+    mode = ["--strict-mode"] if strict else []
+    return subprocess.run(["dotnet", "tool", "run", "apicompat", "--", *mode, *no_warn, *args], cwd=REPO, text=True,
                           capture_output=True)
+
+
+def dotnet_root() -> pathlib.Path:
+    """The root of the dotnet installation that runs this build: DOTNET_ROOT, otherwise the folder of the dotnet executable."""
+    if os.environ.get("DOTNET_ROOT"):
+        return pathlib.Path(os.environ["DOTNET_ROOT"])
+    exe = shutil.which("dotnet")
+    if exe is None:
+        sys.exit("dotnet is not on PATH (and DOTNET_ROOT is not set)")
+    return pathlib.Path(exe).resolve().parent
+
+
+def nuget_packages() -> pathlib.Path:
+    return pathlib.Path(os.environ.get("NUGET_PACKAGES") or pathlib.Path.home() / ".nuget" / "packages")
+
+
+def version_key(name: str):
+    """Sort key of a version folder name: numeric parts first, and a release above its own prereleases (11.0.0 > 11.0.0-rc.1)."""
+    release, _, prerelease = name.partition("-")
+    numbers = [int(part) if part.isdigit() else 0 for part in release.split(".")]
+    return numbers, 0 if prerelease else 1, prerelease
+
+
+def framework_reference_dirs(tfm: str, root: pathlib.Path | None = None, packages: pathlib.Path | None = None):
+    """Targeting packs (reference assemblies) of Microsoft.NETCore.App and Microsoft.AspNetCore.App for a target framework.
+
+    The newest patch of the SAME major version, in <root>/packs/<framework>.Ref or in the NuGet cache. There is no fallback to
+    another major: the framework types must be resolved on both sides from the matching pack, so a missing pack stops the
+    run (exit 1) and names what to install: setup-dotnet's dotnet-version in CI, a SDK of that major locally.
+    """
+    root = root or dotnet_root()
+    packages = packages or nuget_packages()
+    major = re.match(r"net(\d+)\.", tfm).group(1)
+    found = []
+    for framework in ("Microsoft.NETCore.App", "Microsoft.AspNetCore.App"):
+        hits = []
+        for base in (root / "packs" / f"{framework}.Ref", packages / f"{framework}.Ref".lower()):
+            hits = [(version_key(v.name), v / "ref" / tfm) for v in base.glob(f"{major}.*") if (v / "ref" / tfm).is_dir()]
+            if hits:
+                break
+        if not hits:
+            sys.exit(f"No {framework}.Ref {major}.x targeting pack found in {root / 'packs'} or {packages}: install a {major}.0 SDK "
+                     f"(CI: dotnet-version '{major}.0.x' on actions/setup-dotnet) so the {tfm} reference assemblies can be resolved")
+        found.append(max(hits, key=lambda hit: hit[0])[1])
+    return found
+
+
+def dependency_dirs(project_folder: str, tfm: str, packages: pathlib.Path | None = None):
+    """Folders of the compile assemblies of the project's NuGet dependencies, from the restore result obj/project.assets.json."""
+    assets = REPO / "src" / project_folder / "obj" / "project.assets.json"
+    if not assets.exists():
+        return []
+    document = json.loads(assets.read_text(encoding="utf-8"))
+    folders = [pathlib.Path(f) for f in document.get("packageFolders", {})] or [packages or nuget_packages()]
+    dirs = []
+    for key, entry in document.get("targets", {}).get(tfm, {}).items():
+        if entry.get("type") != "package":
+            continue
+        package_id, version = key.split("/")
+        for asset in entry.get("compile", {}):
+            if asset.endswith(".dll"):
+                for folder in folders:
+                    candidate = (folder / package_id.lower() / version.lower() / asset).parent
+                    if candidate.is_dir() and candidate not in dirs:
+                        dirs.append(candidate)
+                        break
+    return dirs
+
+
+def reference_args(side_dir: pathlib.Path, tfm: str, project_folder: str, siblings=()):
+    """The comma-separated reference folders of one side: its own folder, the sibling packages it references (the baseline
+    packages on the left), the shared framework and the package dependencies."""
+    dirs = [side_dir, *siblings, *framework_reference_dirs(tfm), *dependency_dirs(project_folder, RIGHT_TFM)]
+    return ",".join(str(d) for d in dirs)
+
+
+UNRESOLVED = re.compile(r"^Could not resolve reference", re.M)
+
+
+def unresolved_lines(output: str):
+    """The 'Could not resolve reference ...' lines. They carry no CP code and the tool still exits 0 and says it ran successfully."""
+    return [line for line in output.splitlines() if UNRESOLVED.match(line)]
+
+
+def is_broken(returncode: int, output: str) -> bool:
+    """The tool exits 0 even when it reports breaks, so the output is the verdict; unresolved references fail too (a verdict
+    reached without every reference is not a verdict)."""
+    return (returncode != 0 or "breaking changes found" in output or bool(re.search(r"^CP\d{4}:", output, re.M))
+            or bool(unresolved_lines(output)))
 
 
 def sha256(path: pathlib.Path) -> str:
@@ -117,7 +242,7 @@ def fetch_local(package: str, baseline_dir: pathlib.Path) -> pathlib.Path:
     """Extract DIR/<package>.<BASELINE>.nupkg into a fresh folder (a locally built baseline is never cached or pinned)."""
     nupkg = baseline_dir / f"{package}.{BASELINE}.nupkg"
     if not nupkg.exists():
-        sys.exit(f"{nupkg} not found: pack the v10 tip first (dotnet pack TabTabGo.Messaging.sln -c Release -o {baseline_dir})")
+        sys.exit(f"{nupkg} not found: pack a clean checkout of the {BASELINE} tag first (dotnet pack TabTabGo.Messaging.sln -c Release -o {baseline_dir})")
     dest = CACHE / "local" / package
     if dest.exists():
         shutil.rmtree(dest)
@@ -131,8 +256,8 @@ def fetch(package: str, baseline_dir: pathlib.Path | None = None) -> pathlib.Pat
     if baseline_dir is not None:
         return fetch_local(package, baseline_dir)
     if package not in BASELINE_SHA256:
-        sys.exit(f"No pinned SHA-256 for {package} {BASELINE}: record the published package hashes in BASELINE_SHA256 after 10.0.0 "
-                 "is published, or pass --baseline-dir with packages built from the v10 tip")
+        sys.exit(f"No pinned SHA-256 for {package} {BASELINE}: record the published package hashes in BASELINE_SHA256, "
+                 f"or pass --baseline-dir with packages built from the {BASELINE} tag")
     dest = CACHE / package
     marker = dest / ".done"
     nupkg = CACHE / f"{package}.{BASELINE}.nupkg"
@@ -163,7 +288,7 @@ def paths(package: str, folder: str, tfm: str, baseline_dir: pathlib.Path | None
 
 
 def annotate(raw: str, package: str):
-    """Add a '<!-- SBn: reason -->' comment before every suppression; returns (xml, unmapped targets)."""
+    """Add a '<!-- B10-n: reason -->' comment before every suppression; returns (xml, unmapped targets)."""
     unmapped = []
 
     def rule_for(target: str):
@@ -186,31 +311,43 @@ def annotate(raw: str, package: str):
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update", action="store_true", help="regenerate compat/*.suppressions.xml")
-    ap.add_argument("--baseline-dir", type=pathlib.Path, help="folder with locally packed v10 packages (<id>.10.0.0.nupkg)")
+    ap.add_argument("--baseline-dir", type=pathlib.Path, help=f"folder with locally packed baseline packages (<id>.{BASELINE}.nupkg)")
     args = ap.parse_args()
+    version = current_version()
+    strict = is_strict(BASELINE, version)
+    print(f"baseline {BASELINE}, version {version}: {'strict' if strict else 'default'} mode")
     COMPAT.mkdir(exist_ok=True)
     failed = False
+    # The baseline packages reference each other (every one references TabTabGo.Messaging), so all of them are left-side references.
+    baseline_libs = [fetch(package, args.baseline_dir) / "lib" / tfm for package, _, tfm in PACKAGES]
     for package, folder, tfm in PACKAGES:
         asm, left, right = paths(package, folder, tfm, args.baseline_dir)
         suppressions = COMPAT / f"{asm}.suppressions.xml"
         common = ["--left-assembly", str(left / f"{asm}.dll"), "--right-assembly", str(right / f"{asm}.dll"),
-                  "--left-assembly-references", str(left), "--right-assembly-references", str(right)]
+                  "--left-assembly-references", reference_args(left, tfm, folder, baseline_libs),
+                  "--right-assembly-references", reference_args(right, RIGHT_TFM, folder)]
         if args.update:
             raw_path = CACHE / f"{asm}.raw.xml"
-            result = tool(*common, "--generate-suppression-file", "--suppression-file", str(raw_path))
-            if result.returncode != 0:
+            result = tool(*common, "--generate-suppression-file", "--suppression-file", str(raw_path), strict=strict)
+            if result.returncode != 0 or unresolved_lines(result.stdout + result.stderr):
+                # fail before a suppression file is written or deleted from an unreliable run
                 sys.stderr.write(result.stdout + result.stderr)
                 failed = True
                 continue
             if raw_path.exists():
-                xml, unmapped = annotate(raw_path.read_text(), package)
+                xml, unmapped = annotate(raw_path.read_text(encoding="utf-8"), package)
                 raw_path.unlink()
+                if strict:
+                    # a patch may not break anything: the entries are not written, they stop the release
+                    failed = True
+                    print(f"{asm}: strict mode, {xml.count('<Suppression>')} break(s) against {BASELINE}; nothing is suppressed in a patch")
+                    continue
                 if unmapped:
                     failed = True
-                    print(f"{asm}: UNMAPPED breaks (add a RULES row citing the spec 6.4 id, or fix the API):")
+                    print(f"{asm}: UNMAPPED breaks (add an EXACT row citing the spec id, or fix the API):")
                     for target in unmapped:
                         print("   ", target)
-                suppressions.write_text(xml)
+                suppressions.write_text(xml, encoding="utf-8")
                 print(f"{asm}: {xml.count('<Suppression>')} suppression(s) written")
             else:
                 if suppressions.exists():
@@ -218,18 +355,21 @@ def main() -> int:
                 print(f"{asm}: no breaks")
             continue
 
+        if strict and suppressions.exists():
+            failed = True
+            print(f"{asm}: {suppressions.name} exists, but strict mode (a patch of the baseline's line) allows no suppression; delete it")
+            continue
         extra = ["--suppression-file", str(suppressions)] if suppressions.exists() else []
-        result = tool(*common, *extra)
-        # The tool exits 0 even when it reports breaks, so the output is the verdict.
+        result = tool(*common, *extra, strict=strict)
         output = result.stdout + result.stderr
-        broken = result.returncode != 0 or "breaking changes found" in output or re.search(r"^CP\d{4}:", output, re.M)
+        broken = is_broken(result.returncode, output)
         sys.stdout.write(output[-2500:] if broken else f"{asm}: ok\n")
         if broken:
             failed = True
         elif suppressions.exists():
-            text = suppressions.read_text()
+            text = suppressions.read_text(encoding="utf-8")
             blocks = text.count("<Suppression>")
-            cited = len(re.findall(r"<!--\s*B11[\w-]*:", text))
+            cited = len(re.findall(r"<!--\s*B10[\w-]*:", text))
             if blocks != cited:
                 print(f"{asm}: {blocks - cited} suppression(s) do not cite a spec 6.4 B10 row")
                 failed = True

@@ -80,8 +80,8 @@
       },
       "Microsoft.AspNetCore.JsonPatch": {
         "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "gUSYAu9hRqyhsPxHrE8yYMvEpt+NHXoQBGEHAckHdNRsbMszUzdJo1gFIZ5DgffvEPwZei+o8Q1g3voCIuFjpg==",
+        "resolved": "11.0.1",
+        "contentHash": "bY32eHxrUH6NsebgXd2YeyXfnspL8pgifcZ2sbmH6KpUU8Ny1PiP7LQBleRPMuo+rEYsdL+QmCS94G5lOy2SCw==",
         "dependencies": {
           "Newtonsoft.Json": "13.0.4"
         }
@@ -286,13 +286,13 @@
         "type": "Project",
         "dependencies": {
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Core": "[11.0.0, 12.0.0)"
+          "TabTabGo.Core": "[11.0.1, 12.0.0)"
         }
       },
       "tabtabgo.messaging.notification": {
         "type": "Project",
         "dependencies": {
-          "TabTabGo.Messaging": "[11.0.0, )"
+          "TabTabGo.Messaging": "[11.0.2, )"
         }
       },
       "tabtabgo.messaging.notification.expo": {
@@ -301,7 +301,7 @@
           "Microsoft.Extensions.Http": "[11.0.0, )",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[11.0.0, )",
           "Newtonsoft.Json": "[13.0.4, )",
-          "TabTabGo.Messaging.Notification": "[11.0.0, )"
+          "TabTabGo.Messaging.Notification": "[11.0.2, )"
         }
       },
       "tabtabgo.messaging.testkit": {
@@ -311,7 +311,7 @@
           "Microsoft.Extensions.DependencyInjection": "[11.0.0, )",
           "Microsoft.Extensions.Logging": "[11.0.0, )",
           "MimeKit": "[5.0.0, )",
-          "TabTabGo.Messaging": "[11.0.0, )"
+          "TabTabGo.Messaging": "[11.0.2, )"
         }
       },
       "Microsoft.Extensions.Configuration.Binder": {
@@ -369,11 +369,11 @@
       },
       "TabTabGo.Core": {
         "type": "CentralTransitive",
-        "requested": "[11.0.0, 12.0.0)",
-        "resolved": "11.0.0",
-        "contentHash": "Or4b+bdhhetAcw6El+Nh39w0zw5JfC7zVq1v8R4DySyGDtGiKS7larD+vkteDOnHXSHoz0E997zxsT0nYvnDdw==",
+        "requested": "[11.0.1, 12.0.0)",
+        "resolved": "11.0.1",
+        "contentHash": "tYguakDxoryFxmVDKOJtD+SAm0tKhFnYklVy3RJjFg6ap0MDN0m69HCosVJjJDduBgpBr39Xyv5vReoCJY8kcw==",
         "dependencies": {
-          "Microsoft.AspNetCore.JsonPatch": "11.0.0",
+          "Microsoft.AspNetCore.JsonPatch": "11.0.1",
           "Newtonsoft.Json": "13.0.4"
         }
       }
